@@ -10,6 +10,7 @@ if (args.Length != 1)
 
 try
 {
+    LifecycleFixtures.Run();
     string package = args[0];
     string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
         .Select(path => Path.GetRelativePath(package, path))
