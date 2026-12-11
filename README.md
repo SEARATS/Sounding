@@ -5,6 +5,7 @@ Sounding is a planned performance profiler for Sea Power mod authors and testers
 | Project | Details |
 |---|---|
 | Status | In design. The [profiler design](docs/design/performance-analyzer-design.md) describes the planned measurements and milestones. |
+| Build plan | The [implementation plan](docs/implementation-plan.md) lists the build phases, task prerequisites, and evidence required for each milestone. |
 | Target | One optional BepInEx plugin for Sea Power and [Keel](https://github.com/SEARATS/RatsSeaPowerKeel). Windows is the reference environment. Linux through Steam Proton is a planned v1 test target. |
 | Questions | [R.A.T.S. Discord](https://discord.gg/CzuHd4f8Yf) |
 | License | [R.A.T.S. Source License 1.0](LICENSE) |
