@@ -4,7 +4,8 @@ Sounding is a planned performance profiler for Sea Power mod authors and testers
 
 | Project | Details |
 |---|---|
-| Status | In design. The [profiler design](docs/design/performance-analyzer-design.md) describes the planned measurements and milestones. |
+| Status | The plugin scaffold, offline package fixture, and Workshop staging are available. The [profiler design](docs/design/performance-analyzer-design.md) describes the planned measurements and milestones. |
+| Build from source | The [build guide](docs/building.md) covers the SDK, installed references, and offline package check. |
 | Build plan | The [implementation plan](docs/implementation-plan.md) lists the build phases, task prerequisites, and evidence required for each milestone. |
 | Contributing | Everyone making a build follows the [contributor guide](AGENTS.md) to check the task list, keep the documentation in sync with the code, and validate the result. |
 | Target | One optional BepInEx plugin for Sea Power and [Keel](https://github.com/SEARATS/RatsSeaPowerKeel). Windows is the reference environment. Linux through Steam Proton is a planned v1 test target. |
@@ -13,7 +14,7 @@ Sounding is a planned performance profiler for Sea Power mod authors and testers
 
 ## Playing on Linux
 
-Sea Power’s Steam release is a Windows game. On Linux, Proton runs that player. Sounding will use the same Workshop DLL and Keel loader on both systems. The common features are frame and mod timing, movable in-game views, and shareable captures. Available GPU and memory readings depend on the system, and second-monitor pop-outs depend on the desktop and UI mod. Sounding is still in design. Release notes will identify the combinations that have passed testing. [Sea Power on Steam](https://store.steampowered.com/app/1286220/) · [Keel setup on Linux](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/linux.md) · [Sounding’s platform design](docs/design/performance-analyzer-design.md#windows-and-linux-through-proton)
+Sea Power’s Steam release is a Windows game. On Linux, Proton runs that player. Sounding is designed to use the same Workshop DLL and Keel loader on both systems. Planned features include frame and mod timing, movable in-game views, and shareable captures. Available GPU and memory readings depend on the system, and second-monitor pop-outs depend on the desktop and UI mod. Retail loading is scheduled for phase 1.1, and release notes will identify the combinations that pass testing. [Sea Power on Steam](https://store.steampowered.com/app/1286220/) · [Keel setup on Linux](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/linux.md) · [Sounding’s platform design](docs/design/performance-analyzer-design.md#windows-and-linux-through-proton)
 
 ## What we plan to measure
 

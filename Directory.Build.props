@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Keep Git metadata out of the build. Record the revision with the test evidence. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+</Project>

@@ -2,6 +2,8 @@
 
 Sounding is a proposed in-process profiler for Sea Power. A mod author can use a slow frame as the starting point for three questions. What was the simulation doing? Which measured calls ran during that interval? How much of the frame can those calls explain? Sounding answers from one capture that the live overlay, review panel, and offline reader can all interpret. The development specification defines the measurements, operating limits, file formats, and release criteria. [Development specification](performance-analyzer-design.md)
 
+Task 1.1a provides the plugin entry point, a Workshop staging target, and a plain .NET fixture that inspects the staged package. The components and data flows below describe the planned profiler. [Build guide](../building.md)
+
 ## Components and ownership
 
 ```mermaid
