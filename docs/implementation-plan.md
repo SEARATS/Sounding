@@ -1,6 +1,6 @@
 # Sounding implementation and build plan
 
-Sounding ships as one optional Keel companion. The four milestones below follow the development specification. Each phase produces a result the next phase can use. The task IDs identify the same work in GitHub Projects and remain stable when issues move across the board. Find Sounding Implementation under [repository projects](https://github.com/SEARATS/Sounding/projects). [Development specification](design/performance-analyzer-design.md) · [Architecture overview](design/architecture-overview.md)
+Sounding ships as one optional Keel companion. The four milestones below follow the development specification. Each phase produces a result the next phase can use. The task IDs identify the same work in GitHub Projects and remain stable when issues move across the board. [Implementation board](https://github.com/orgs/SEARATS/projects/3/views/3) · [Development specification](design/performance-analyzer-design.md) · [Architecture overview](design/architecture-overview.md)
 
 ## Build order
 
@@ -14,7 +14,7 @@ Sounding ships as one optional Keel companion. The four milestones below follow 
 ## Working from a task issue
 
 1. Pick a **Ready** task in **Sounding Implementation**. Check its prerequisite issues, specification sections, and acceptance check. Phase prerequisites apply to every child. Within a phase, independent tasks can proceed as soon as the phase prerequisites are complete.
-2. Implement the smallest change that produces the stated result. Link the task in the PR. Record the build or commit, the fixture command or rig scenario, the expected result, the observed result, and the capture, trace, or test output a reviewer can use to reproduce it.
+2. Implement the smallest change that produces the stated result. Open one PR for the task and link the issue. Record the build or commit, the fixture command or rig scenario, the expected result, the observed result, and the capture, trace, or test output a reviewer can use to reproduce it. [Pull request conventions](../AGENTS.md#pull-requests)
 3. Move the task to **In review** when its implementation is ready. Record the configuration for each retail result, including unavailable counters and untested configurations. Close a task after its required evidence is reviewed, a phase after its deliverable is verified, and a milestone after its end-to-end exit check passes.
 
 The suggested order is numeric. Phases 1.3 and 1.4 can proceed together after 1.2 establishes the capture model. Phases 3.2 and 3.3 share the catalog from 3.1, and the whole-mod batch fixture also needs installed probes. Phases 4.1 and 4.2 can proceed together after milestone 3.
@@ -27,7 +27,7 @@ Give a tester a complete path from installing Sounding to reopening a real missi
 
 Start here. The same Workshop DLL loads through Keel on both rigs and the offline tests run without the game.
 
-- **1.1a · Build the plugin, test assembly, and Workshop package.** Create one .NET Standard 2.1 BepInEx plugin that references the installed game and loader assemblies. A clean checkout with those references builds one packaged DLL. The test assembly can run offline without launching Sea Power. *Verify with offline fixtures.*
+- **1.1a · Build the plugin, test assembly, and Workshop package.** Create one .NET Standard 2.1 BepInEx plugin that references the installed game and loader assemblies. A clean checkout with those references builds one packaged DLL. The test assembly can inspect the staged package offline. *Verify with offline fixtures.* [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4) · [Build and package commands](building.md)
 - **1.1b · Integrate Keel startup and teardown.** Initialize controls in `Awake`, defer discovery until startup completes, yield input to Keel’s report, and exercise manual arming on an older Keel version. Verify repeated cleanup and the absence of Sounding hooks when the plugin is omitted. *Verify on a retail rig.* *After 1.1a.*
 - **1.1c · Smoke-test the same package on Windows and Proton.** Load the packaged DLL through Keel on both rigs. Record its hash, game hash, loader versions, host OS, player architecture, and compatibility layer. Check that both installs load the same binary. *Verify on a retail rig.* *After 1.1b.*
 

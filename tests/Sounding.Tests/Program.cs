@@ -1,0 +1,96 @@
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
+
+if (args.Length != 1)
+{
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory>");
+    return 2;
+}
+
+try
+{
+    string package = args[0];
+    string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
+        .Select(path => Path.GetRelativePath(package, path))
+        .Order(StringComparer.Ordinal)
+        .ToArray();
+    Require(files.SequenceEqual(new[] { "LICENSE.txt", "Sounding.dll", "_info.ini" }),
+        $"Unexpected Workshop payload: {string.Join(", ", files)}.");
+
+    string[] descriptor = File.ReadAllLines(Path.Combine(package, "_info.ini"));
+    Require(ContainsEntry(descriptor, "[Language_en]", "Name=Sounding"),
+        "Missing the English Sounding mod name.");
+    Require(ContainsEntry(descriptor, "[Keel]", "Requires=3835527459, dev.sewerlabs.seapowerkeel, Keel"),
+        "Missing the Keel Workshop requirement.");
+    Require(new FileInfo(Path.Combine(package, "LICENSE.txt")).Length > 0, "The packaged license is empty.");
+    Console.WriteLine("PASS Workshop payload, mod metadata, and license");
+
+    using FileStream dll = File.OpenRead(Path.Combine(package, "Sounding.dll"));
+    using var pe = new PEReader(dll, PEStreamOptions.LeaveOpen);
+    MetadataReader metadata = pe.GetMetadataReader();
+    AssemblyDefinition assembly = metadata.GetAssemblyDefinition();
+    Require(metadata.StringComparer.Equals(assembly.Name, "Sounding"), "Unexpected assembly name.");
+
+    CustomAttribute[] targets = Attributes(assembly.GetCustomAttributes(), "System.Runtime.Versioning", "TargetFrameworkAttribute");
+    Require(targets.Length == 1, "Expected one target framework attribute.");
+    BlobReader framework = AttributeArguments(targets[0]);
+    Require(framework.ReadSerializedString() == ".NETStandard,Version=v2.1", "Sounding must target .NET Standard 2.1.");
+    Console.WriteLine("PASS Sounding .NET Standard 2.1 assembly");
+
+    var entries = metadata.TypeDefinitions
+        .SelectMany(handle => Attributes(metadata.GetTypeDefinition(handle).GetCustomAttributes(), "BepInEx", "BepInPlugin")
+            .Select(attribute => (Type: metadata.GetTypeDefinition(handle), Attribute: attribute)))
+        .ToArray();
+    Require(entries.Length == 1 && IsType(entries[0].Type.BaseType, "BepInEx", "BaseUnityPlugin"),
+        "Expected one BepInPlugin entry deriving from BaseUnityPlugin.");
+    BlobReader entry = AttributeArguments(entries[0].Attribute);
+    Require(entry.ReadSerializedString() == "dev.sewerlabs.sounding" &&
+        entry.ReadSerializedString() == "Sounding" && entry.ReadSerializedString() == assembly.Version.ToString(3),
+        "Sounding's BepInEx identity or version differs from the expected metadata.");
+    Console.WriteLine($"PASS one BepInEx entry for Sounding {assembly.Version.ToString(3)}");
+
+    dll.Position = 0;
+    Console.WriteLine($"Sounding.dll SHA-256 {Convert.ToHexStringLower(SHA256.HashData(dll))}");
+    return 0;
+
+    CustomAttribute[] Attributes(CustomAttributeHandleCollection handles, string @namespace, string name) =>
+        handles.Select(metadata.GetCustomAttribute)
+            .Where(attribute => attribute.Constructor.Kind == HandleKind.MemberReference &&
+                IsType(metadata.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent, @namespace, name))
+            .ToArray();
+
+    bool IsType(EntityHandle handle, string @namespace, string name)
+    {
+        if (handle.Kind != HandleKind.TypeReference)
+            return false;
+
+        TypeReference type = metadata.GetTypeReference((TypeReferenceHandle)handle);
+        return metadata.StringComparer.Equals(type.Namespace, @namespace) && metadata.StringComparer.Equals(type.Name, name);
+    }
+
+    BlobReader AttributeArguments(CustomAttribute attribute)
+    {
+        BlobReader value = metadata.GetBlobReader(attribute.Value);
+        Require(value.ReadUInt16() == 1, "Invalid custom attribute prologue.");
+        return value;
+    }
+}
+catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidDataException)
+{
+    Console.Error.WriteLine($"FAIL {error.Message}");
+    return 1;
+}
+
+static bool ContainsEntry(string[] descriptor, string section, string entry) =>
+    descriptor.Select(line => line.Trim())
+        .SkipWhile(line => line != section)
+        .Skip(1)
+        .TakeWhile(line => !line.StartsWith('['))
+        .Contains(entry);
+
+static void Require(bool condition, string message)
+{
+    if (!condition)
+        throw new InvalidDataException(message);
+}

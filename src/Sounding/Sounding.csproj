@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../Directory.Build.local.props" Condition="'$(GameDir)' == '' And Exists('../../Directory.Build.local.props')" />
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <_WorkshopDir>$(MSBuildThisFileDirectory)../../dist/Sounding/</_WorkshopDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="BepInEx" HintPath="$(GameDir)/BepInEx/core/BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(GameDir)/BepInEx/core/0Harmony.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameDir)/Sea Power_Data/Managed/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameDir)/Sea Power_Data/Managed/UnityEngine.CoreModule.dll" Private="false" />
+    <!-- The player resolves its own framework and Unity assemblies at runtime. -->
+    <Reference Include="Seapower-Scripts" HintPath="$(GameDir)/Sea Power_Data/Managed/Seapower-Scripts.dll"
+               Private="false" ExternallyResolved="true" />
+  </ItemGroup>
+
+  <Target Name="CheckGameReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(GameDir)' == ''"
+           Text="Set GameDir to your Sea Power installation using -p:GameDir=&quot;...&quot; or Directory.Build.local.props at the repository root." />
+    <Error Condition="'%(Reference.HintPath)' != '' And !Exists('%(Reference.HintPath)')"
+           Text="Missing installed reference: %(Reference.HintPath). Check GameDir and the BepInEx setup." />
+  </Target>
+
+  <Target Name="PackageWorkshop" DependsOnTargets="Build">
+    <ItemGroup>
+      <_UnexpectedWorkshopFile Include="$(_WorkshopDir)**/*"
+                               Exclude="$(_WorkshopDir)Sounding.dll;$(_WorkshopDir)_info.ini;$(_WorkshopDir)LICENSE.txt" />
+    </ItemGroup>
+    <Error Condition="'@(_UnexpectedWorkshopFile)' != ''"
+           Text="The Workshop staging folder contains unexpected files: @(_UnexpectedWorkshopFile, ', '). Move them out of dist/Sounding and retry." />
+    <Copy SourceFiles="$(TargetPath);$(MSBuildThisFileDirectory)mod/_info.ini;$(MSBuildThisFileDirectory)../../LICENSE"
+          DestinationFiles="$(_WorkshopDir)Sounding.dll;$(_WorkshopDir)_info.ini;$(_WorkshopDir)LICENSE.txt" />
+    <Message Importance="high" Text="Workshop package staged in dist/Sounding." />
+  </Target>
+</Project>
