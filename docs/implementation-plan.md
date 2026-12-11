@@ -17,6 +17,8 @@ Sounding ships as one optional Keel companion. The four milestones below follow 
 2. Implement the smallest change that produces the stated result. Open one PR for the task and link the issue. Record the build or commit, the fixture command or rig scenario, the expected result, the observed result, and the capture, trace, or test output a reviewer can use to reproduce it. [Pull request conventions](../AGENTS.md#pull-requests)
 3. Move the task to **In review** when its implementation is ready. Record the configuration for each retail result, including unavailable counters and untested configurations. Close a task after its required evidence is reviewed, a phase after its deliverable is verified, and a milestone after its end-to-end exit check passes.
 
+Follow the [verification evidence guide](../AGENTS.md#verification-evidence) for task PRs and local artifacts. Record accepted results in the summary for their milestone. [Milestone 1 verification](verification/milestone-1.md)
+
 The suggested order is numeric. Phases 1.3 and 1.4 can proceed together after 1.2 establishes the capture model. Phases 3.2 and 3.3 share the catalog from 3.1, and the whole-mod batch fixture also needs installed probes. Phases 4.1 and 4.2 can proceed together after milestone 3.
 
 ## Milestone 1 · Capture a trustworthy retail baseline
@@ -28,7 +30,7 @@ Give a tester a complete path from installing Sounding to reopening a real missi
 Start here. The same Workshop DLL loads through Keel on both rigs and the offline tests run without the game.
 
 - **1.1a · Build the plugin, test assembly, and Workshop package.** Create one .NET Standard 2.1 BepInEx plugin that references the installed game and loader assemblies. A clean checkout with those references builds one packaged DLL. The test assembly can inspect the staged package offline. *Verify with offline fixtures.* [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4) · [Build and package commands](building.md)
-- **1.1b · Integrate Keel startup and teardown.** Initialize controls in `Awake`, defer discovery until startup completes, yield input to Keel’s report, and exercise manual arming on an older Keel version. Verify repeated cleanup and the absence of Sounding hooks when the plugin is omitted. *Verify on a retail rig.* *After 1.1a.*
+- **1.1b · Integrate Keel startup and teardown.** Initialize controls in `Awake`, defer discovery until startup completes, yield input to Keel’s report, and exercise manual arming on an older Keel version. Verify repeated cleanup and the absence of Sounding hooks when the plugin is omitted. *Verify on a retail rig.* *After 1.1a.* [Lifecycle check](building.md#check-keel-startup-and-teardown)
 - **1.1c · Smoke-test the same package on Windows and Proton.** Load the packaged DLL through Keel on both rigs. Record its hash, game hash, loader versions, host OS, player architecture, and compatibility layer. Check that both installs load the same binary. *Verify on a retail rig.* *After 1.1b.*
 
 [Runtime and integration boundaries](design/performance-analyzer-design.md#runtime-and-integration-boundaries) · [Keel interoperability](design/performance-analyzer-design.md#keel-interoperability) · [Windows and Linux through Proton](design/performance-analyzer-design.md#windows-and-linux-through-proton)

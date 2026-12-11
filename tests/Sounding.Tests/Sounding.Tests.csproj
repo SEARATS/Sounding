@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Sounding/KeelUiProbe.cs" Link="KeelUiProbe.cs" />
+    <Compile Include="../../src/Sounding/StartupSession.cs" Link="StartupSession.cs" />
+  </ItemGroup>
 </Project>
