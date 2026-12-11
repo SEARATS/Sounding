@@ -1,0 +1,68 @@
+# Sea Power: Sounding architecture overview
+
+Sounding is a proposed in-process profiler for Sea Power. A mod author can use a slow frame as the starting point for three questions. What was the simulation doing? Which measured calls ran during that interval? How much of the frame can those calls explain? Sounding answers from one capture that the live overlay, review panel, and offline reader can all interpret. The development specification defines the measurements, operating limits, file formats, and release criteria. [Development specification](performance-analyzer-design.md)
+
+## Components and ownership
+
+```mermaid
+flowchart LR
+    Game["Sea Power, Unity, and host counters"] --> Providers["Measurement providers"]
+    Loader["Keel, BepInEx, and Harmony registrations"] --> Catalog["Mod and method catalog"]
+    UI["In-game controls"] --> Control["Capture controller"]
+    Rig["Local rig commands"] --> Control
+    Control -->|arm| Providers
+    Control -->|enable detail| Probes["Selected method probes"]
+    Catalog -->|method keys| Probes
+    Providers --> History["Capture buffers"]
+    Probes --> History
+    History --> Accounting["Frame and method accounting"]
+    Catalog -->|identities and coverage| Accounting
+    Accounting --> Live["Live views"]
+    Control -->|freeze| Frozen["Sealed capture"]
+    Accounting -->|records and catalog revision| Frozen
+    Frozen --> Review["Review and comparison"]
+    Frozen --> Writer["Background writer"]
+    Writer --> Files["Local capture files"]
+    Files -->|reopen| Review
+```
+
+| Component | What it owns | What other components receive |
+|---|---|---|
+| Plugin entry point and adapters | The loader connection, player-loop hook, game bindings, and counter handles. | Startup readiness, a description of available measurements, and providers the controller can arm. |
+| Catalog and instrumentation | The association between a loaded method and its possible mod owners, plus the probes installed for this capture. | Stable method keys, a catalog revision, and a record of which methods had coverage. |
+| Capture controller | Recording policy, the active or frozen capture, and its lifetime. | One command interface for the panel and rig, plus a capture ID that survives view changes. |
+| Providers and probes | Frame boundaries, mission and memory readings, and timed invocations on their executing threads. | Timestamped values and spans that can be interpreted without holding a live game object. |
+| Accounting | The association between a frame, the spans that overlap it, and the catalog in effect at the time. | The same frame times and mod contributions for live display, frozen review, and export. |
+| Views, writer, and reader | Window state, file publication, and reconstruction of completed captures, respectively. | Independent ways to inspect the same recording. Sampling continues while a panel is closed or a checkpoint is being written. |
+
+The capture model depends on ordinary .NET values. Unity, Noesis, Keel, and HarmonyX enter through the components that use them. This permits a test assembly to replay a known sequence of frames and calls through the same accounting used in the game. It also lets someone open a capture without installing the mods that produced it.
+
+## How Sounding attaches to a running game
+
+Keel starts Sounding as an optional BepInEx plugin from its Workshop item. Sounding waits for game startup before inspecting loaded modules and patch registrations. Keel provides loader identities and startup facts. BepInEx and Harmony help establish what code is present and where it runs. The catalog connects those accounts. For example, a Workshop file identifies what the author distributed, while the loaded module identifies the method body that actually executed. Several registrations can lead to the same body, and one DLL can contain several plugins. Recording ownership evidence once in the catalog lets every view give the same answer, including an unresolved owner. The proposed Keel diagnostics snapshot can improve that evidence when available. [Runtime integration](performance-analyzer-design.md#runtime-and-integration-boundaries) · [Keel interoperability](performance-analyzer-design.md#keel-interoperability)
+
+Windows and Linux through Proton use the same planned plugin. The Sea Power adapter binds mission data for a recognized game build. Engine and platform providers identify counters they can interpret on the running system. Each publishes its source and availability to the capture. The recorder can therefore join verified mission or GPU readings to a frame when available and still time frames and mod methods when a provider is missing. Windows is the reference environment, and Proton configurations require their own qualification. [Platform capabilities](performance-analyzer-design.md#windows-and-linux-through-proton)
+
+## How a frame acquires mod timings
+
+**Arming establishes the recording context.** A command from the panel or the rig reaches the same controller. It opens a capture in the current game session and associates it with the available providers and catalog revision. Global recording starts with frame boundaries and counters. When detail is enabled, the instrumentation component selects methods from the catalog and installs timing probes. A later rescan can change coverage. Earlier records retain the identities and coverage that applied when they were collected. [Capture controls](performance-analyzer-design.md#capture-controls-and-failure-behavior) · [Method discovery and selection](performance-analyzer-design.md#timing-mod-code-and-assigning-ownership)
+
+**Providers and probes meet on a common clock.** The player-loop heartbeat closes an observed frame interval. On each measured call, a probe uses its thread’s invocation stack to associate entry and exit with the method, its parent, and the capture generation. The callback publishes numeric records to a bounded buffer. Resolving plugin names, composing the display, and writing files happen elsewhere. Frame and memory acquisition can continue when method detail exceeds capacity. Accounting carries any resulting gap into the affected breakdown. [Frame boundaries](performance-analyzer-design.md#frames-and-simulation) · [Retention and probe limits](performance-analyzer-design.md#capture-budgets-and-hot-path-requirements)
+
+**Accounting builds the frame seen by the author.** Consider a 54 ms frame in which the only measured main-thread callback took 14 ms, including 5 ms in a measured helper. The heartbeat supplies the 54 ms interval. The probes supply the nested spans. The catalog supplies the owner of each method. Together they let the panel show 9 ms of observed self time for the outer call, 5 ms for the helper, and 40 ms outside those measured calls. A worker active at the same time appears on its own lane. The hitch remains visible even when the measured calls explain only part of it. [Timing and ownership rules](performance-analyzer-design.md#timing-mod-code-and-assigning-ownership)
+
+Mission and memory providers use this same timeline at their own sampling cadence. Mission markers let the reviewer compare like phases of play or align successive returns to the menu. A change of clock source or game context starts a segment so analysis can recognize the boundary. The reader can then use the session, capture, segment, and coverage identities to decide which observations belong together. [Simulation measurements](performance-analyzer-design.md#frames-and-simulation) · [Memory and callback trends](performance-analyzer-design.md#memory-trends-and-leak-investigation)
+
+## How views share a capture
+
+The compact overlay reads the live frame history. The full panel adds access to the catalog, thread lanes, and method breakdown. The controller owns capture state, and the review model owns the selected frame. A window can be hidden or rebuilt while the recorder continues. The rig uses the same controller with all panels closed. [Overlay behavior](performance-analyzer-design.md#compact-live-overlay) · [Rig command protocol](performance-analyzer-design.md#headless-capture-and-periodic-exports)
+
+Each independent view has a stable identity and can bind its content to a native game window. Alternative Game Interface can manage a recognized window’s placement. Sea Power Pop-Out can rebuild eligible content in another host, where it reconnects to the same selection and capture. The active host manages the window, and Sounding provides in-game placement when that facility is unavailable. Keeping measurement and selection outside the visual tree also makes it possible to recover a view after a failed monitor transfer. [Placement and compatibility requirements for all views](performance-analyzer-design.md#window-placement-and-ui-mod-compatibility)
+
+## Who owns a frozen capture
+
+When accounting detects a hitch, the controller can collect the short tail and freeze, or mark the event and continue. At freeze it accounts for unfinished calls, seals the generation, and retires the probes, heartbeat, and recorders acquired for that capture. The review panel and writer can then use the sealed data independently of the game hooks. A periodic checkpoint during continuous recording takes a separate sealed summary while the live recorder continues. [Probe and recorder cleanup](performance-analyzer-design.md#probe-and-recorder-cleanup)
+
+**Only an explicit Finish or Discard releases a frozen capture during a running session.** Export returns the writer’s reference on success or failure. Closing Review also leaves the data available. The rig’s `finish` command uses the same controller action as the panel’s Finish. The session stays alive to arm a fresh capture, and published files remain available. Plugin teardown releases any remaining in-memory capture after its users relinquish it. [Frozen capture lifetime](performance-analyzer-design.md#frozen-capture-lifetime) · [Rig command protocol](performance-analyzer-design.md#headless-capture-and-periodic-exports)
+
+The writer publishes records together with the catalog, capability descriptions, and clock information needed to interpret them. The offline reader reconstructs that model from completed files. Comparison can then match methods across runs and check whether the workloads, environments, and metric definitions support a meaningful difference. The same boundary gives offline tests a route from a synthetic event through accounting and export to a reopened frame. [Capture format](performance-analyzer-design.md#capture-format-and-external-tools) · [Comparison and acceptance](performance-analyzer-design.md#comparison-and-acceptance)

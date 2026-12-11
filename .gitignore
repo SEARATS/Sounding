@@ -1,0 +1,90 @@
+# .NET build output, local SDK caches, and release staging
+[Bb]in/
+[Oo]bj/
+/.dotnet/
+/.nuget/packages/
+/artifacts/
+/dist/
+/dist-ci/
+/publish/
+*.binlog
+*.nupkg
+*.snupkg
+
+# Rider, IntelliJ IDEA, ReSharper, and Visual Studio
+.idea/
+*.iml
+_ReSharper*/
+.vs/
+*.suo
+*.user
+*.userosscache
+*.userprefs
+*.rsuser
+*.sln.docstates
+*.DotSettings.user
+
+# VS Code local state. Allow shared settings, tasks, launch profiles, and snippets.
+**/.vscode/*
+!**/.vscode/settings.json
+!**/.vscode/extensions.json
+!**/.vscode/tasks.json
+!**/.vscode/launch.json
+!**/.vscode/*.code-snippets
+.history/
+
+# Test runs, coverage, benchmarks, and profiler traces
+TestResults/
+BenchmarkDotNet.Artifacts/
+/coverage/
+*.trx
+*.coverage
+*.coveragexml
+*.nettrace
+*.etl
+*.dtt
+*.dtp
+*.dmp
+
+# Local game runtime and Sounding captures at the repository root.
+# Scoped paths keep packaged mod assets and capture fixtures under tests trackable.
+/BepInEx/
+/Sea Power_Data/
+/winhttp.dll
+/doorstop_config.ini
+/captures/
+/[Ll]ogs/
+/Player.log
+/Player-prev.log
+/steam-1286220.log
+
+# Unity editor caches for a local test project
+/Library/
+/[Tt]emp/
+/UserSettings/
+
+# Local tooling, environment overrides, and signing credentials
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.claude/settings.local.json
+.claude/worktrees/
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+Directory.Build.local.props
+*.pfx
+*.p12
+
+# OS metadata and editor backup files
+.DS_Store
+Thumbs.db
+[Dd]esktop.ini
+*.swp
+*.swo
+*~
