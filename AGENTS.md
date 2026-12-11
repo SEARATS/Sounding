@@ -14,11 +14,18 @@ For documentation-only changes, verify changed links and task references, and ru
 
 Open one pull request per implementation task. Use a task branch, link the task issue in the PR, and include its acceptance evidence. Start dependent tasks from the merged prerequisite. Use the parent phase issue to track the combined deliverable and its verification.
 
+## Verification evidence
+
+Put reproduction commands, expected and observed results, and relevant output in the task PR. Use excerpts that omit account details and machine-specific paths. Keep full logs, captures, screenshots, and test run plans under the ignored `artifacts/` directory.
+
+Keep one summary per milestone under `docs/verification/`. Add results as task evidence is accepted. Record the task and PR links, tested revision, tested configurations, outcome, and artifact SHA-256 when applicable. At milestone handoff, check that the summary covers the exit criteria and names any outstanding checks.
+
 ## Build and test
 
 Use the .NET 10 SDK selected by `global.json`. Set `GameDir` using `-p:GameDir=...` or an ignored `Directory.Build.local.props` at the repository root. The [build guide](docs/building.md) gives the build, package, and fixture commands. `PackageWorkshop` stages the package under `dist/Sounding/`. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 - **Offline fixtures.** Keep capture accounting and file formats testable in plain .NET. Exercise state transitions, frame accounting, and export/reopen without launching Sea Power.
+- **Keel lifecycle checks.** The [build guide](docs/building.md#check-keel-startup-and-teardown) gives the current Keel, legacy manual arm, and plugin-omitted scenarios for [task 1.1b](https://github.com/SEARATS/Sounding/issues/5).
 - **Retail checks.** Prefer the R.A.T.S. Test Rig. Task 1.1c loads the **same packaged DLL** through Keel on Windows and under Proton on Ubuntu. Record the DLL’s SHA-256, game scripts hash, loader versions, player architecture, OS, Proton version where applicable, and result for each rig. [Task 1.1c](https://github.com/SEARATS/Sounding/issues/6) · [Rig testing guide](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/agent-testing.md)
 - **Performance comparisons.** Start a fresh game process for each run. Use the same mission, warm-up, and settings within each environment. Record GPU sharing and compare Windows and Proton runs against their respective baselines. [Comparison and acceptance](docs/design/performance-analyzer-design.md#comparison-and-acceptance)
 
@@ -28,7 +35,7 @@ In Steam, open Sea Power’s **Manage → Browse local files**. That folder is `
 
 | Location | What to look for |
 |---|---|
-| `<GameDir>/Sea Power_Data/Managed/` | Game bindings are in `Seapower-Scripts.dll`. Hash this file to identify the build. Unity modules include `UnityEngine.CoreModule.dll`. |
+| `<GameDir>/Sea Power_Data/Managed/` | Game bindings are in `Seapower-Scripts.dll`. Hash this file to identify the build. The startup shortcut uses the game's `Unity.InputSystem.dll`. |
 | `<GameDir>/BepInEx/core/` | `BepInEx.dll` and HarmonyX’s `0Harmony.dll` for loader and patching references. |
 | `<GameDir>/BepInEx/plugins/` | The Keel starter in a configured installation. Check `<GameDir>/BepInEx/LogOutput.log` for the current launch. |
 | `<SteamLibrary>/steamapps/workshop/content/1286220/<item-id>/` | Installed Workshop items. Keel’s item ID is `3835527459`. Sounding’s planned package has its own item. |

@@ -4,7 +4,7 @@ Sounding is a planned performance profiler for Sea Power mod authors and testers
 
 | Project | Details |
 |---|---|
-| Status | The plugin scaffold, offline package fixture, and Workshop staging are available. The [profiler design](docs/design/performance-analyzer-design.md) describes the planned measurements and milestones. |
+| Status | The plugin scaffold, Keel startup controls, offline fixtures, and Workshop staging are available. The [profiler design](docs/design/performance-analyzer-design.md) describes the planned measurements and milestones. |
 | Build from source | The [build guide](docs/building.md) covers the SDK, installed references, and offline package check. |
 | Build plan | The [implementation plan](docs/implementation-plan.md) lists the build phases, task prerequisites, and evidence required for each milestone. |
 | Contributing | Everyone making a build follows the [contributor guide](AGENTS.md) to check the task list, keep the documentation in sync with the code, and validate the result. |
