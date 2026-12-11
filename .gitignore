@@ -64,6 +64,7 @@ BenchmarkDotNet.Artifacts/
 /UserSettings/
 
 # Local tooling, environment overrides, and signing credentials
+/.sounding-rig.local.md
 .venv/
 __pycache__/
 *.pyc
