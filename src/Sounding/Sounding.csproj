@@ -14,6 +14,7 @@
     <Reference Include="0Harmony" HintPath="$(GameDir)/BepInEx/core/0Harmony.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(GameDir)/Sea Power_Data/Managed/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(GameDir)/Sea Power_Data/Managed/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="Unity.InputSystem" HintPath="$(GameDir)/Sea Power_Data/Managed/Unity.InputSystem.dll" Private="false" />
     <!-- The player resolves its own framework and Unity assemblies at runtime. -->
     <Reference Include="Seapower-Scripts" HintPath="$(GameDir)/Sea Power_Data/Managed/Seapower-Scripts.dll"
                Private="false" ExternallyResolved="true" />
