@@ -1,0 +1,43 @@
+# Working on Sounding
+
+These instructions apply to people and agents building or testing Sounding.
+
+## For every build
+
+1. **Check the task list.** Find the task issue and parent phase in [Sounding Implementation](https://github.com/orgs/SEARATS/projects/3). Check the status, prerequisites, acceptance criteria, and required evidence. When choosing the next task, pick one marked **Ready**. If Projects is unavailable, obtain a current task list from a maintainer before building.
+2. **Cross-check all project documentation against the task and the code.** Start with the [README](README.md), [implementation plan](docs/implementation-plan.md), [design index](docs/design/README.md), [architecture overview](docs/design/architecture-overview.md), and [development specification](docs/design/performance-analyzer-design.md). From the repository root, `git ls-files --cached --others --exclude-standard -- '*.md' 'docs/**'` also lists new Markdown files and design assets. Include diagrams, build instructions, and release notes as they are added.
+3. **Reconcile the result before handoff.** Update affected documents in the same change. Label planned features and tie support claims to test results. Fix or report unmet acceptance criteria, and flag conflicts that need a design decision. Update the task and Project status to match reviewed evidence, or flag the outstanding update. In the PR or build report, name the task and documents checked or corrected. Include the revision, command or scenario, expected and observed results, and a link or path to the evidence.
+
+For documentation-only changes, verify changed links and task references, and run `git diff --check`.
+
+## Build and test
+
+Sounding is in design. Task 1.1a introduces the .NET Standard 2.1 BepInEx plugin, offline test assembly, and Workshop package. In that change, replace this paragraph with the required SDK, local game-path override, and package output path. Provide the exact build, test, and package commands exercised from a clean checkout. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+
+- **Offline fixtures.** Keep capture accounting and file formats testable in plain .NET. Exercise state transitions, frame accounting, and export/reopen without launching Sea Power.
+- **Retail checks.** Prefer the R.A.T.S. Test Rig. Task 1.1c loads the **same packaged DLL** through Keel on Windows and under Proton on Ubuntu. Record the DLL’s SHA-256, game scripts hash, loader versions, player architecture, OS, Proton version where applicable, and result for each rig. [Task 1.1c](https://github.com/SEARATS/Sounding/issues/6) · [Rig testing guide](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/agent-testing.md)
+- **Performance comparisons.** Start a fresh game process for each run. Use the same mission, warm-up, and settings within each environment. Record GPU sharing and compare Windows and Proton runs against their respective baselines. [Comparison and acceptance](docs/design/performance-analyzer-design.md#comparison-and-acceptance)
+
+## Finding game and loader files
+
+In Steam, open Sea Power’s **Manage → Browse local files**. That folder is `<GameDir>`, usually `<SteamLibrary>/steamapps/common/Sea Power`. Proton uses the Windows player and Windows x64 BepInEx in the same game layout.
+
+| Location | What to look for |
+|---|---|
+| `<GameDir>/Sea Power_Data/Managed/` | Game bindings are in `Seapower-Scripts.dll`. Hash this file to identify the build. Unity modules include `UnityEngine.CoreModule.dll`. |
+| `<GameDir>/BepInEx/core/` | `BepInEx.dll` and HarmonyX’s `0Harmony.dll` for loader and patching references. |
+| `<GameDir>/BepInEx/plugins/` | The Keel starter in a configured installation. Check `<GameDir>/BepInEx/LogOutput.log` for the current launch. |
+| `<SteamLibrary>/steamapps/workshop/content/1286220/<item-id>/` | Installed Workshop items. Keel’s item ID is `3835527459`. Sounding’s planned package has its own item. |
+
+Keep machine-specific paths local. Reference the installed game and loader DLLs in place, and exclude them from Git and the Sounding package.
+
+## Choosing a test rig
+
+- **Existing rig.** When a task first needs a retail run, check the owner’s decision in the conversation or the checkout’s ignored `.sounding-rig.local.md`. If undecided, ask once which existing guests Sounding may use and whether that covers deployment, test runs, and baseline restores. Record the choice there, including a decline, using only guest names and permitted operations. Honor it across builds. Revisit it only if the owner changes their choice or the work needs broader access.
+- **Dedicated rig.** If no rig is available or the owner wants separate guests, check the chosen guide’s requirements for Windows Hyper-V, GPU partitioning, memory, disk, and installation media. On a suitable host, offer the guests the phase requires. Specify fresh VM names and directories, resource allocations, and any host changes. Provision only after approval. The owner signs in to Steam with access to Sea Power. [Windows guest](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/windows.md) · [Ubuntu/Proton guest](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/linux-vm.md)
+- **Without a VM.** Honor a decision to skip VMs. Run the available offline checks and list outstanding retail checks by platform. An owner who wants to test on an existing Linux Steam installation can opt into the rig’s [Linux setup](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/linux.md).
+
+## Repository conventions
+
+- Always use the Oxford comma.
+- If Git stops because an author or committer identity is missing, stop and ask the user which name and email to use. Wait for their explicit answer before retrying. Never infer the identity from history, a remote, a directory, or another repository, and never bypass the prompt with command-line overrides, environment variables, or a Git configuration change.
