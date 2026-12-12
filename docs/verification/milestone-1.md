@@ -24,3 +24,9 @@ The same three packaged files matched before launch and after exit on Windows 11
 
 - `Sounding.dll` SHA-256 `2a96711525d38fd661ff09183c5e255cee7363c7d463597e0e512e9bd5290032`
 - `Seapower-Scripts.dll` SHA-256 `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`
+
+## 1.2a · Define capture identities and the session clock
+
+The Windows host built and packaged `851b957e62e49ad2cb8e25ae450714e02e0c75b3` with .NET SDK `10.0.402`, zero warnings, and zero errors. All six offline checks passed. A two-capture replay preserved the session-relative time base through a segment change and re-arm, and 10,000 idle updates added zero capture-clock reads. The packaged DLL passed 92,798 timestamp-conversion cases. On the host’s 10 MHz clock, 1,000 arm/disarm cycles produced 1,000 distinct capture IDs and 2,000 ordered segment starts. [Task #8](https://github.com/SEARATS/Sounding/issues/8) · [PR #74 and reproduction commands](https://github.com/SEARATS/Sounding/pull/74)
+
+`Sounding.dll` SHA-256 `e2b418a64a0a61d51c76cfcf523a2c766b992a274a41ebb2bf9ce934ff7e3866`

@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect six `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect seven `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Replay the capture timeline
 
@@ -51,6 +51,16 @@ dotnet run --project tests/Sounding.Tests -c Release -- --timeline
 ```
 
 The fake clock starts at tick 42,000,000 and advances at 3,000,000 ticks per second. The fixture replays an arm, an observation at a segment boundary, a disarm, and a second arm. Expect `[0, 1250000, 1303000, 1303000, 4000000]` in whole microseconds from the original session origin. The equal values identify the observation and the next segment’s start at the same tick. The fixture also checks the UTC anchor, fresh identities, long-session conversion, and zero additional clock reads across 10,000 idle updates. File publication and reopening belong to phase 1.4. [Task 1.2a](https://github.com/SEARATS/Sounding/issues/8)
+
+## Replay bounded history
+
+Run the retention fixture with the SDK alone. The full package check includes the same replay.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release -- --history
+```
+
+The long run supplies 290,520 frames and 7,264 one-second memory observations spanning 122 minute buckets. Expect 4,096 frames, 7,200 samples, and 120 buckets retained in chronological order, with zero managed bytes allocated on the recording thread during ingestion. Separate hitch runs exercise the inclusive 50 ms threshold, the ten-second lookback, and the two-second deadline. One fills the raw ring before the trigger and expects five rolling overwrites, short prehistory, and 40 dropped tail frames. Another retains a complete lookback after earlier overwrites. The segment fixture checks missing and measured-zero memory, discontinuities, and re-arm. [Task 1.2b](https://github.com/SEARATS/Sounding/issues/9) · [Retention fixture](../tests/Sounding.Tests/CaptureHistoryFixture.cs)
 
 ## Check Keel startup and teardown
 
