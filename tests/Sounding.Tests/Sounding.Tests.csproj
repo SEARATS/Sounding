@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Sounding/CaptureSession.cs" Link="CaptureSession.cs" />
+    <Compile Include="../../src/Sounding/CaptureSampling.cs" Link="CaptureSampling.cs" />
+    <Compile Include="../../src/Sounding/FrozenCapture.cs" Link="FrozenCapture.cs" />
     <Compile Include="../../src/Sounding/CaptureHistory.cs" Link="CaptureHistory.cs" />
     <Compile Include="../../src/Sounding/HistoryRing.cs" Link="HistoryRing.cs" />
     <Compile Include="../../src/Sounding/SessionClock.cs" Link="SessionClock.cs" />

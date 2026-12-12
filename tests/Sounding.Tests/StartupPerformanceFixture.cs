@@ -67,6 +67,18 @@ internal static class StartupPerformanceFixture
         Frame(true);
         Require(ModernKeel.Reads == 3, "A focused shortcut must read exactly one fresh snapshot until released.");
         disable();
+
+        // A settled Keel gate returns early on ordinary frames. Tail cleanup must still run.
+        long now = 0;
+        using var startup = new StartupSession(() => { }, new SessionClock(() => now, 1000, DateTimeOffset.UnixEpoch));
+        startup.Advance(StartupGate.Ready, true);
+        startup.Captures.Freeze();
+        typeof(Plugin).GetField("session", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(plugin, startup);
+        now = 2001;
+        Frame(false);
+        Require(startup.Captures.Frozen?.CutoffTicks == 2000 && ModernKeel.Reads == 3,
+            "A quiet plugin frame missed the cutoff or polled Keel again.");
+        disable();
         Console.WriteLine("PASS startup polling, idle work counts, legacy lookup reuse, and shortcut edges");
     }
 

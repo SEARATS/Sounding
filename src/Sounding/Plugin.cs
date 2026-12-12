@@ -31,6 +31,7 @@ namespace Sounding
 
         private void OnEnable()
         {
+            ReleaseSession();
             session = new StartupSession(() =>
                 Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations)."));
             nextStartupCheck = 0;
@@ -43,6 +44,7 @@ namespace Sounding
             if (session == null || armFunctionKey == null)
                 return;
 
+            session.Captures.PollTail();
             Keyboard? keyboard = Keyboard.current;
             bool armHeld = keyboard != null && keyboard.ctrlKey.isPressed && keyboard.shiftKey.isPressed &&
                 keyboard[Key.F1 + (armFunctionKey.Value - 1)].isPressed && Application.isFocused;
@@ -69,7 +71,7 @@ namespace Sounding
 
             nextStartupCheck = Time.unscaledTime + 0.25f;
             StartupGate gate = readKeel?.Invoke() ?? StartupGate.ManualOnly;
-            bool atMainMenu = gate == StartupGate.ManualOnly && !session.Armed && AtMainMenu();
+            bool atMainMenu = gate == StartupGate.ManualOnly && session.Captures.State == CaptureState.Idle && AtMainMenu();
             ArmResult result = session.Advance(gate, armPressed, atMainMenu);
             switch (result)
             {
@@ -78,6 +80,12 @@ namespace Sounding
                     break;
                 case ArmResult.Disarmed:
                     Logger.LogInfo("Sounding disarmed.");
+                    break;
+                case ArmResult.CaptureRetained:
+                    Logger.LogInfo("Finish or discard the frozen capture before arming again.");
+                    break;
+                case ArmResult.CleanupRetried:
+                    Logger.LogInfo("Sounding capture cleanup retried.");
                     break;
                 case ArmResult.WaitingForStartup:
                     Logger.LogInfo("Sounding arm ignored while Keel startup is in progress.");
@@ -115,8 +123,8 @@ namespace Sounding
             if (current == null)
                 return;
 
-            session = null;
             current.Dispose();
+            session = null;
             Logger.LogInfo("Sounding startup controls released.");
         }
     }
