@@ -73,6 +73,8 @@ At the main-thread safe point completing the freeze, remove Sounding’s capture
 
 Session-level controls, window handling, and command polling stay available for review and re-arm. On plugin unload, close command intake, run any outstanding capture cleanup idempotently, unsubscribe the remaining session handlers, and release storage once outstanding users, including the writer, have relinquished it.
 
+If provider detachment throws, retain the failed registrations for retry. A pending Stop or elapsed tail keeps its sealed history so successful cleanup can publish the original capture. Cancel, failed setup, and unload abandon publication and release the controller’s history references even while detachment is pending. A retired callback must stop sampling and relinquish its reference to the session.
+
 ### Frozen capture lifetime
 
 | Action on a frozen capture | Required result |

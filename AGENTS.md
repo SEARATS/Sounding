@@ -16,6 +16,8 @@ Open one pull request per implementation task. Use a task branch, link the task 
 
 ## Verification evidence
 
+At task pickup, check the [planned tests by task](docs/verification/planned-tests.md) for cases assigned to the task and its phase handoff. Add newly identified future cases there with an owning task and an observable pass condition. In the task PR, link each applicable result or record the reason and next task for an outstanding check. When carrying accepted evidence forward, update its register entry alongside the milestone summary.
+
 Put reproduction commands, expected and observed results, and relevant output in the task PR. Use excerpts that omit account details and machine-specific paths. Keep full logs, captures, screenshots, and test run plans under the ignored `artifacts/` directory.
 
 Keep one summary per milestone under `docs/verification/`. Add results as task evidence is accepted. Record the task and PR links, tested revision, tested configurations, outcome, and artifact SHA-256 when applicable. At milestone handoff, check that the summary covers the exit criteria and names any outstanding checks.

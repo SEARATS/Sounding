@@ -2,6 +2,8 @@ using System;
 
 namespace Sounding
 {
+    internal enum CaptureTrigger { Manual, Hitch }
+
     internal readonly struct FrameRecord
     {
         internal FrameRecord(CaptureSegment segment, long number, long start, long end, bool hitch)
@@ -48,10 +50,15 @@ namespace Sounding
 
     internal sealed class CaptureHistory
     {
-        internal HistoryRing<FrameRecord> Frames { get; } = new HistoryRing<FrameRecord>(4096);
-        internal HistoryRing<MemorySample> Memory { get; } = new HistoryRing<MemorySample>(7200);
-        internal HistoryRing<TrendBucket> Trends { get; } = new HistoryRing<TrendBucket>(120);
+        private readonly HistoryRing<FrameRecord> frames = new HistoryRing<FrameRecord>(4096);
+        private readonly HistoryRing<MemorySample> memory = new HistoryRing<MemorySample>(7200);
+        private readonly HistoryRing<TrendBucket> trends = new HistoryRing<TrendBucket>(120);
+        internal IHistoryView<FrameRecord> Frames => frames;
+        internal IHistoryView<MemorySample> Memory => memory;
+        internal IHistoryView<TrendBucket> Trends => trends;
         internal long? TriggerTicks { get; private set; }
+        internal CaptureTrigger? Trigger { get; private set; }
+        internal long? TailEndTicks { get; private set; }
         internal long TailFrameDrops { get; private set; }
         internal bool ShortPrehistory { get; private set; }
 
@@ -63,6 +70,10 @@ namespace Sounding
         private long continuousSince;
         private long frameNumber;
         private long? lastMemoryTick;
+        private bool sealedForWrites;
+        private bool awaitingTriggerFrame;
+
+        internal void Seal() => sealedForWrites = true;
 
         internal CaptureHistory(CaptureSegment segment, long frequency)
         {
@@ -75,6 +86,8 @@ namespace Sounding
 
         internal void StartSegment(CaptureSegment next)
         {
+            if (sealedForWrites)
+                return;
             CheckTime(next.StartTicks);
             segment = next;
             lastObservation = lastFrameEnd = continuousSince = next.StartTicks;
@@ -83,6 +96,8 @@ namespace Sounding
         // Report hitches even when their raw records cannot fit in the protected tail.
         internal bool RecordFrame(long start, long end)
         {
+            if (sealedForWrites)
+                return false;
             CheckTime(end);
             if (start < lastFrameEnd || end < start)
                 throw new ArgumentOutOfRangeException(nameof(start), "Frame intervals must be ordered within their segment.");
@@ -106,48 +121,80 @@ namespace Sounding
             bool firstHitch = hitch && !TriggerTicks.HasValue;
             if (firstHitch)
                 TrimPrehistory(end);
-            if (TriggerTicks.HasValue && Frames.Full)
+            if (TriggerTicks.HasValue && frames.Full)
             {
                 TailFrameDrops++;
                 return hitch;
             }
-            Frames.Append(new FrameRecord(segment, frameNumber, start, end, hitch));
+            frames.Append(new FrameRecord(segment, frameNumber, start, end, hitch));
             if (firstHitch)
+                SetTrigger(end, CaptureTrigger.Hitch);
+            else if (awaitingTriggerFrame)
             {
-                TriggerTicks = end;
-                long oldest = Math.Max(continuousSince, Frames[0].StartTicks);
-                ShortPrehistory = Distance(oldest, end) / 10 < frequency;
+                awaitingTriggerFrame = false;
+                ShortPrehistory = HasShortPrehistory(TriggerTicks!.Value);
             }
             return hitch;
+        }
+
+        internal void BeginTail(long ticks)
+        {
+            if (sealedForWrites || TriggerTicks.HasValue)
+                return;
+            CheckTime(ticks);
+            lastObservation = ticks;
+            TrimPrehistory(ticks);
+            SetTrigger(ticks, CaptureTrigger.Manual);
+        }
+
+        private void SetTrigger(long ticks, CaptureTrigger trigger)
+        {
+            Trigger = trigger;
+            TriggerTicks = ticks;
+            ulong remaining = Distance(ticks, long.MaxValue);
+            ulong tail = 2 * frequency;
+            TailEndTicks = tail >= remaining ? long.MaxValue : unchecked(ticks + (long)tail);
+            awaitingTriggerFrame = lastFrameEnd < ticks;
+            ShortPrehistory = awaitingTriggerFrame || HasShortPrehistory(ticks);
+        }
+
+        private bool HasShortPrehistory(long trigger)
+        {
+            if (frames.Count == 0)
+                return true;
+            long oldest = Math.Max(continuousSince, frames[0].StartTicks);
+            return oldest > trigger || Distance(oldest, trigger) / 10 < frequency;
         }
 
         private void TrimPrehistory(long trigger)
         {
             // Ends are ordered. Find the first interval overlapping the window without scanning it on a hitch.
             int low = 0;
-            int high = Frames.Count;
+            int high = frames.Count;
             while (low < high)
             {
                 int middle = (low + high) / 2;
-                if (Distance(Frames[middle].EndTicks, trigger) / 10 >= frequency)
+                if (Distance(frames[middle].EndTicks, trigger) / 10 >= frequency)
                     low = middle + 1;
                 else
                     high = middle;
             }
-            Frames.DiscardOldest(low);
+            frames.DiscardOldest(low);
         }
 
         internal bool MemorySampleDue(long ticks) =>
-            ticks >= lastObservation && !PastTail(ticks) &&
+            !sealedForWrites && ticks >= lastObservation && !PastTail(ticks) &&
             (!lastMemoryTick.HasValue || Distance(lastMemoryTick.Value, ticks) >= frequency);
 
         internal void RecordMemory(long ticks, long? managedUsedBytes)
         {
+            if (sealedForWrites)
+                return;
             CheckTime(ticks);
             if (!MemorySampleDue(ticks))
                 return;
             lastMemoryTick = lastObservation = ticks;
-            Memory.Append(new MemorySample(segment, ticks, managedUsedBytes));
+            memory.Append(new MemorySample(segment, ticks, managedUsedBytes));
             ref TrendBucket bucket = ref BucketAt(ticks);
             if (managedUsedBytes.HasValue)
             {
@@ -160,17 +207,16 @@ namespace Sounding
         private ref TrendBucket BucketAt(long ticks)
         {
             ulong minute = Distance(segment.StartTicks, ticks) / frequency / 60;
-            if (Trends.Count > 0)
+            if (trends.Count > 0)
             {
-                ref TrendBucket latest = ref Trends.Newest;
+                ref TrendBucket latest = ref trends.Newest;
                 if (latest.Segment == segment && latest.Minute == minute)
                     return ref latest;
             }
-            return ref Trends.Append(new TrendBucket { Segment = segment, Minute = minute });
+            return ref trends.Append(new TrendBucket { Segment = segment, Minute = minute });
         }
 
-        private bool PastTail(long ticks) => TriggerTicks.HasValue && ticks >= TriggerTicks.Value &&
-            Distance(TriggerTicks.Value, ticks) > 2 * frequency;
+        private bool PastTail(long ticks) => ticks > TailEndTicks;
 
         private void CheckTime(long ticks)
         {
