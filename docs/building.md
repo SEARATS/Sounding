@@ -40,7 +40,17 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect five `PASS` lines covering the startup lifecycle, startup work counts, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect six `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+
+## Replay the capture timeline
+
+From the repository root, run this with the .NET SDK alone. It also runs as part of the full package check above.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release -- --timeline
+```
+
+The fake clock starts at tick 42,000,000 and advances at 3,000,000 ticks per second. The fixture replays an arm, an observation at a segment boundary, a disarm, and a second arm. Expect `[0, 1250000, 1303000, 1303000, 4000000]` in whole microseconds from the original session origin. The equal values identify the observation and the next segment’s start at the same tick. The fixture also checks the UTC anchor, fresh identities, long-session conversion, and zero additional clock reads across 10,000 idle updates. File publication and reopening belong to phase 1.4. [Task 1.2a](https://github.com/SEARATS/Sounding/issues/8)
 
 ## Check Keel startup and teardown
 

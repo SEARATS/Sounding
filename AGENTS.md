@@ -20,6 +20,8 @@ Put reproduction commands, expected and observed results, and relevant output in
 
 Keep one summary per milestone under `docs/verification/`. Add results as task evidence is accepted. Record the task and PR links, tested revision, tested configurations, outcome, and artifact SHA-256 when applicable. At milestone handoff, check that the summary covers the exit criteria and names any outstanding checks.
 
+At the start of each task, compare merged implementation PRs with the entries in their milestone summaries. Carry any missing accepted results into this task branch, including results from a previous phase or milestone. Use the tested revision and evidence from each merged PR. Recheck against current main before submitting or updating the PR so concurrent branches record each task once. In the PR description, link the results carried forward, or say the summaries are current. At milestone handoff, submit any final missing entry in a documentation PR if there is no following task PR.
+
 ## Build and test
 
 Use the .NET 10 SDK selected by `global.json`. Set `GameDir` using `-p:GameDir=...` or an ignored `Directory.Build.local.props` at the repository root. The [build guide](docs/building.md) gives the build, package, and fixture commands. `PackageWorkshop` stages the package under `dist/Sounding/`. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
