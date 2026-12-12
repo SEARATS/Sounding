@@ -18,6 +18,7 @@ namespace Sounding
         private Func<StartupGate>? readKeel;
         private float nextStartupCheck;
         private bool probedKeel;
+        private bool retryKeelOnPress;
         private bool armHeldLastFrame;
 
         private void Awake()
@@ -33,6 +34,7 @@ namespace Sounding
             session = new StartupSession(() =>
                 Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations)."));
             nextStartupCheck = 0;
+            probedKeel = false;
             armHeldLastFrame = false;
         }
 
@@ -42,16 +44,19 @@ namespace Sounding
                 return;
 
             Keyboard? keyboard = Keyboard.current;
-            bool armHeld = Application.isFocused && keyboard != null && keyboard.ctrlKey.isPressed &&
-                keyboard.shiftKey.isPressed && keyboard[Key.F1 + (armFunctionKey.Value - 1)].isPressed;
+            bool armHeld = keyboard != null && keyboard.ctrlKey.isPressed && keyboard.shiftKey.isPressed &&
+                keyboard[Key.F1 + (armFunctionKey.Value - 1)].isPressed && Application.isFocused;
             bool armPressed = armHeld && !armHeldLastFrame;
             armHeldLastFrame = armHeld;
 
-            if (!probedKeel || (readKeel == null && armPressed))
+            if (!probedKeel || (armPressed && retryKeelOnPress))
             {
                 var assembly = AppDomain.CurrentDomain.GetAssemblies()
                     .FirstOrDefault(candidate => candidate.GetName().Name == "SeaPowerKeel");
-                readKeel = KeelUiProbe.Bind(assembly?.GetType("SeaPowerKeel.Keel"));
+                Type? keel = assembly?.GetType("SeaPowerKeel.Keel");
+                readKeel = KeelUiProbe.Bind(keel);
+                // A loaded type cannot gain GetUiState. Retry only if Keel could still arrive.
+                retryKeelOnPress = keel == null;
                 if (!probedKeel && readKeel == null)
                     Logger.LogInfo("Keel UI state API unavailable. Arm Sounding manually from the main menu.");
                 probedKeel = true;
