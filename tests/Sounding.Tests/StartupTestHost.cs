@@ -1,0 +1,123 @@
+using System.Reflection;
+
+// Test-only substitutes for the APIs used by the linked plugin entry point.
+namespace Sounding
+{
+    internal sealed class AppDomain
+    {
+        public static AppDomain CurrentDomain { get; } = new();
+        public int Searches { get; private set; }
+        public Type? KeelType { get; set; }
+
+        public TestAssembly[] GetAssemblies()
+        {
+            Searches++;
+            return KeelType == null ? [] : [new TestAssembly(KeelType)];
+        }
+    }
+
+    internal sealed class TestAssembly(Type type)
+    {
+        public AssemblyName GetName() => new("SeaPowerKeel");
+        public Type? GetType(string name) => name == "SeaPowerKeel.Keel" ? type : null;
+    }
+}
+
+namespace UnityEngine
+{
+    internal static class Time { public static float unscaledTime; }
+    internal static class Application
+    {
+        public static bool Focused = true;
+        public static int FocusReads;
+        public static bool isFocused
+        {
+            get
+            {
+                FocusReads++;
+                return Focused;
+            }
+        }
+    }
+
+    internal static class Object
+    {
+        public static T FindFirstObjectByType<T>() where T : new() => new();
+    }
+}
+
+namespace UnityEngine.InputSystem
+{
+    internal enum Key { F1 = 1 }
+    internal sealed class Keyboard
+    {
+        public static Keyboard current { get; } = new();
+        public bool ShortcutHeld;
+        public Keyboard ctrlKey => this;
+        public Keyboard shiftKey => this;
+        public Keyboard this[Key key] => this;
+        public bool isPressed => ShortcutHeld;
+    }
+}
+
+namespace UnityEngine.SceneManagement
+{
+    internal static class SceneManager
+    {
+        public static Scene GetSceneByName(string name) => default;
+    }
+    internal readonly struct Scene { public bool isLoaded => false; }
+}
+
+namespace SeapowerUI
+{
+    internal sealed class MainMenuView { }
+}
+
+namespace SeapowerUI.ViewModels
+{
+    internal sealed class MenuSystemViewModel
+    {
+        public object CurrentWindow { get; } = new MainMenuView();
+    }
+}
+
+namespace BepInEx
+{
+    [AttributeUsage(AttributeTargets.Class)]
+    internal sealed class BepInPlugin : Attribute
+    {
+        public BepInPlugin(string guid, string name, string version) { }
+    }
+
+    public class BaseUnityPlugin
+    {
+        internal Configuration.ConfigFile Config { get; } = new();
+        internal TestLogger Logger { get; } = new();
+    }
+
+    internal sealed class TestLogger
+    {
+        public void LogInfo(string message) { }
+        public void LogWarning(string message) { }
+    }
+}
+
+namespace BepInEx.Bootstrap
+{
+    internal static class Chainloader
+    {
+        public static IReadOnlyCollection<object> PluginInfos => Array.Empty<object>();
+    }
+}
+
+namespace BepInEx.Configuration
+{
+    internal sealed record ConfigDescription(string Description, object Range);
+    internal sealed record AcceptableValueRange<T>(T Minimum, T Maximum);
+    internal sealed record ConfigEntry<T>(T Value);
+    internal sealed class ConfigFile
+    {
+        public ConfigEntry<T> Bind<T>(string section, string key, T value, ConfigDescription description) => new(value);
+    }
+}

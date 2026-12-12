@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect a `PASS` line for the startup lifecycle, three more for the package metadata, and the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. The fixture runs the same startup and cleanup logic used by the plugin. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect five `PASS` lines covering the startup lifecycle, startup work counts, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Check Keel startup and teardown
 
@@ -51,3 +51,31 @@ With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/Stre
 3. **Cleanup and omission.** Arm again, switch Sounding off in Mod Manager, and choose **Accept → Reload**. Expect one `Sounding startup controls released` entry and a Keel turn-off entry with zero patches removed. Press the shortcut again and verify that Sounding emits no new arm entry. Start a fresh game with the Sounding folder removed and verify that the current Keel report and log contain no Sounding entry or activity. Put back any test rig files you replaced.
 
 Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg` to choose a function key from `1` to `12`. The shortcut uses Ctrl+Shift with that key. Arming exercises the startup lifecycle. Capture storage and profiler views are planned in later phases. [Task 1.1b](https://github.com/SEARATS/Sounding/issues/5) · [Same-binary qualification in task 1.1c](https://github.com/SEARATS/Sounding/issues/6)
+
+## Smoke-test one package on both rigs
+
+1. Build and stage the package once from a clean checkout. Run the offline fixture and record the source revision and `Sounding.dll` SHA-256.
+2. With each game closed, copy the contents of the same staged folder into `Sea Power_Data/StreamingAssets/Sounding/` on both rigs. Check the deployed DLL hash with `Get-FileHash -Algorithm SHA256` on Windows and `sha256sum` on Ubuntu. Enable Keel and Sounding, then start Sea Power through Steam in one rig at a time. If a rig sets the load order directly, keep `NumberOfModFiles` equal to the number of mod entries. Record any diagnostic plugins loaded alongside Sounding.
+3. At the main menu, confirm the fresh `BepInEx/Keel-report.txt` lists `[RUNNING] Sounding` as a BepInEx plugin. In `BepInEx/LogOutput.log`, expect `Sounding controls initialized` during startup and `Sounding startup discovery complete` after Keel’s `Started` line. Save the relevant report and log entries for each rig.
+4. Quit the game, confirm that the deployed DLL hash still matches the build, and restore any rig files or settings you replaced. Record the game build and scripts hash, Keel and BepInEx versions, host and guest OS, player architecture, and Proton version where applicable.
+
+This scenario qualifies loading and startup on the tested configurations. Later phases qualify the profiler features. [Task 1.1c](https://github.com/SEARATS/Sounding/issues/6) · [R.A.T.S. Test Rig guide](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/agent-testing.md)
+
+## Test for performance regressions
+
+Choose the check that exposes the cost of the change. For work performed on a frame, input edge, probe call, or UI refresh, drive a known number of events and count the operations they cause. For a timing claim about a single callback, warm the code, alternate baseline and candidate batches, and measure an empty-call control. Keep measurement code in the test fixture. Record the runtime, units, workload size, and what the measurement covers.
+
+**Available in phase 1.1.** The normal offline command above exercises the plugin entry point with counted substitutes. After modern Keel discovery, 10,000 frames with no shortcut must produce zero assembly searches, Keel snapshots, or focus queries. Waiting for startup uses the 250 ms poll interval. A missing loader is retried on a press, a known legacy loader is looked up once per enable, and holding the shortcut consumes one input edge. Use the retail shortcut procedure above to verify actual input and loader behavior. [Offline fixture](../tests/Sounding.Tests/StartupPerformanceFixture.cs) · [Measured phase 1.1 costs](design/architecture-overview.md#cost-of-leaving-sounding-installed)
+
+**As capture features land**, use a fake clock and counted providers first, then exercise the installed hooks on the rigs. Keep the same game process for the entire cleanup and re-arm sequence.
+
+| Scenario | Observable result |
+|---|---|
+| Idle → Arm → Tail (1.2–1.3) | Drive frames in Idle and see zero capture samples. Arm once and count one heartbeat per active frame. Freeze and keep driving frames through the tail. Verify that samples continue up to the cutoff and counts stay fixed afterward. Stop during the tail and check the immediate cutoff separately. |
+| Frozen, cancel, failed arm, and unload (1.2–1.3) | Continue driving frames after each exit. Counts for capture samples and provider reads stay fixed. Inspect capture-owned hooks, recorders, and subscriptions for cleanup. Frozen data remains reviewable, session controls still respond until unload, and other mods retain their hooks. |
+| Finish or Discard → re-arm (1.2–1.3, then 3.2) | Release the frozen capture and arm again in the same process. Require a fresh generation, one heartbeat per frame, and, once detail exists, one probe entry per fixture invocation. A late exit from the retired generation leaves both captures’ counts intact. |
+| Hidden UI and headless recording (1.5–2.3) | Hide the panel and overlay. Their content refreshes stop while frame sampling continues. Exercise visible views against the shared four-refreshes-per-second budget. Run the headless commands with the game unfocused. Delay a checkpoint writer and verify that sampling advances and skipped checkpoints are counted. |
+
+**For game pacing**, compare the baseline and candidate revisions in the same mode. To measure Sounding’s own overhead, compare absent and installed-idle first, then add global capture, detail, and overlay visibility as they become available. Use fresh, warmed processes and alternate the order across at least three matched pairs per environment. Fix the game build, other mods, mission or save, camera route, simulation speed, graphics settings, frame cap, and observer. Record the renderer, driver, and VM GPU sharing.
+
+Collect frame intervals with PresentMon on Windows and a qualified per-frame observer on Proton. Report each run’s p95 and p99 in milliseconds, hitch count and threshold, paired deltas, and the spread across pairs. Treat a change within the run-to-run spread as inconclusive. FPS claims need frame intervals, and input-to-display latency claims also need an observed input and its corresponding presentation. Task 4.3a defines the 120-second uncapped, CPU-limited workload and the proposed global and detail budgets. Keep raw traces in `artifacts/`, and put reproduction steps and the result in the task PR. [Comparison and acceptance](design/performance-analyzer-design.md#comparison-and-acceptance) · [Implementation plan](implementation-plan.md#43--qualify-overhead-accuracy-and-every-v1-view)
