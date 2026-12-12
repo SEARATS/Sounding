@@ -4,14 +4,21 @@ using System.Security.Cryptography;
 
 if (args.Length != 1)
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory>");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --timeline");
     return 2;
 }
 
 try
 {
+    if (args[0] == "--timeline")
+    {
+        CaptureTimelineFixture.Run();
+        return 0;
+    }
+
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
+    CaptureTimelineFixture.Run();
     string package = args[0];
     string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
         .Select(path => Path.GetRelativePath(package, path))

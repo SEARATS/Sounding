@@ -39,7 +39,7 @@ Start here. The same Workshop DLL loads through Keel on both rigs and the offlin
 
 After 1.1. A fake-clock run exercises every controller transition and capacity limit, including failure and retry.
 
-- **1.2a · Define capture identities and the clock.** Represent sessions, captures, generations, segments, and monotonic timestamps as plain .NET data. Replay a synthetic timeline without Unity and verify the exported time base against the session origin. *Verify with offline fixtures.*
+- **1.2a · Define capture identities and the clock.** Represent sessions, captures, generations, segments, and monotonic timestamps as plain .NET data. Replay a synthetic timeline without Unity and verify the exported time base against the session origin. *Verify with offline fixtures.* [Task 1.2a](https://github.com/SEARATS/Sounding/issues/8) · [Timeline fixture](building.md#replay-the-capture-timeline)
 - **1.2b · Implement frame, memory, and trend retention.** Drive the 4,096-frame ring, 7,200 one-second memory samples, and 120 trend buckets past capacity. Exercise the 50 ms default hitch trigger, ten-second prehistory, and two-second tail. Distinguish overwritten history, capacity drops, and short prehistory. *Verify with offline fixtures.* *After 1.2a.*
 - **1.2c · Implement freeze, stop, cancel, finish, and discard.** Count provider calls through the tail and after immediate stop, cancel, or partial-arm failure. Continue driving the clock in Frozen and Idle and require zero additional samples. Closing review and retrying an export preserve the frozen generation. Finish and Discard release it only in Frozen, after the writer returns its reference. Re-arm and verify one sampling registration for the new generation. *Verify with offline fixtures.* *After 1.2b.*
 

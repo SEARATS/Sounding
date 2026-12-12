@@ -27,10 +27,15 @@ namespace Sounding
         private readonly Action discover;
         private bool disposed;
 
-        internal StartupSession(Action discover) => this.discover = discover;
+        internal StartupSession(Action discover, SessionClock? clock = null)
+        {
+            this.discover = discover;
+            Captures = new CaptureSession(clock ?? new SessionClock());
+        }
 
+        internal CaptureSession Captures { get; }
         internal bool DiscoveryComplete { get; private set; }
-        internal bool Armed { get; private set; }
+        internal bool Armed => Captures.CurrentSegment != null;
 
         internal ArmResult Advance(StartupGate gate, bool armPressed, bool atMainMenu = false)
         {
@@ -62,14 +67,20 @@ namespace Sounding
             if (!armPressed)
                 return ArmResult.None;
 
-            Armed = !Armed;
-            return Armed ? ArmResult.Armed : ArmResult.Disarmed;
+            if (Armed)
+            {
+                Captures.EndCapture();
+                return ArmResult.Disarmed;
+            }
+
+            Captures.StartCapture();
+            return ArmResult.Armed;
         }
 
         public void Dispose()
         {
             disposed = true;
-            Armed = false;
+            Captures.EndCapture();
             DiscoveryComplete = false;
         }
     }

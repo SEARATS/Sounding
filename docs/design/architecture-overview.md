@@ -2,7 +2,7 @@
 
 Sounding is a proposed in-process profiler for Sea Power. A mod author can use a slow frame as the starting point for three questions. What was the simulation doing? Which measured calls ran during that interval? How much of the frame can those calls explain? Sounding answers from one capture that the live overlay, review panel, and offline reader can all interpret. The development specification defines the measurements, operating limits, file formats, and release criteria. [Development specification](performance-analyzer-design.md)
 
-The plugin entry point initializes the arm shortcut and uses Keel’s public UI state to gate its startup registration check and input. The plain .NET fixtures exercise that lifecycle and inspect the staged package. The components and data flows below describe the planned profiler. [Build guide](../building.md)
+The plugin entry point initializes the arm shortcut and uses Keel’s public UI state to gate its startup registration check and input. A successful arm now opens a capture on the session clock. The plain .NET fixtures exercise that lifecycle, replay its timeline, and inspect the staged package. The components and data flows below describe the planned profiler. [Build guide](../building.md)
 
 ## Components and ownership
 
@@ -38,6 +38,8 @@ flowchart LR
 | Views, writer, and reader | Window state, file publication, and reconstruction of completed captures, respectively. | Independent ways to inspect the same recording. Sampling continues while a panel is closed or a checkpoint is being written. |
 
 The capture model depends on ordinary .NET values. Unity, Noesis, Keel, and HarmonyX enter through the components that use them. This permits a test assembly to replay a known sequence of frames and calls through the same accounting used in the game. It also lets someone open a capture without installing the mods that produced it.
+
+Enabling Sounding creates a session GUID and pairs a UTC anchor with a monotonic `Stopwatch` origin and frequency. Each accepted arm creates a capture GUID, advances the session’s generation, and starts segment 1. A new segment retains the capture and generation. Its start tick and identity stay valid after disarm or re-arm. The current shortcut reads the capture clock on arm, and idle frames leave it untouched. The export conversion rounds elapsed time down to whole microseconds from the session origin across all captures and segments. [Replay the capture timeline](../building.md#replay-the-capture-timeline)
 
 ## How Sounding attaches to a running game
 

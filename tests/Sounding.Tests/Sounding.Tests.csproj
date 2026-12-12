@@ -7,6 +7,8 @@
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/Sounding/CaptureSession.cs" Link="CaptureSession.cs" />
+    <Compile Include="../../src/Sounding/SessionClock.cs" Link="SessionClock.cs" />
     <Compile Include="../../src/Sounding/Plugin.cs" Link="Plugin.cs" />
     <Compile Include="../../src/Sounding/KeelUiProbe.cs" Link="KeelUiProbe.cs" />
     <Compile Include="../../src/Sounding/StartupSession.cs" Link="StartupSession.cs" />
