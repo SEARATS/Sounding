@@ -15,3 +15,12 @@ The package from `bb29a9f8b725d3ee3c19f283af1ec3e90b92c3f6` passed the offline l
 On both rigs with Keel `0.9.0`, Sounding deferred discovery until startup completed and yielded shortcut input while the Keel report was open. Keel’s live disable released the controls once with zero patches removed. With Keel `0.8.0`, Sounding allowed manual arming at the main menu and denied it from Scenarios. A fresh start with Sounding omitted showed no running Sounding entry or shortcut response. [Task #5](https://github.com/SEARATS/Sounding/issues/5) · [PR #72 and retail evidence](https://github.com/SEARATS/Sounding/pull/72)
 
 `Sounding.dll` SHA-256 `3c4e52a574b5715e27431c024772a236e46029d00de8d860886ac92a181bbe64`
+
+## 1.1c · Load the same Workshop package on Windows and Proton
+
+At `b992a42c61ccc7bee42cc81527b6bef07e677ba3`, the Release build and packaging passed with .NET SDK `10.0.402`, zero warnings, and zero errors. All five offline checks passed. Across 10,000 settled idle frames, the fixture counted zero assembly searches, Keel snapshots, or focus queries.
+
+The same three packaged files matched before launch and after exit on Windows 11 Pro build 26300 x64 and Ubuntu 26.04.1 x86-64 under GE-Proton11-16. Both ran the Windows x64 Sea Power `0.9.3-261116` player on a Windows 10 Pro build 19045 Hyper-V host, with Keel `0.9.0`, starter `1.0.0`, BepInEx `5.4.23.2`, and HarmonyX `2.9.0`. On each rig, Keel listed Sounding as running at the main menu, and Sounding logged discovery after Keel finished startup. Mission frame times, FPS, and input-to-display latency remain unmeasured. [Task #6](https://github.com/SEARATS/Sounding/issues/6) · [PR #73 and retail evidence](https://github.com/SEARATS/Sounding/pull/73)
+
+- `Sounding.dll` SHA-256 `2a96711525d38fd661ff09183c5e255cee7363c7d463597e0e512e9bd5290032`
+- `Seapower-Scripts.dll` SHA-256 `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`
