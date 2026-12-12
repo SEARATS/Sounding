@@ -31,6 +31,7 @@ namespace Sounding
         internal Guid Id { get; } = Guid.NewGuid();
         internal SessionClock Clock { get; }
         internal CaptureSegment? CurrentSegment { get; private set; }
+        internal CaptureHistory? History { get; private set; }
 
         internal void StartCapture()
         {
@@ -38,16 +39,24 @@ namespace Sounding
                 throw new InvalidOperationException("A capture is already active.");
 
             long nextGeneration = checked(generation + 1);
-            CurrentSegment = new CaptureSegment(Id, Guid.NewGuid(), nextGeneration, 1, Clock.ReadTicks());
+            var first = new CaptureSegment(Id, Guid.NewGuid(), nextGeneration, 1, Clock.ReadTicks());
+            History = new CaptureHistory(first, Clock.Frequency);
+            CurrentSegment = first;
             generation = nextGeneration;
         }
 
         internal void StartSegment()
         {
             var current = CurrentSegment ?? throw new InvalidOperationException("A segment requires an active capture.");
-            CurrentSegment = new CaptureSegment(Id, current.CaptureId, current.Generation, checked(current.Number + 1), Clock.ReadTicks());
+            var next = new CaptureSegment(Id, current.CaptureId, current.Generation, checked(current.Number + 1), Clock.ReadTicks());
+            History!.StartSegment(next);
+            CurrentSegment = next;
         }
 
-        internal void EndCapture() => CurrentSegment = null;
+        internal void EndCapture()
+        {
+            CurrentSegment = null;
+            History = null;
+        }
     }
 }
