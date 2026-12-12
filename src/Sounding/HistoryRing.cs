@@ -2,19 +2,26 @@ using System;
 
 namespace Sounding
 {
+    internal interface IHistoryView<T> where T : struct
+    {
+        int Count { get; }
+        long Overwritten { get; }
+        T this[int index] { get; }
+    }
+
     // Single-writer storage, indexed from oldest to newest even after wrapping.
-    internal sealed class HistoryRing<T> where T : struct
+    internal sealed class HistoryRing<T> : IHistoryView<T> where T : struct
     {
         private readonly T[] items;
         private int first;
 
         internal HistoryRing(int capacity) => items = new T[capacity];
 
-        internal int Count { get; private set; }
+        public int Count { get; private set; }
         internal bool Full => Count == items.Length;
-        internal long Overwritten { get; private set; }
+        public long Overwritten { get; private set; }
 
-        internal T this[int index]
+        public T this[int index]
         {
             get
             {

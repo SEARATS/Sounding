@@ -19,6 +19,8 @@ namespace Sounding
         WaitingForStartup,
         ReportOwnsInput,
         NeedsMainMenu,
+        CaptureRetained,
+        CleanupRetried,
         Unreadable
     }
 
@@ -27,15 +29,15 @@ namespace Sounding
         private readonly Action discover;
         private bool disposed;
 
-        internal StartupSession(Action discover, SessionClock? clock = null)
+        internal StartupSession(Action discover, SessionClock? clock = null, Action<CaptureSampling>? attach = null)
         {
             this.discover = discover;
-            Captures = new CaptureSession(clock ?? new SessionClock());
+            Captures = new CaptureSession(clock ?? new SessionClock(), attach);
         }
 
         internal CaptureSession Captures { get; }
         internal bool DiscoveryComplete { get; private set; }
-        internal bool Armed => Captures.CurrentSegment != null;
+        internal bool Armed => Captures.IsSampling;
 
         internal ArmResult Advance(StartupGate gate, bool armPressed, bool atMainMenu = false)
         {
@@ -53,7 +55,7 @@ namespace Sounding
                 case StartupGate.ManualOnly:
                     if (!armPressed)
                         return ArmResult.None;
-                    if (!Armed && !atMainMenu)
+                    if (Captures.State == CaptureState.Idle && !atMainMenu)
                         return ArmResult.NeedsMainMenu;
                     break;
             }
@@ -67,12 +69,16 @@ namespace Sounding
             if (!armPressed)
                 return ArmResult.None;
 
-            if (Armed)
+            if (Captures.State == CaptureState.Closing)
             {
-                Captures.EndCapture();
-                return ArmResult.Disarmed;
+                Captures.RetryCleanup();
+                return ArmResult.CleanupRetried;
             }
+            if (Captures.Cancel())
+                return ArmResult.Disarmed;
 
+            if (Captures.State != CaptureState.Idle)
+                return ArmResult.CaptureRetained;
             Captures.StartCapture();
             return ArmResult.Armed;
         }
@@ -80,7 +86,7 @@ namespace Sounding
         public void Dispose()
         {
             disposed = true;
-            Captures.EndCapture();
+            Captures.Dispose();
             DiscoveryComplete = false;
         }
     }

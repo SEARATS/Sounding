@@ -15,16 +15,30 @@ namespace Sounding
                 throw new ArgumentOutOfRangeException(nameof(frequency));
 
             this.readTicks = readTicks;
+            Timebase = new CaptureTimebase(readTicks(), frequency, utcAnchor.ToUniversalTime());
+        }
+
+        internal CaptureTimebase Timebase { get; }
+        internal long OriginTicks => Timebase.OriginTicks;
+        internal long Frequency => Timebase.Frequency;
+        internal DateTimeOffset UtcAnchor => Timebase.UtcAnchor;
+        internal long ReadTicks() => readTicks();
+        internal long ToMicroseconds(long timestamp) => Timebase.ToMicroseconds(timestamp);
+    }
+
+    // A frozen reader can convert timestamps after the live clock provider has been released.
+    internal readonly struct CaptureTimebase
+    {
+        internal CaptureTimebase(long originTicks, long frequency, DateTimeOffset utcAnchor)
+        {
+            OriginTicks = originTicks;
             Frequency = frequency;
-            UtcAnchor = utcAnchor.ToUniversalTime();
-            OriginTicks = readTicks();
+            UtcAnchor = utcAnchor;
         }
 
         internal long OriginTicks { get; }
         internal long Frequency { get; }
         internal DateTimeOffset UtcAnchor { get; }
-
-        internal long ReadTicks() => readTicks();
 
         internal long ToMicroseconds(long timestamp)
         {

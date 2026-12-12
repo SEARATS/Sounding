@@ -77,7 +77,13 @@ Each independent view has a stable identity and can bind its content to a native
 
 ## Who owns a frozen capture
 
-When accounting detects a hitch, the controller can collect the short tail and freeze, or mark the event and continue. At freeze it accounts for unfinished calls, seals the generation, and retires the probes, heartbeat, and recorders acquired for that capture. The review panel and writer can then use the sealed data independently of the game hooks. A periodic checkpoint during continuous recording takes a separate sealed summary while the live recorder continues. [Probe and recorder cleanup](performance-analyzer-design.md#probe-and-recorder-cleanup)
+The frozen capture carries the session clock’s origin, tick frequency, and UTC anchor. A reader can translate recorded ticks after unload without holding the live clock provider.
+
+The current controller owns sampling registrations for one generation. A provider registers each acquisition during arm. Cancel and failed setup unwind the acquisitions in reverse order. At a cutoff the controller seals the history and detaches registrations before publishing Frozen. A failed detachment stays pending for retry, and callbacks from that generation can no longer record. The shortcut keeps its arm/cancel behavior and preserves any retained capture.
+
+Manual freeze and freeze-on-hitch share the two-second tail. A heartbeat at the deadline can record its frame and a due memory sample. If the next heartbeat arrives late, or the source falls silent, the controller seals at the original deadline. Stop can seal earlier. Review reads the frozen history directly. Each export attempt borrows its own read-only reference, which the writer returns on success or failure. Finish and Discard release only the named frozen capture. [Replay capture controls](../building.md#replay-capture-controls)
+
+Continuous-mode hitch markers and periodic summaries are planned for phase 2.2. When detailed probes land, they must drain in-flight calls within a bounded wait, mark unfinished calls as truncated, and retire their capture-owned registrations at cutoff. [Probe and recorder cleanup](performance-analyzer-design.md#probe-and-recorder-cleanup)
 
 **Only an explicit Finish or Discard releases a frozen capture during a running session.** Export returns the writer’s reference on success or failure. Closing Review also leaves the data available. The rig’s `finish` command uses the same controller action as the panel’s Finish. The session stays alive to arm a fresh capture, and published files remain available. Plugin teardown releases any remaining in-memory capture after its users relinquish it. [Frozen capture lifetime](performance-analyzer-design.md#frozen-capture-lifetime) · [Rig command protocol](performance-analyzer-design.md#headless-capture-and-periodic-exports)
 
