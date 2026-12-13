@@ -70,7 +70,8 @@ namespace Sounding
             markers.Append(new CaptureMarker(segment, ticks, kind));
         }
 
-        private readonly HistoryRing<FrameRecord> frames = new HistoryRing<FrameRecord>(4096);
+        internal const int FrameCapacity = 4096;
+        private readonly HistoryRing<FrameRecord> frames = new HistoryRing<FrameRecord>(FrameCapacity);
         private readonly HistoryRing<MemorySample> memory = new HistoryRing<MemorySample>(7200);
         private readonly HistoryRing<TrendBucket> trends = new HistoryRing<TrendBucket>(120);
         internal IHistoryView<FrameRecord> Frames => frames;
