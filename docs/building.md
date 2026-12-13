@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect eleven `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect twelve `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Replay the capture timeline
 
@@ -127,6 +127,12 @@ At the main menu, the fallback heartbeat sometimes ran before Unity supplied fre
 To check a gap, use a separate test mod to count samples in independent, larger recorders without clearing them. Compare their counts with Sounding’s recorder counts just before each read. In all four gaps observed with this diagnostic, the rendering counts stayed flat through `LateUpdate`. Each independent recorder then received two samples before the next read. Sounding retains only the latest sample per rendering counter. Keep the gap visible. A later value cannot reliably be assigned to the earlier interval.
 
 These observations apply to the tested configurations. Repeat the checks when the player, graphics API, or compatibility layer changes. [Task 1.3c](https://github.com/SEARATS/Sounding/issues/14)
+
+## Reduce a recording
+
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --statistics`. With a 3,000 Hz clock, expect 102 valid intervals, a median of 51 ticks, p95 of 97, p99 of 150, a maximum of 151, 52 intervals above the 60 FPS budget, and two hitches. The same assertions run before and after Stop. Three memory checkpoints include a zero and a missing reading. The fixture also wraps the frame ring and checks that an empty window has no FPS or percentiles. [Task 1.4a](https://github.com/SEARATS/Sounding/issues/16) · [Fixture](../tests/Sounding.Tests/StatisticsFixture.cs)
+
+The [reducer](../src/Sounding/CaptureReducer.cs) uses positive-duration retained intervals only. A window selects frames ending after its lower bound and through its upper bound. It can select one segment or combine retained intervals without adding gaps. Nearest ranks use original ticks. Above budget is strictly greater than the selected frame budget. A hitch includes exactly 50 ms. Memory ranges use available managed heap readings, while the first and last checkpoints retain all their fields and missing reasons.
 
 ## Check Keel startup and teardown
 
