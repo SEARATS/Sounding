@@ -26,9 +26,18 @@ namespace Sounding
 namespace UnityEngine
 {
     internal static class Time { public static float unscaledTime; public static int frameCount; }
+    internal static class Screen
+    {
+        internal static int width => 1920;
+        internal static int height => 1080;
+    }
+    internal static class QualitySettings { internal static int vSyncCount => 1; }
+
     internal static class Application
     {
         public static string unityVersion => "fixture";
+        internal static string version => "fixture";
+        internal static int targetFrameRate => 60;
         public static bool Focused = true;
         public static int FocusReads;
         public static bool isFocused
@@ -125,7 +134,7 @@ namespace BepInEx.Bootstrap
 {
     internal static class Chainloader
     {
-        public static IReadOnlyCollection<object> PluginInfos => Array.Empty<object>();
+        public static readonly Dictionary<string, object> PluginInfos = new() { ["test.example"] = new() };
     }
 }
 

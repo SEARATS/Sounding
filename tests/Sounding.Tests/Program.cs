@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 
 if (args.Length != 1)
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer");
     return 2;
 }
 
@@ -50,6 +50,12 @@ try
         return 0;
     }
 
+    if (args[0] == "--writer")
+    {
+        WriterFixture.Run();
+        return 0;
+    }
+
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
     CaptureTimelineFixture.Run();
@@ -59,6 +65,7 @@ try
     MissionFixture.Run();
     CounterFixture.Run();
     StatisticsFixture.Run();
+    WriterFixture.Run();
     string package = args[0];
     string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
         .Select(path => Path.GetRelativePath(package, path))

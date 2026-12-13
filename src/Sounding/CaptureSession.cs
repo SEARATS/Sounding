@@ -85,6 +85,8 @@ namespace Sounding
                 try
                 {
                     attach(sampling);
+                    if (History != null && sampling?.Counters != null)
+                        History.Catalog = sampling.Counters.Catalog;
                 }
                 catch (Exception setupError)
                 {

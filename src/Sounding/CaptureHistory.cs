@@ -84,6 +84,7 @@ namespace Sounding
         internal long TailFrameDrops { get; private set; }
         internal bool ShortPrehistory { get; private set; }
 
+        internal long StartTicks { get; }
         private readonly ulong frequency;
         private readonly ulong hitchTicks;
         private CaptureSegment segment;
@@ -99,6 +100,7 @@ namespace Sounding
 
         internal CaptureHistory(CaptureSegment segment, long frequency)
         {
+            StartTicks = segment.StartTicks;
             this.frequency = (ulong)frequency;
             // One twentieth of a second, rounded up to the first qualifying tick.
             hitchTicks = this.frequency / 20 + (frequency % 20 == 0 ? 0UL : 1UL);
@@ -145,7 +147,10 @@ namespace Sounding
             bucket.TotalFrameTicks += duration;
             bucket.WorstFrameTicks = Math.Max(bucket.WorstFrameTicks, duration);
             if (hitch)
+            {
                 bucket.Hitches++;
+                Mark(end, MarkerKind.Hitch);
+            }
 
             bool firstHitch = hitch && !TriggerTicks.HasValue;
             if (firstHitch)
