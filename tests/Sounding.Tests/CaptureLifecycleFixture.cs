@@ -162,7 +162,7 @@ internal static class CaptureLifecycleFixture
         using var rig = new Rig();
         rig.Session.StartCapture();
         for (int i = 0; i < 100; i++) rig.Frame(20);
-        long before = GC.GetAllocatedBytesForCurrentThread();
+        long before = AllocationCheck.Begin();
         for (int i = 0; i < 10_000; i++) rig.Frame(20);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Check(allocated == 0 && rig.Deliveries == 10_100 && rig.MemoryReads == 202,

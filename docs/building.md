@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect ten `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect eleven `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Replay the capture timeline
 
@@ -103,6 +103,31 @@ On each rig, capture a paused mission, resume at 1×, accelerate to 2×, return 
 
 For the [unload regression](verification/planned-tests.md#open-cases-and-evidence), use a separate test mod to make the bound clock getter throw as the mission exits. Expect `ReadFailed` with no rate, continuing frame timing, and a retained manual marker. Verify that the next mission uses a fresh baseline.
 
+## Check counter availability
+
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --counters`. The fixture expects 10,203 intervals, 103 memory samples, and a separate bounded GPU series. A draw-call read, a graphics memory read, and a process read each fail after a valid reading. The failed readers stop, healthy readings continue, a zero batch count remains zero, and a zero GPU duration reports a sentinel. [Task 1.3c](https://github.com/SEARATS/Sounding/issues/14) · [Counter fixture](../tests/Sounding.Tests/CounterFixture.cs)
+
+The same command runs the production recorder reader against simulated Unity handles. Deliver two distinct counts, then 10,000 updates with gaps, equal values, and floating-point nanosecond timings. Verify that a second read before the next sample is empty, the next frame supplies fresh data, and the measured loop allocates zero managed bytes. A recorder that stops after its first read fails this test. [Recorder fixture](../tests/Sounding.Tests/RecorderFixture.cs)
+
+Run `--counters` and the full package suite in separate processes. The standalone run exposed an allocation count that the full suite missed on .NET 10.0.13. The fixture keeps enum setup outside the method that measures 10,000 warmed pulses. Both entry points must report zero managed bytes. To check the assertion in a separate test copy, add `GC.KeepAlive(new object())` to one measured iteration. Expect the fixture to fail and report the allocation.
+
+On both guests, record Unity version, graphics API, available names and units, observed values, and reasons for missing data. Check that the second and later frames and one-second samples still contain fresh data. Compare Windows private bytes and working set with independent readings of the running player. On Proton, leave the process fields unavailable until an independent measurement confirms the same process and metric. Confirm the GPU series carries receipt times without claiming a frame match. Keep sampling after a provider failure and verify recorder cleanup at Stop.
+
+The combined phase 1.3 test used Sea Power 0.9.3-261116, Unity 6000.0.85f2, and Direct3D 11. Windows 11 and Ubuntu 26.04.1 with GE-Proton11-16 exposed floating-point CPU and GPU counters in nanoseconds. Both returned main-thread and render-thread timings even with `FrameTimingManager.IsFeatureEnabled()` false. Treat the first readings cautiously. Unity can report repeated values while a recorder starts.
+
+| Measurement | Windows 11 | Ubuntu with Proton |
+|---|---|---|
+| GPU duration | Positive readings and some startup sentinels | Only sentinels, so no usable duration |
+| Private bytes and working set | Cross-checked against the game process | `UnverifiedPlatform` |
+| Graphics memory | `NotAdvertised` | `NotAdvertised` |
+| Audio memory | Advertised, returned zero bytes | Advertised, returned zero bytes |
+
+At the main menu, the fallback heartbeat sometimes ran before Unity supplied fresh draw-call, batch, and triangle samples. In a follow-up test, all three fields reported `NoSample` together on 8 of 1,708 fallback intervals on Ubuntu and 1 of 1,708 on Windows. Neither guest showed a gap in its 2,252 primary intervals. CPU timing continued on both.
+
+To check a gap, use a separate test mod to count samples in independent, larger recorders without clearing them. Compare their counts with Sounding’s recorder counts just before each read. In all four gaps observed with this diagnostic, the rendering counts stayed flat through `LateUpdate`. Each independent recorder then received two samples before the next read. Sounding retains only the latest sample per rendering counter. Keep the gap visible. A later value cannot reliably be assigned to the earlier interval.
+
+These observations apply to the tested configurations. Repeat the checks when the player, graphics API, or compatibility layer changes. [Task 1.3c](https://github.com/SEARATS/Sounding/issues/14)
+
 ## Check Keel startup and teardown
 
 With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll` and `_info.ini` sit under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start.
@@ -123,6 +148,8 @@ Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg
 This scenario qualifies loading and startup on the tested configurations. Later phases qualify the profiler features. [Task 1.1c](https://github.com/SEARATS/Sounding/issues/6) · [R.A.T.S. Test Rig guide](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/agent-testing.md)
 
 ## Test for performance regressions
+
+Offline allocation checks run a blocking collection before taking the starting thread allocation count. This lets a background collection from large buffer setup finish before the sample window. Keep this step in the test assembly. The measured loops still require exactly zero managed bytes. Measure setup costs separately, including buffer allocation per arm. [Allocation check](../tests/Sounding.Tests/AllocationCheck.cs)
 
 Choose the check that exposes the cost of the change. For work performed on a frame, input edge, probe call, or UI refresh, drive a known number of events and count the operations they cause. For a timing claim about a single callback, warm the code, alternate baseline and candidate batches, and measure an empty-call control. Keep measurement code in the test fixture. Record the runtime, units, workload size, and what the measurement covers.
 

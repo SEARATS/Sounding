@@ -52,3 +52,13 @@ Standalone `Sounding.dll` SHA-256 `3f75f385e1717d0e46e9bf46272f1cc0a09bf892d126f
 The retail retest used the combined phase 1.3 tree `598267f5cbcdfd5c1d0881a80f9111b50f5c94b3` on Windows 11 Pro build 26300 and Ubuntu 26.04.1 with GE-Proton11-16. Both ran Sea Power 0.9.3-261116 x64 through Keel 0.9.0. Replacing the loop left seven primary intervals, one marked gap, and eight labeled fallback intervals. Frozen counts stayed fixed, and re-arming restored the primary source. All 192 peer calls per guest ran in order after Stop, Cancel, and disable across the menu and mission. [PR #77](https://github.com/SEARATS/Sounding/pull/77) also records the earlier keyboard run and its separate DLL hash.
 
 Combined retest `Sounding.dll` SHA-256 `815f8ee847f26d1a574637cac07419b85d5be0dc19adf7fa69fb74931909693d`
+
+## 1.3b · Bind the mission clock by scripts hash
+
+On the Windows host with .NET SDK 10.0.402, the standalone Release build at `fb918648086ddddee08ae895339abed7a3e68a1c` passed all ten offline checks. The fixture measured 4× achieved at 5× requested and started a new segment on a backward clock step. It recorded 10,000 elapsed-time reads across 10,000 warmed pulses with zero managed bytes. Frame timing and manual markers remained available with a failed read or unknown hash. [Task #13](https://github.com/SEARATS/Sounding/issues/13) · [PR #78 and reproduction commands](https://github.com/SEARATS/Sounding/pull/78)
+
+Standalone `Sounding.dll` SHA-256 `f3cd71f9e34241359fe6cf9b91451bdb63fb4770ed893839a4958fda60e89e74`
+
+The combined phase 1.3 build ran Sea Power 0.9.3-261116 x64 through Keel 0.9.0 on Windows 11 Pro build 26300 and Ubuntu 26.04.1 with GE-Proton11-16. Neither rig reported an achieved rate while paused. At 1× and 2× requested, Windows recorded 1.00000× and 2.00000×, and Ubuntu recorded 0.99825× and 1.99855×. Ubuntu retained 12 frames with missing clock readings during an injected failure at exit. Windows exercised the fault and unload separately. Both rigs captured a second mission with a fresh baseline. [PR #78](https://github.com/SEARATS/Sounding/pull/78) includes the scripts hash, trace excerpt, and cleanup retest results.
+
+Combined full run `Sounding.dll` SHA-256 `e2cd1222257f455876cd9fc1c558fafb216355ec95a829244d8549eaf951349e`
