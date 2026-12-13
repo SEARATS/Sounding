@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect nine `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect ten `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Replay the capture timeline
 
@@ -92,6 +92,16 @@ A frame of at least 50 ms starts a two-second tail. Once frozen, press Ctrl+Shif
 For the cleanup regression, place peer callbacks on both sides of the heartbeat and add callbacks and a group beneath it. Exercise Stop, Cancel, and unload on separate captures. After each exit the heartbeat must be gone. Its children must run in the same order between the original neighbors, and the peer group must keep its own children.
 
 On a retail rig, bracket Sounding’s Update with work in a peer mod. Check one `player_loop_start` sequence. Replace the loop without Sounding’s node while keeping the peer. Require one marked gap, then one `update_fallback` interval per frame with possible misalignment flagged. Stop, wait, discard, and re-arm in the same process on each source. Confirm the frozen count stays fixed and the peer keeps executing. Repeat with a held key, a Keel report, and an unfocused game.
+
+## Check the mission clock
+
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --mission`. The fake clock first pauses, then records 1×, then advances 80 mission milliseconds in 20 real milliseconds at requested 5×. Expect achieved 4×. A reset starts a new segment. A failed read leaves a missing rate and working bookmarks. A prefix of the recognized hash must leave the adapter disabled. [Task 1.3b](https://github.com/SEARATS/Sounding/issues/13) · [Fixture](../tests/Sounding.Tests/MissionFixture.cs)
+
+The [mission adapter](../src/Sounding/MissionClock.cs) requires the full SHA-256 of `Seapower-Scripts.dll` and matching getter signatures. The tested Sea Power 0.9.3-261116 build has hash `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`. With a different hash, expect `UnknownBuild`, working frame timing, and manual markers.
+
+On each rig, capture a paused mission, resume at 1×, accelerate to 2×, return to the menu, and start a second mission. Compare the speed control with the recorded request. Expect no achieved rate while paused. During uninterrupted play, divide elapsed mission seconds by real seconds since the first observation at the current setting. That observation can precede the first complete frame. Restart the calculation after a pause, changed request, missing reading, or gap. A scene change or clock reset starts a new segment. If a hitch freezes capture, record the cutoff and use a new capture for the next observation.
+
+For the [unload regression](verification/planned-tests.md#open-cases-and-evidence), use a separate test mod to make the bound clock getter throw as the mission exits. Expect `ReadFailed` with no rate, continuing frame timing, and a retained manual marker. Verify that the next mission uses a fresh baseline.
 
 ## Check Keel startup and teardown
 

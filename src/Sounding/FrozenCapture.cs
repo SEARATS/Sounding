@@ -22,6 +22,7 @@ namespace Sounding
         internal CaptureTimebase Timebase { get; }
         internal long CutoffTicks { get; }
         internal CaptureCompletion Completion { get; }
+        internal string? ScriptsHash => history.ScriptsHash;
         internal CaptureTrigger? Trigger => history.Trigger;
         internal long? TriggerTicks => history.TriggerTicks;
         internal bool ShortPrehistory => history.ShortPrehistory;
