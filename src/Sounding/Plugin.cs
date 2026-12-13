@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
@@ -19,6 +20,7 @@ namespace Sounding
         private float nextStartupCheck;
         private bool probedKeel;
         private bool retryKeelOnPress;
+        private Task<MissionBinding>? mission;
         private FrameHeartbeat? heartbeat;
         private Shortcut held;
         private enum Shortcut { None, Arm, Mark, Stop, Discard, Conflict }
@@ -35,8 +37,11 @@ namespace Sounding
         {
             ReleaseSession();
             session = new StartupSession(() =>
-                Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations)."),
-                attach: Attach);
+            {
+                var scripts = typeof(MenuSystemViewModel).Assembly;
+                mission = Task.Run(() => MissionBinding.Identify(scripts));
+                Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations).");
+            }, attach: Attach);
 
             nextStartupCheck = 0;
             probedKeel = false;
@@ -45,6 +50,7 @@ namespace Sounding
 
         private void Attach(CaptureSampling sampling)
         {
+            if (mission != null) sampling.Mission = new MissionClock(sampling, mission);
             heartbeat = new FrameHeartbeat(sampling);
         }
 
@@ -157,6 +163,7 @@ namespace Sounding
                 return;
 
             current.Dispose();
+            mission = null;
             heartbeat = null;
             session = null;
             Logger.LogInfo("Sounding startup controls released.");

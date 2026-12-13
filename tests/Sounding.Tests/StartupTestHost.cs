@@ -68,9 +68,22 @@ namespace UnityEngine.SceneManagement
 {
     internal static class SceneManager
     {
+        internal static bool InMission;
+        public static event Action<Scene, LoadSceneMode>? sceneLoaded;
+        public static event Action<Scene>? sceneUnloaded;
+        public static event Action<Scene, Scene>? activeSceneChanged;
         public static Scene GetSceneByName(string name) => default;
+        internal static bool Subscribed => sceneLoaded != null || sceneUnloaded != null || activeSceneChanged != null;
+        internal static void Switch(bool active)
+        {
+            InMission = active;
+            if (active) sceneLoaded?.Invoke(default, default);
+            else sceneUnloaded?.Invoke(default);
+            activeSceneChanged?.Invoke(default, default);
+        }
     }
-    internal readonly struct Scene { public bool isLoaded => false; }
+    internal enum LoadSceneMode { Single, Additive }
+    internal readonly struct Scene { public bool isLoaded => SceneManager.InMission; }
 }
 
 namespace SeapowerUI
