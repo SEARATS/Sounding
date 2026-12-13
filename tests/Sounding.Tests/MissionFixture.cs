@@ -78,7 +78,7 @@ internal static class MissionFixture
         Require(Last().Achieved == 1, "Next mission reused earlier readings.");
 
         int before = reads;
-        long start = GC.GetAllocatedBytesForCurrentThread();
+        long start = AllocationCheck.Begin();
         for (int i = 0; i < 10000; i++) Pulse(0.04 + i * 0.02, 1);
         long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
         Require(reads == before + 10000 && bytes == 0, $"Mission path allocated {bytes} bytes or read more than once.");

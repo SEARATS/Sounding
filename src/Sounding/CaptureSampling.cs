@@ -22,6 +22,7 @@ namespace Sounding
             (registrations ??= new List<IDisposable>()).Add(registration);
         }
 
+        internal CounterSet? Counters { get; set; }
         internal MissionClock? Mission { get; set; }
 
         internal void Heartbeat(FrameBoundary boundary, bool skipped) =>
@@ -34,6 +35,8 @@ namespace Sounding
         {
             // An externally retained callback must not keep the session or a later capture alive.
             session = null;
+            Counters = null;
+            Mission = null;
             if (registrations == null)
                 return;
             List<Exception>? failures = null;
