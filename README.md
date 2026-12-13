@@ -4,7 +4,7 @@ Sounding is a planned performance profiler for Sea Power mod authors and testers
 
 | Project | Details |
 |---|---|
-| Status | The plugin has Keel startup controls, a session clock, and bounded capture history. Offline fixtures exercise freeze, stop, cancel, export retry, and release. The [frame heartbeat and keyboard controls](docs/building.md#check-the-frame-heartbeat-and-controls) are ready for retail testing. The [build guide](docs/building.md) covers verification and Workshop staging. |
+| Status | The plugin has Keel startup controls, a session clock, and bounded capture history. Offline fixtures exercise freeze, stop, cancel, export retry, and release. The [frame heartbeat and keyboard controls](docs/building.md#check-the-frame-heartbeat-and-controls) passed [1.3a verification](docs/verification/milestone-1.md#13a--qualify-both-frame-boundary-sources). The [mission clock](docs/building.md#check-the-mission-clock) was exercised in a combined phase 1.3 build on Windows 11 and Ubuntu with GE-Proton11-16. Its results await review. |
 | Build from source | The [build guide](docs/building.md) covers the SDK, installed references, and offline package checks. Runtime changes also have [performance regression checks](docs/building.md#test-for-performance-regressions). |
 | Build plan | The [implementation plan](docs/implementation-plan.md) lists the build phases, task prerequisites, and evidence required for each milestone. |
 | Contributing | Everyone making a build follows the [contributor guide](AGENTS.md) to check the task list, keep the documentation in sync with the code, and validate the result. |

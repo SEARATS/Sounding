@@ -144,6 +144,10 @@ namespace Sounding
                 return;
             }
             var current = CurrentSegment!;
+            MarkerKind? change = null;
+            var mission = source.Mission?.Observe(now, Clock.Frequency,
+                !lastHeartbeat.HasValue || current.Boundary != boundary || skipped, out change) ?? default;
+            History.ScriptsHash ??= source.Mission?.Hash;
             if (current.Boundary == null)
             {
                 // The first observed edge selects the source. Arm-to-edge is not a frame.
@@ -156,10 +160,16 @@ namespace Sounding
                 ChangeSegment(now, boundary);
                 History.Mark(now, current.Boundary != boundary ? MarkerKind.BoundaryChanged : MarkerKind.FrameSkipped);
             }
+            if (change.HasValue)
+            {
+                if (lastHeartbeat.HasValue && (change == MarkerKind.SceneChanged || change == MarkerKind.ClockReset))
+                    ChangeSegment(now, boundary);
+                History.Mark(now, change.Value);
+            }
             long? previous = lastHeartbeat;
             lastHeartbeat = now;
             if (previous.HasValue)
-                SampleFrame(source, previous.Value, now, null);
+                SampleFrame(source, previous.Value, now, null, mission);
             else if (now == History.TailEndTicks)
                 CompleteTail(now);
         }
@@ -207,7 +217,7 @@ namespace Sounding
             return true;
         }
 
-        internal void SampleFrame(CaptureSampling source, long start, long end, Func<long?>? readMemory)
+        internal void SampleFrame(CaptureSampling source, long start, long end, Func<long?>? readMemory, MissionReading mission = default)
         {
             if (!IsSampling || source != sampling)
                 return;
@@ -217,7 +227,7 @@ namespace Sounding
                 CompleteTail(end);
                 return;
             }
-            history.RecordFrame(start, end);
+            history.RecordFrame(start, end, mission);
             try
             {
                 if (readMemory != null && history.MemorySampleDue(end))
