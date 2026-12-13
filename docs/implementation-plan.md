@@ -23,6 +23,12 @@ For runtime tasks, exercise the affected performance path as part of the task. C
 
 The suggested order is numeric. Phases 1.3 and 1.4 can proceed together after 1.2 establishes the capture model. Phases 3.2 and 3.3 share the catalog from 3.1, and the whole-mod batch fixture also needs installed probes. Phases 4.1 and 4.2 can proceed together after milestone 3.
 
+### Discord phase updates
+
+After verifying a phase deliverable, close its phase issue as **Completed**. The [Discord workflow](../.github/workflows/discord-phase-completed.yml) posts a link to the closed issue for each of the 16 phases in this plan. A board status change alone sends no update. The feed starts with new closures after the workflow lands on `main`. Review the feed's scope after phase 4.4.
+
+To enable delivery, create an incoming webhook in the intended Discord channel and save its URL in Sounding's [Actions secrets](https://github.com/SEARATS/Sounding/settings/secrets/actions) as `DISCORD_FEED_WEBHOOK`. If delivery fails because the secret is missing or the webhook was revoked, fix the secret and rerun the failed workflow.
+
 ## Milestone 1 · Capture a trustworthy retail baseline
 
 Give a tester a complete path from installing Sounding to reopening a real mission event. Windows is the reference environment. The Ubuntu/Proton rig exercises the same packaged DLL from the first phase.
