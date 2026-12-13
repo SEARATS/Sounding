@@ -25,7 +25,7 @@ namespace Sounding
 
 namespace UnityEngine
 {
-    internal static class Time { public static float unscaledTime; }
+    internal static class Time { public static float unscaledTime; public static int frameCount; }
     internal static class Application
     {
         public static bool Focused = true;
@@ -48,14 +48,18 @@ namespace UnityEngine
 
 namespace UnityEngine.InputSystem
 {
-    internal enum Key { F1 = 1 }
+    internal enum Key { F1 = 1, M = 20, S, D }
     internal sealed class Keyboard
     {
         public static Keyboard current { get; } = new();
         public bool ShortcutHeld;
         public Keyboard ctrlKey => this;
         public Keyboard shiftKey => this;
-        public Keyboard this[Key key] => this;
+        public Key HeldKey = Key.F1 + 7;
+        private readonly Keyboard? inactive;
+        public Keyboard() => inactive = new Keyboard(false);
+        private Keyboard(bool _) { }
+        public Keyboard this[Key key] => key == HeldKey ? this : inactive!;
         public bool isPressed => ShortcutHeld;
     }
 }

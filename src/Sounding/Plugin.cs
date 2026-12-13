@@ -19,7 +19,9 @@ namespace Sounding
         private float nextStartupCheck;
         private bool probedKeel;
         private bool retryKeelOnPress;
-        private bool armHeldLastFrame;
+        private FrameHeartbeat? heartbeat;
+        private Shortcut held;
+        private enum Shortcut { None, Arm, Mark, Stop, Discard, Conflict }
 
         private void Awake()
         {
@@ -33,10 +35,31 @@ namespace Sounding
         {
             ReleaseSession();
             session = new StartupSession(() =>
-                Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations)."));
+                Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations)."),
+                attach: Attach);
+
             nextStartupCheck = 0;
             probedKeel = false;
-            armHeldLastFrame = false;
+            held = Shortcut.None;
+        }
+
+        private void Attach(CaptureSampling sampling)
+        {
+            heartbeat = new FrameHeartbeat(sampling);
+        }
+
+        private void Update() => heartbeat?.Update();
+
+        private Shortcut ReadShortcut()
+        {
+            var keyboard = Keyboard.current;
+            if (keyboard == null || !keyboard.ctrlKey.isPressed || !keyboard.shiftKey.isPressed)
+                return Shortcut.None;
+            var command = keyboard[Key.F1 + (armFunctionKey!.Value - 1)].isPressed ? Shortcut.Arm : Shortcut.None;
+            if (keyboard[Key.M].isPressed) command = command == Shortcut.None ? Shortcut.Mark : Shortcut.Conflict;
+            if (keyboard[Key.S].isPressed) command = command == Shortcut.None ? Shortcut.Stop : Shortcut.Conflict;
+            if (keyboard[Key.D].isPressed) command = command == Shortcut.None ? Shortcut.Discard : Shortcut.Conflict;
+            return command;
         }
 
         private void LateUpdate()
@@ -45,13 +68,13 @@ namespace Sounding
                 return;
 
             session.Captures.PollTail();
-            Keyboard? keyboard = Keyboard.current;
-            bool armHeld = keyboard != null && keyboard.ctrlKey.isPressed && keyboard.shiftKey.isPressed &&
-                keyboard[Key.F1 + (armFunctionKey.Value - 1)].isPressed && Application.isFocused;
-            bool armPressed = armHeld && !armHeldLastFrame;
-            armHeldLastFrame = armHeld;
+            var command = ReadShortcut();
+            bool pressed = held == Shortcut.None && command != Shortcut.None &&
+                command != Shortcut.Conflict && Application.isFocused;
+            held = command;
+            bool armPressed = pressed && command == Shortcut.Arm;
 
-            if (!probedKeel || (armPressed && retryKeelOnPress))
+            if (!probedKeel || (pressed && retryKeelOnPress))
             {
                 var assembly = AppDomain.CurrentDomain.GetAssemblies()
                     .FirstOrDefault(candidate => candidate.GetName().Name == "SeaPowerKeel");
@@ -66,11 +89,21 @@ namespace Sounding
 
             // Keel updates its report in Update. Read its state here before handling any Sounding input.
             // GetUiState allocates a snapshot, so poll only while waiting for startup or on an input edge.
-            if (!armPressed && (readKeel == null || session.DiscoveryComplete || Time.unscaledTime < nextStartupCheck))
+            if (!pressed && (readKeel == null || session.DiscoveryComplete || Time.unscaledTime < nextStartupCheck))
                 return;
 
             nextStartupCheck = Time.unscaledTime + 0.25f;
             StartupGate gate = readKeel?.Invoke() ?? StartupGate.ManualOnly;
+            if (pressed && !armPressed)
+            {
+                if (gate != StartupGate.Ready && gate != StartupGate.ManualOnly) return;
+                var captures = session.Captures;
+                if (command == Shortcut.Mark && captures.Mark()) Logger.LogInfo("Sounding marker recorded.");
+                if (command == Shortcut.Stop && captures.Stop()) Logger.LogInfo("Sounding capture stopped.");
+                if (command == Shortcut.Discard && captures.Frozen is FrozenCapture frozen &&
+                    captures.Discard(frozen.LastSegment.CaptureId)) Logger.LogInfo("Sounding capture discarded.");
+                return;
+            }
             bool atMainMenu = gate == StartupGate.ManualOnly && session.Captures.State == CaptureState.Idle && AtMainMenu();
             ArmResult result = session.Advance(gate, armPressed, atMainMenu);
             switch (result)
@@ -124,6 +157,7 @@ namespace Sounding
                 return;
 
             current.Dispose();
+            heartbeat = null;
             session = null;
             Logger.LogInfo("Sounding startup controls released.");
         }

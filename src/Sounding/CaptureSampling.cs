@@ -22,6 +22,9 @@ namespace Sounding
             (registrations ??= new List<IDisposable>()).Add(registration);
         }
 
+        internal void Heartbeat(FrameBoundary boundary, bool skipped) =>
+            session?.Heartbeat(this, boundary, skipped);
+
         internal void SampleFrame(long start, long end, Func<long?>? readMemory = null) =>
             session?.SampleFrame(this, start, end, readMemory);
 
