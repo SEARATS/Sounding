@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect fourteen `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect fifteen `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Replay the capture timeline
 
@@ -183,6 +183,15 @@ unshare --user --map-root-user --mount --propagation private -- sh -ec '
 ```
 
 Expect error 28, no published directory from the failed attempt, and 4,096 retained frames with frame 100 selected after retry. The Windows fixture injects disk-full errors at specific stream operations. The separate bounded filesystem test exercises the actual capacity limit. These checks cover offline file handling. Retail export and reopen on both rigs remain part of [task 1.5c](https://github.com/SEARATS/Sounding/issues/22).
+
+## Check the capture view model
+
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offline fixture](../tests/Sounding.Tests/CaptureViewsFixture.cs) drives the [shared view model](../src/Sounding/CaptureViews.cs) with a fake clock. It exercises the content that will feed the overlay, recording indicator, and review panel. Native windows, controls, and retail verification are still in progress for [task 1.5a](https://github.com/SEARATS/Sounding/issues/20).
+
+- Expect four shared updates in the first second. A 60 ms hitch between updates must survive in the same graph column as a later fast frame. The first 250 ms contain 20 valid intervals, giving 80 FPS.
+- Hide both views during the tail. Sampling and the recording indicator must continue. Switching to fallback clears the old trace. A new 20 ms interval gives 50 FPS. After Stop, advancing the wall clock leaves the retained display fixed at the cutoff.
+- With a 1,001 Hz clock, refreshes must be at least 251 ticks apart. The warmed loop expects 39 updates from 10,000 polls and zero managed bytes. Hidden idle views make no clock reads.
+- Select frame 2 and close and reopen the review model while a queued export holds the recording. The exported selection must match. Finish and re-arm with the model still reachable. The previous frame, memory, trend, marker, and GPU buffers must all become collectible.
 
 ## Check Keel startup and teardown
 

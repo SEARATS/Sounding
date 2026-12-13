@@ -85,3 +85,11 @@ On Windows x64 with .NET SDK 10.0.402, the Release build at `59b3b6ecb03b237391c
 On Windows x64 with .NET SDK 10.0.402, the Release build at `38e7489dce4d0658d69cdc0e7491b8d5fb333eb3` passed all 13 offline checks. The writer closed seven streams before publishing by sibling rename. Quoting, UTF-8, invariant numbers, label filtering, and four spreadsheet formula prefixes passed. Queue rejection, pre-dispatch cancellation, and a canceled wait preserved ownership. Injected write, flush, and close failures returned the original recording for retry. A real staging lock preserved both the write and cleanup errors. [Task #17](https://github.com/SEARATS/Sounding/issues/17) · [PR #81 and reproduction commands](https://github.com/SEARATS/Sounding/pull/81)
 
 `Sounding.dll` SHA-256 `2f2f1f4baf5d43265b917c641382ac5eb995b3ca6bc3b21c0003847d1ba9e7be`
+
+## 1.4c · Reopen a capture offline and recover a failed export
+
+On Windows x64 with .NET SDK 10.0.402, the Release build at `4e4a8edf656314986d26cfb114fefdfda74fa1eb` passed all 14 offline checks. The Windows and WSL Ubuntu x64 .NET 10.0.13 readers agreed on the selected frame, marker sequence, missing reasons, and original ticks. A new minor schema with additive fields opened, and an incompatible major was rejected. Windows exercised denied writes and a sharing violation. A disposable writer interrupted immediately before rename left only hidden staging data. A second interrupted after rename left a readable export. Conflicting names preserved the earlier files.
+
+An actual 64 KiB tmpfs capacity limit returned error 28. Retry on larger storage kept the same ID, 4,096 frames, and selection 100. Windows reopened that Linux-written capture. One WSL Windows-mount staging attempt returned access denied. Six more writer and six reader runs on that mount passed. The cause of that single error remains unknown. Retail export and reopen on both rigs remain for [task 1.5c](https://github.com/SEARATS/Sounding/issues/22). [Task #18](https://github.com/SEARATS/Sounding/issues/18) · [PR #82 and reproduction commands](https://github.com/SEARATS/Sounding/pull/82)
+
+`Sounding.dll` SHA-256 `d56af1047332fa1308541a5521f2d6fd72dbd6fe14b631ced13e3d29b32f19b3`
