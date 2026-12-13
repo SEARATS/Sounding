@@ -14,7 +14,7 @@ if (args is ["--capacity", var scratch, var retry])
 }
 if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root>");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views");
     return 2;
 }
 
@@ -93,6 +93,12 @@ try
         return 0;
     }
 
+    if (args[0] == "--views")
+    {
+        CaptureViewsFixture.Run();
+        return 0;
+    }
+
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
     CaptureTimelineFixture.Run();
@@ -104,6 +110,7 @@ try
     StatisticsFixture.Run();
     WriterFixture.Run();
     ReopenFixture.Run();
+    CaptureViewsFixture.Run();
     string package = args[0];
     string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
         .Select(path => Path.GetRelativePath(package, path))
