@@ -1,0 +1,37 @@
+name: Discord phase completion
+
+on:
+  issues:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  post:
+    # The 16 phase issues in the Sounding 1.0 implementation plan, in build order.
+    if: >-
+      github.repository == 'SEARATS/Sounding' &&
+      github.event.issue.state_reason == 'completed' &&
+      contains(fromJSON('[3, 7, 11, 15, 19, 24, 28, 32, 37, 41, 45, 49, 54, 58, 62, 66]'), github.event.issue.number)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post phase completion to Discord
+        shell: bash
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_FEED_WEBHOOK }}
+          TITLE: ${{ github.event.issue.title }}
+          LINK: ${{ github.event.issue.html_url }}
+        run: |
+          : "${WEBHOOK:?Set the DISCORD_FEED_WEBHOOK Actions secret}"
+
+          jq -n '{
+            username: "GitHub",
+            allowed_mentions: {parse: []},
+            embeds: [{
+              title: ("[Sounding] Build phase complete · " + env.TITLE)[0:256],
+              url: env.LINK,
+              color: 38912
+            }]
+          }' | curl --silent --show-error --fail --max-time 20 --output /dev/null \
+            --proto '=https' --url-query 'wait=true' --header 'Content-Type: application/json' \
+            --data-binary @- -- "$WEBHOOK"
