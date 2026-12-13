@@ -166,6 +166,8 @@ internal static class FrameBoundaryFixture
         Press(Key.M);
         Press(Key.S);
         var frozen = captures.Frozen ?? throw new InvalidDataException("Stop missed.");
+        if (frozen.Catalog is not { Width: 1920, Height: 1080, FrameCap: 60, VSync: 1, PluginIds: ["test.example"] })
+            throw new InvalidDataException("The arm-time display and registry snapshot was lost before the first frame.");
         if (frozen.Markers.Count != 1 || frozen.Markers[0].Kind != MarkerKind.Manual)
             throw new InvalidDataException("Mark was repeated or an unfocused command was accepted.");
         using (captures.BeginExport(frozen.LastSegment.CaptureId))

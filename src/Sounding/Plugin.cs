@@ -11,9 +11,10 @@ using UnityEngine.SceneManagement;
 
 namespace Sounding
 {
-    [BepInPlugin("dev.sewerlabs.sounding", "Sounding", "0.1.0")]
+    [BepInPlugin("dev.sewerlabs.sounding", "Sounding", Plugin.Version)]
     public sealed class Plugin : BaseUnityPlugin
     {
+        internal const string Version = "0.1.0";
         private ConfigEntry<int>? armFunctionKey;
         private StartupSession? session;
         private Func<StartupGate>? readKeel;
@@ -52,6 +53,19 @@ namespace Sounding
         {
             if (mission != null) sampling.Mission = new MissionClock(sampling, mission);
             sampling.Counters = RetailCounters.Attach(sampling);
+            // Snapshot plain values once on the main thread. The export worker never queries Unity or the loader.
+            var catalog = sampling.Counters.Catalog;
+            try
+            {
+                catalog.GameVersion = Application.version;
+                catalog.Width = Screen.width;
+                catalog.Height = Screen.height;
+                catalog.FrameCap = Application.targetFrameRate;
+                catalog.VSync = QualitySettings.vSyncCount;
+            }
+            catch (Exception) { /* Display metadata is optional. */ }
+            try { catalog.PluginIds = Chainloader.PluginInfos.Keys.ToArray(); }
+            catch (Exception) { /* A changing registry cannot prevent capture. */ }
             heartbeat = new FrameHeartbeat(sampling);
         }
 

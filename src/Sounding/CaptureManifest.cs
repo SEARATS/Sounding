@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+
+namespace Sounding
+{
+    // Wire names and versions are shared with the offline reader. No live objects enter the serializer.
+    [DataContract]
+    internal sealed class CaptureManifest
+    {
+        [DataMember(Name = "schema_major", IsRequired = true)] internal int Major = 1;
+        [DataMember(Name = "schema_minor", IsRequired = true)] internal int Minor = 0;
+        [DataMember(Name = "session_id", IsRequired = true)] internal string SessionId = "";
+        [DataMember(Name = "capture_id", IsRequired = true)] internal string CaptureId = "";
+        [DataMember(Name = "generation", IsRequired = true)] internal long Generation;
+        [DataMember(Name = "kind")] internal string Kind = "final";
+        [DataMember(Name = "mode")] internal string Mode = "baseline";
+        [DataMember(Name = "skipped_checkpoints")] internal int SkippedCheckpoints = 0;
+        [DataMember(Name = "frequency_hz", IsRequired = true)] internal long Frequency;
+        [DataMember(Name = "origin_ticks", IsRequired = true)] internal long Origin;
+        [DataMember(Name = "utc_anchor")] internal string Anchor = "";
+        [DataMember(Name = "start_us")] internal long StartUs;
+        [DataMember(Name = "end_us")] internal long EndUs;
+        [DataMember(Name = "start_ticks")] internal long Start;
+        [DataMember(Name = "end_ticks")] internal long End;
+        [DataMember(Name = "completion")] internal string Completion = "";
+        [DataMember(Name = "trigger")] internal string? Trigger;
+        [DataMember(Name = "trigger_us")] internal long? TriggerUs;
+        [DataMember(Name = "trigger_ticks")] internal long? TriggerTicks;
+        [DataMember(Name = "short_prehistory")] internal bool ShortPrehistory;
+        [DataMember(Name = "tail_frame_drops")] internal long TailFrameDrops;
+        [DataMember(Name = "selected_frame")] internal long? SelectedFrame;
+        [DataMember(Name = "scenario")] internal string Scenario = "";
+        [DataMember(Name = "sounding_version")] internal string Version = Plugin.Version;
+        [DataMember(Name = "writer_assembly")] internal string? WriterAssembly;
+        [DataMember(Name = "scripts_sha256")] internal string? Hash;
+        [DataMember(Name = "game_version")] internal string? GameVersion;
+        [DataMember(Name = "width_px")] internal int? Width;
+        [DataMember(Name = "height_px")] internal int? Height;
+        [DataMember(Name = "target_fps")] internal int? FrameCap;
+        [DataMember(Name = "vsync_count")] internal int? VSync;
+        [DataMember(Name = "bepinex_plugin_ids")] internal string[]? PluginIds;
+        [DataMember(Name = "gpu_alignment")] internal string GpuAlignment = "receipt_only";
+        [DataMember(Name = "linux_rss")] internal string Rss = "UnverifiedPlatform";
+        [DataMember(Name = "unit_count")] internal string Units = "Unavailable";
+        [DataMember(Name = "unity_version")] internal string? Unity;
+        [DataMember(Name = "graphics_api")] internal string? Graphics;
+        [DataMember(Name = "compatibility")] internal string? Compatibility;
+        [DataMember(Name = "frame_timing_enabled")] internal bool? TimingEnabled;
+        [DataMember(Name = "player_os")] internal string? PlayerOs;
+        [DataMember(Name = "player_arch")] internal string? Architecture;
+        [DataMember(Name = "host_os")] internal string? Host;
+        [DataMember(Name = "coverage_id")] internal int Coverage = 1;
+        [DataMember(Name = "detail_enabled")] internal bool Detail = false;
+        [DataMember(Name = "segments")] internal SegmentInfo[] Segments = Array.Empty<SegmentInfo>();
+        [DataMember(Name = "counters")] internal CounterDefinition[] Counters = Array.Empty<CounterDefinition>();
+        [DataMember(Name = "tables")] internal TableInfo[] Tables = Array.Empty<TableInfo>();
+
+        internal void Write(Stream stream) => new DataContractJsonSerializer(typeof(CaptureManifest)).WriteObject(stream, this);
+
+        internal static CaptureManifest Create(FrozenCapture data, string scenario, long? selection)
+        {
+            var clock = data.Timebase;
+            var last = data.LastSegment;
+            var catalog = data.Catalog;
+            var segments = new SortedDictionary<long, CaptureSegment>();
+            void Add(CaptureSegment segment)
+            {
+                // A bookmark before the first heartbeat can refer to the initial, unlabeled segment.
+                if (segment.Boundary.HasValue || !segments.ContainsKey(segment.Number))
+                    segments[segment.Number] = segment;
+            }
+            bool found = false;
+            for (int i = 0; i < data.Frames.Count; i++)
+            {
+                var frame = data.Frames[i];
+                Add(frame.Segment);
+                if (frame.Number == selection) found = true;
+            }
+            if (selection.HasValue && !found) throw new ArgumentOutOfRangeException(nameof(selection));
+            for (int i = 0; i < data.Memory.Count; i++) Add(data.Memory[i].Segment);
+            for (int i = 0; i < data.Markers.Count; i++) Add(data.Markers[i].Segment);
+            for (int i = 0; i < data.Trends.Count; i++) Add(data.Trends[i].Segment);
+            Add(last);
+
+            var definitions = new List<CounterDefinition>();
+            if (catalog != null)
+                for (var key = Metric.MainThread; key <= Metric.WorkingSet; key++)
+                    definitions.Add(new CounterDefinition(key, CounterCatalog.Describe(key)));
+
+            return new CaptureManifest
+            {
+                SessionId = last.SessionId.ToString("N"), CaptureId = last.CaptureId.ToString("N"),
+                Generation = last.Generation, Origin = clock.OriginTicks, Frequency = clock.Frequency,
+                Anchor = clock.UtcAnchor.ToString("O", CultureInfo.InvariantCulture),
+                Start = data.StartTicks, StartUs = clock.ToMicroseconds(data.StartTicks),
+                End = data.CutoffTicks, EndUs = clock.ToMicroseconds(data.CutoffTicks),
+                Completion = data.Completion.ToString(), Trigger = data.Trigger?.ToString(),
+                TriggerTicks = data.TriggerTicks,
+                TriggerUs = data.TriggerTicks is long ticks ? clock.ToMicroseconds(ticks) : (long?)null,
+                ShortPrehistory = data.ShortPrehistory, TailFrameDrops = data.TailFrameDrops,
+                SelectedFrame = selection, Scenario = Label(scenario) ?? "Unspecified",
+                WriterAssembly = typeof(CaptureManifest).Assembly.GetName().Name,
+                Hash = data.ScriptsHash is string hash && hash.Length == 64 && hash.All(Uri.IsHexDigit) ? hash : null,
+                GameVersion = Label(catalog?.GameVersion), Width = catalog?.Width, Height = catalog?.Height,
+                FrameCap = catalog?.FrameCap, VSync = catalog?.VSync,
+                PluginIds = catalog?.PluginIds?.Select(Label).OfType<string>().OrderBy(id => id, StringComparer.Ordinal).ToArray(),
+                Unity = Label(catalog?.UnityVersion), Graphics = Label(catalog?.GraphicsApi),
+                Compatibility = Label(catalog?.Compatibility), TimingEnabled = catalog?.FrameTimingEnabled,
+                PlayerOs = catalog?.Compatibility == null ? null : "Windows",
+                Architecture = catalog?.Compatibility == null ? null : "x64",
+                Host = catalog?.Compatibility == "Windows x64 (no Wine export)" ? "Windows" : null,
+                Segments = segments.Values.Select(s => new SegmentInfo(s, clock)).ToArray(),
+                Counters = definitions.ToArray()
+            };
+        }
+
+        // Accept a short, single-line label. Never serialize a file name, environment dump, or exception.
+        private static string? Label(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text) || text!.Length > 96) return null;
+            string user = Environment.UserName;
+            if (user.Length > 0 && text.IndexOf(user, StringComparison.OrdinalIgnoreCase) >= 0) return null;
+            foreach (char c in text)
+                if (!char.IsLetterOrDigit(c) && " .,()_+@=-\"'".IndexOf(c) < 0) return null;
+            return text;
+        }
+    }
+
+    [DataContract]
+    internal sealed class SegmentInfo
+    {
+        [DataMember(Name = "segment")] internal long Number;
+        [DataMember(Name = "start_ticks")] internal long Start;
+        [DataMember(Name = "start_us")] internal long StartUs;
+        [DataMember(Name = "frame_boundary")] internal string? Boundary;
+        [DataMember(Name = "possible_misalignment")] internal bool Misaligned;
+        internal SegmentInfo(CaptureSegment s, CaptureTimebase clock)
+        {
+            Number = s.Number;
+            Start = s.StartTicks;
+            StartUs = clock.ToMicroseconds(Start);
+            Boundary = s.BoundaryLabel;
+            Misaligned = s.PossibleFrameMisalignment;
+        }
+    }
+
+    [DataContract]
+    internal sealed class CounterDefinition
+    {
+        [DataMember(Name = "metric")] internal string Key;
+        [DataMember(Name = "source")] internal string Source;
+        [DataMember(Name = "name")] internal string Name;
+        [DataMember(Name = "unit")] internal string Unit;
+        [DataMember(Name = "cadence")] internal string Cadence;
+        internal CounterDefinition(Metric key, CounterInfo info)
+        {
+            Key = key.ToString();
+            Source = info.Source;
+            Name = info.Name;
+            Unit = info.Unit;
+            Cadence = info.Cadence;
+        }
+    }
+
+    [DataContract]
+    internal sealed class TableInfo
+    {
+        [DataMember(Name = "file")] internal string File;
+        [DataMember(Name = "rows")] internal int Rows;
+        [DataMember(Name = "overwritten")] internal long Overwritten;
+        internal TableInfo(string file, int rows, long overwritten)
+        {
+            File = file;
+            Rows = rows;
+            Overwritten = overwritten;
+        }
+    }
+}
