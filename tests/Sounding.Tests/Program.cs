@@ -2,14 +2,45 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 
-if (args.Length != 1)
+if (args is ["--interrupt-test-writer", var stage, "before" or "after"])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer");
+    ReopenFixture.InterruptChild(stage, args[2]);
+    return 1;
+}
+if (args is ["--capacity", var scratch, var retry])
+{
+    ReopenFixture.Capacity(scratch, retry);
+    return 0;
+}
+if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _])
+{
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root>");
     return 2;
 }
 
 try
 {
+    if (args is ["--open", var directory])
+    {
+        var capture = Sounding.CaptureReader.Open(directory);
+        var stats = capture.Statistics;
+        Console.WriteLine($"Capture {capture.Manifest.CaptureId}");
+        Console.WriteLine($"Valid frames {stats.Count}, hitches {stats.Hitches}, markers {capture.Markers.Count}, " +
+            $"memory samples {capture.Memory.Count}, and GPU observations {capture.Gpu.Count}");
+        Console.WriteLine(stats.Count == 0 ? "No frame percentiles available." :
+            $"At {capture.Timebase.Frequency} Hz, median {stats.Median}, p95 {stats.P95}, p99 {stats.P99}, and max {stats.Maximum} ticks");
+        if (capture.Selected is { } frame)
+            Console.WriteLine($"Selected frame {frame.Number}, segment {frame.Segment.Number}, {frame.Segment.BoundaryLabel}, " +
+                $"[{capture.Timebase.ToMicroseconds(frame.StartTicks)}, {capture.Timebase.ToMicroseconds(frame.EndTicks)}) us");
+        return 0;
+    }
+    if (args is ["--sample", var sampleRoot])
+    {
+        using var session = WriterFixture.Recording();
+        Console.WriteLine(WriterFixture.Save(session, Path.GetFullPath(sampleRoot)));
+        return 0;
+    }
+
     if (args[0] == "--timeline")
     {
         CaptureTimelineFixture.Run();
@@ -56,6 +87,12 @@ try
         return 0;
     }
 
+    if (args[0] == "--reopen")
+    {
+        ReopenFixture.Run();
+        return 0;
+    }
+
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
     CaptureTimelineFixture.Run();
@@ -66,6 +103,7 @@ try
     CounterFixture.Run();
     StatisticsFixture.Run();
     WriterFixture.Run();
+    ReopenFixture.Run();
     string package = args[0];
     string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
         .Select(path => Path.GetRelativePath(package, path))

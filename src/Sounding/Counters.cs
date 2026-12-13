@@ -29,6 +29,16 @@ namespace Sounding
     internal readonly struct FrameCounters
     {
         internal readonly CounterValue MainThread, RenderThread, DrawCalls, Batches, Triangles;
+        internal FrameCounters(CounterValue main, CounterValue render, CounterValue draws, CounterValue batches,
+            CounterValue triangles)
+        {
+            MainThread = main;
+            RenderThread = render;
+            DrawCalls = draws;
+            Batches = batches;
+            Triangles = triangles;
+        }
+
         internal FrameCounters(CounterSet set)
         {
             MainThread = set.Read(Metric.MainThread);
@@ -57,6 +67,20 @@ namespace Sounding
             Collections, PrivateBytes, WorkingSet;
 
         internal MemoryCounters(CounterValue managed) : this() => GcUsed = managed;
+        internal MemoryCounters(CounterValue used, CounterValue reserved, CounterValue totalUsed, CounterValue totalReserved,
+            CounterValue graphics, CounterValue audio, CounterValue collections, CounterValue privateBytes, CounterValue workingSet)
+        {
+            GcUsed = used;
+            GcReserved = reserved;
+            TotalUsed = totalUsed;
+            TotalReserved = totalReserved;
+            Graphics = graphics;
+            Audio = audio;
+            Collections = collections;
+            PrivateBytes = privateBytes;
+            WorkingSet = workingSet;
+        }
+
         internal MemoryCounters(CounterSet set)
         {
             GcUsed = set.Read(Metric.GcUsed);
