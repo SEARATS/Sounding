@@ -6,7 +6,7 @@ namespace Sounding
 
     internal readonly struct FrameRecord
     {
-        internal FrameRecord(CaptureSegment segment, long number, long start, long end, bool hitch, MissionReading mission)
+        internal FrameRecord(CaptureSegment segment, long number, long start, long end, bool hitch, MissionReading mission, FrameCounters counters)
         {
             Segment = segment;
             Number = number;
@@ -14,28 +14,31 @@ namespace Sounding
             EndTicks = end;
             IsHitch = hitch;
             Mission = mission;
+            Counters = counters;
         }
 
         internal CaptureSegment Segment { get; }
         internal long Number { get; }
         internal long StartTicks { get; }
         internal long EndTicks { get; }
+        internal FrameCounters Counters { get; }
         internal MissionReading Mission { get; }
         internal bool IsHitch { get; }
     }
 
     internal readonly struct MemorySample
     {
-        internal MemorySample(CaptureSegment segment, long ticks, long? managedUsedBytes)
+        internal MemorySample(CaptureSegment segment, long ticks, MemoryCounters counters)
         {
             Segment = segment;
             Ticks = ticks;
-            ManagedUsedBytes = managedUsedBytes;
+            Counters = counters;
         }
 
         internal CaptureSegment Segment { get; }
         internal long Ticks { get; }
-        internal long? ManagedUsedBytes { get; }
+        internal MemoryCounters Counters { get; }
+        internal long? ManagedUsedBytes => Counters.GcUsed.Value;
     }
 
     internal struct TrendBucket
@@ -52,6 +55,10 @@ namespace Sounding
 
     internal sealed class CaptureHistory
     {
+        private readonly HistoryRing<GpuObservation> gpu = new HistoryRing<GpuObservation>(4096);
+        internal IHistoryView<GpuObservation> Gpu => gpu;
+        internal CounterCatalog? Catalog { get; set; }
+
         private readonly HistoryRing<CaptureMarker> markers = new HistoryRing<CaptureMarker>(512);
         internal IHistoryView<CaptureMarker> Markers => markers;
 
@@ -110,7 +117,7 @@ namespace Sounding
         }
 
         // Report hitches even when their raw records cannot fit in the protected tail.
-        internal bool RecordFrame(long start, long end, MissionReading mission = default)
+        internal bool RecordFrame(long start, long end, MissionReading mission = default, CounterSet? counters = null)
         {
             if (sealedForWrites)
                 return false;
@@ -120,6 +127,11 @@ namespace Sounding
             if (PastTail(end))
                 return false;
 
+            if (counters != null)
+            {
+                Catalog = counters.Catalog;
+                gpu.Append(new GpuObservation(end, counters.Read(Metric.Gpu)));
+            }
             ulong duration = Distance(start, end);
             bool hitch = duration >= hitchTicks;
             if (start != lastFrameEnd)
@@ -142,7 +154,8 @@ namespace Sounding
                 TailFrameDrops++;
                 return hitch;
             }
-            frames.Append(new FrameRecord(segment, frameNumber, start, end, hitch, mission));
+            frames.Append(new FrameRecord(segment, frameNumber, start, end, hitch, mission,
+                counters == null ? default : new FrameCounters(counters)));
             if (firstHitch)
                 SetTrigger(end, CaptureTrigger.Hitch);
             else if (awaitingTriggerFrame)
@@ -202,7 +215,10 @@ namespace Sounding
             !sealedForWrites && ticks >= lastObservation && !PastTail(ticks) &&
             (!lastMemoryTick.HasValue || Distance(lastMemoryTick.Value, ticks) >= frequency);
 
-        internal void RecordMemory(long ticks, long? managedUsedBytes)
+        internal void RecordMemory(long ticks, long? managedUsedBytes) =>
+            RecordCounters(ticks, new MemoryCounters(managedUsedBytes.HasValue ? new CounterValue(managedUsedBytes.Value) : default));
+
+        internal void RecordCounters(long ticks, MemoryCounters counters)
         {
             if (sealedForWrites)
                 return;
@@ -210,7 +226,8 @@ namespace Sounding
             if (!MemorySampleDue(ticks))
                 return;
             lastMemoryTick = lastObservation = ticks;
-            memory.Append(new MemorySample(segment, ticks, managedUsedBytes));
+            memory.Append(new MemorySample(segment, ticks, counters));
+            long? managedUsedBytes = counters.GcUsed.Value;
             ref TrendBucket bucket = ref BucketAt(ticks);
             if (managedUsedBytes.HasValue)
             {

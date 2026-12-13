@@ -116,7 +116,7 @@ internal static class CaptureHistoryFixture
         const int frameCount = seconds * 40;
         CaptureHistory history = Arm(1000);
         history.RecordMemory(0, 0);
-        long before = GC.GetAllocatedBytesForCurrentThread();
+        long before = AllocationCheck.Begin();
         for (int i = 1; i <= frameCount; i++)
         {
             long end = i * 25L;

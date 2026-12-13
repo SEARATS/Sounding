@@ -28,6 +28,7 @@ namespace UnityEngine
     internal static class Time { public static float unscaledTime; public static int frameCount; }
     internal static class Application
     {
+        public static string unityVersion => "fixture";
         public static bool Focused = true;
         public static int FocusReads;
         public static bool isFocused

@@ -77,7 +77,7 @@ internal static class FrameBoundaryFixture
         session.StartCapture();
         Frame(); // Establish the first segment and warm the callback before measuring.
         int gets = PlayerLoop.Gets;
-        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        long allocated = AllocationCheck.Begin();
         for (int i = 0; i < 10000; i++) { Frame(); stale(); }
         long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
         Check(bytes == 0 && PlayerLoop.Gets == gets && session.History!.Frames[4095].Number == 10000,
