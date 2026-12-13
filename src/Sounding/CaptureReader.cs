@@ -28,7 +28,7 @@ namespace Sounding
         {
             if (!Directory.Exists(sessionDirectory)) yield break;
             foreach (var path in Directory.EnumerateDirectories(sessionDirectory))
-                if (Guid.TryParseExact(Path.GetFileName(path), "N", out _) && File.Exists(Path.Combine(path, "manifest.json")))
+                if (CaptureDirectory.TryParse(Path.GetFileName(path), out _, out _) && File.Exists(Path.Combine(path, "manifest.json")))
                     yield return path;
         }
 
@@ -52,7 +52,7 @@ namespace Sounding
         private CaptureReader(DirectoryInfo folder)
         {
             directory = folder.FullName;
-            Require(Guid.TryParseExact(folder.Name, "N", out Guid id), "Choose a published capture directory.");
+            Require(CaptureDirectory.TryParse(folder.Name, out Guid id, out var timestamp), "Choose a published capture directory.");
             using (var file = File.OpenRead(Path.Combine(directory, "manifest.json")))
             {
                 Require(file.Length <= 8 * 1024 * 1024, "Oversized manifest.");
@@ -73,6 +73,9 @@ namespace Sounding
             Timebase = new CaptureTimebase(m.Origin, m.Frequency, anchor);
             Require(Timebase.ToMicroseconds(m.Start) == m.StartUs && Timebase.ToMicroseconds(m.End) == m.EndUs,
                 "Inconsistent capture interval.");
+            if (timestamp != null)
+                Require(m.StartUs <= (DateTimeOffset.MaxValue - anchor).Ticks / 10 &&
+                    timestamp == CaptureDirectory.Timestamp(anchor, m.StartUs), "Capture start timestamp mismatch.");
             Require(m.Segments != null && m.Segments.Length > 0 && m.Tables != null && m.Counters != null,
                 "Missing segment or measurement metadata.");
             Require(m.TailFrameDrops >= 0 && m.Scenario != null &&
@@ -118,7 +121,7 @@ namespace Sounding
             Trends = Read("trends.csv", CaptureTables.Trends, 120, Trend);
             Markers = Read("markers.csv", CaptureTables.Markers, 512, row =>
                 new CaptureMarker(Segment(row), Ticks(row, "ticks", "time_us"), row.Token<MarkerKind>("kind")));
-            Gpu = Read("gpu.csv", CaptureTables.Gpu, 4096, row =>
+            Gpu = Read("gpu.csv", CaptureTables.Gpu, CaptureHistory.GpuCapacity, row =>
                 new GpuObservation(Ticks(row, "received_ticks", "received_us"), row.Counter("duration_ns", "reason")));
             CheckOrder(Memory, sample => sample.Ticks, sample => sample.Segment);
             CheckOrder(Markers, marker => marker.Ticks, marker => marker.Segment);
