@@ -1,0 +1,178 @@
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="540" Background="#F7101E28" BorderBrush="#456174" BorderThickness="1,0,1,1" Padding="15,12,15,14">
+    <Border.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Foreground" Value="#ECF5FB"/>
+            <Setter Property="Background" Value="#284151"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="MinWidth" Value="57"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Padding" Value="9,0"/>
+            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" CornerRadius="3" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Content="{TemplateBinding Content}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="#426781"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="#187272"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Face" Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#DAE9F2"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Border.Resources>
+    <StackPanel>
+        <Grid>
+            <TextBlock x:Name="Status" FontSize="20" Foreground="#72E2CD"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="Overlay" MinWidth="114" Content="Show overlay"/>
+                <Button x:Name="Panel" Content="Hide"/>
+            </StackPanel>
+        </Grid>
+        <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
+            <Button x:Name="Arm" Content="Arm" Background="#156360" MinWidth="81"/>
+            <Button x:Name="Mark" Content="Mark" MinWidth="79"/>
+            <Button x:Name="Freeze" Content="Freeze" MinWidth="82"/>
+            <Button x:Name="Stop" Content="Stop now" MinWidth="103"/>
+            <Button x:Name="Cancel" Content="Cancel recording" MinWidth="137"/>
+        </StackPanel>
+        <Border Background="#0A161E" Padding="12,6" CornerRadius="4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="94"/>
+                    <ColumnDefinition Width="136"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="94"/>
+                    <ColumnDefinition Width="136"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Game FPS" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="Summary" TextAlignment="Right" TextWrapping="Wrap" Foreground="#84DBC9"/>
+                <TextBlock Grid.Row="0" Grid.Column="3" Text="Peak (1 s)" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="0" Grid.Column="4" x:Name="Peak" TextAlignment="Right" TextWrapping="Wrap" Foreground="#84DBC9"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Frames (1 s)" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="FrameCount" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="1" Grid.Column="3" Text="Segment" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="1" Grid.Column="4" x:Name="Segment" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Boundary" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="Boundary" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="2" Grid.Column="3" Text="Counters" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="2" Grid.Column="4" x:Name="Alignment" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Retained" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="Retained" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="3" Grid.Column="3" Text="Overwritten" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="3" Grid.Column="4" x:Name="Overwritten" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="Tail drops" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="4" Grid.Column="1" x:Name="TailDrops" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="4" Grid.Column="3" Text="Budget" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="4" Grid.Column="4" x:Name="FrameBudget" TextAlignment="Right" TextWrapping="Wrap"/>
+            </Grid>
+        </Border>
+        <Grid Margin="0,8,0,4">
+            <TextBlock Text="FRAME REVIEW" FontSize="13" Foreground="#8BB3C9"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="Previous" Content="Previous"/>
+                <Button x:Name="Next" Content="Next"/>
+                <Button x:Name="Worst" Content="Slowest"/>
+                <Button x:Name="Latest" Content="Latest"/>
+            </StackPanel>
+        </Grid>
+        <Border Padding="12,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="94"/>
+                    <ColumnDefinition Width="136"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="94"/>
+                    <ColumnDefinition Width="136"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                    <RowDefinition Height="Auto" MinHeight="21"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Frame" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="Frame" TextAlignment="Right" TextWrapping="Wrap" Foreground="#FAE1A7"/>
+                <TextBlock Grid.Row="0" Grid.Column="3" Text="Segment" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="0" Grid.Column="4" x:Name="FrameSegment" TextAlignment="Right" TextWrapping="Wrap" Foreground="#FAE1A7"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Frame time" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="Duration" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="1" Grid.Column="3" Text="Hitch" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="1" Grid.Column="4" x:Name="Hitch" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="CPU main" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="CpuMain" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="2" Grid.Column="3" Text="CPU render" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="2" Grid.Column="4" x:Name="CpuRender" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Draw calls" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="Draws" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="3" Grid.Column="3" Text="Batches" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="3" Grid.Column="4" x:Name="Batches" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="Triangles" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="4" Grid.Column="1" x:Name="Triangles" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="4" Grid.Column="3" Text="Memory age" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="4" Grid.Column="4" x:Name="MemoryAge" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="Managed" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="5" Grid.Column="1" x:Name="Managed" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="5" Grid.Column="3" Text="Total used" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="5" Grid.Column="4" x:Name="TotalUsed" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="6" Grid.Column="0" Text="Mission" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="6" Grid.Column="1" x:Name="Mission" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="6" Grid.Column="3" Text="Mission time" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="6" Grid.Column="4" x:Name="MissionTime" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="7" Grid.Column="0" Text="Requested" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="7" Grid.Column="1" x:Name="Requested" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="7" Grid.Column="3" Text="Achieved" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="7" Grid.Column="4" x:Name="Achieved" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="8" Grid.Column="0" Text="Last marker" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="8" Grid.Column="1" x:Name="Marker" TextAlignment="Right" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="8" Grid.Column="3" Text="Marker age" Foreground="#A5BFD0"/>
+                <TextBlock Grid.Row="8" Grid.Column="4" x:Name="MarkerAge" TextAlignment="Right" TextWrapping="Wrap"/>
+            </Grid>
+        </Border>
+        <Border Height="1" Background="#304857" Margin="0,8,0,8"/>
+        <DockPanel>
+            <TextBlock Text="Scenario" Margin="0,0,10,0"/>
+            <TextBox x:Name="Scenario" Text="Baseline" FontSize="14" Height="29" MaxLength="96"
+                     Background="#0A161E" Foreground="#EAF3F8" Padding="6,3" BorderBrush="#456174" BorderThickness="1"/>
+        </DockPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+            <Button x:Name="Export" Content="Export capture" Background="#156360" MinWidth="150"/>
+            <Button x:Name="Finish" Content="Finish" MinWidth="98"/>
+            <Button x:Name="Discard" Content="Discard" MinWidth="98"/>
+        </StackPanel>
+        <TextBlock x:Name="Message" TextWrapping="Wrap" Foreground="#A3C6D7" Margin="0,7,0,10"/>
+        <StackPanel Orientation="Horizontal">
+            <Button x:Name="Budget" Content="Budget 60 FPS" MinWidth="134"/>
+            <Button x:Name="Place" Content="Move displays" MinWidth="140"/>
+            <Button x:Name="Reset" Content="Reset Sounding layout" MinWidth="185"/>
+        </StackPanel>
+    </StackPanel>
+</Border>

@@ -75,6 +75,8 @@ namespace Sounding
 
             counters.Bind(Metric.Collections, () => new CounterValue(GC.CollectionCount(0)));
             ProcessMemory.Bind(counters);
+            try { counters.Catalog.CheckGpuClock(SystemInfo.graphicsDeviceName); }
+            catch (Exception) { /* Optional adapter metadata must not stop the other counters. */ }
             return counters;
         }
 
@@ -144,7 +146,7 @@ namespace Sounding
                 if (ntdll == IntPtr.Zero) return;
                 if (GetProcAddress(ntdll, "wine_get_version") != IntPtr.Zero)
                 {
-                    counters.Catalog.Compatibility = "Wine detected (ntdll)";
+                    counters.Catalog.Compatibility = CounterCatalog.Wine;
                     return;
                 }
                 counters.Catalog.Compatibility = "Windows x64 (no Wine export)";

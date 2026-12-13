@@ -1,0 +1,18 @@
+<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:game="clr-namespace:SeapowerUI" TargetType="{x:Type game:Window}">
+    <StackPanel>
+        <Grid Height="26" Background="#F2223B4B">
+            <Border Width="4" Background="#65D9C7" HorizontalAlignment="Left"/>
+            <TextBlock Margin="12,0" VerticalAlignment="Center" FontSize="13" Foreground="#CEE3EF" Text="{TemplateBinding Header}"/>
+            <Thumb x:Name="HeaderThumb" Background="Transparent">
+                <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
+        </Grid>
+        <ContentPresenter Content="{TemplateBinding Content}"/>
+    </StackPanel>
+</ControlTemplate>

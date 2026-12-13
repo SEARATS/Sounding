@@ -32,7 +32,9 @@ internal static class CaptureViewsFixture
             if (now != 250) continue;
             var peak = views.Plot[9];
             Check(views.LastSecond.Count == 20 && views.LastSecond.Fps == 80 &&
-                peak.FrameMs == 60 && peak.MainMs == 8 && peak.GpuReceivedMs == 3 && peak.RenderMs == null,
+                peak.FrameMs == 60 && peak.MainMs == 8 && peak.GpuReceivedMs == 3 && peak.RenderMs == null &&
+                views.Plot.Medians.FrameMs == 10 && views.Plot.Medians.MainMs == 0 &&
+                views.Plot.Medians.GpuReceivedMs == 3 && views.Plot.Medians.RenderMs == null,
                 "Lost a hitch between refreshes or fabricated a missing value.");
         }
         Check(refreshes == 4 && session.State == CaptureState.Tail, "Incorrect refresh count or capture state.");
@@ -46,7 +48,8 @@ internal static class CaptureViewsFixture
         now = 1250;
         source.Heartbeat(FrameBoundary.UpdateFallback, false);
         Check(views.Refresh(session) == (CaptureView.Overlay | CaptureView.Indicator) &&
-            views.LastSecond.Fps == null && views.Plot[9].FrameMs == null && views.Plot[9].GpuReceivedMs == null,
+            views.LastSecond.Fps == null && views.Plot[9].FrameMs == null && views.Plot[9].GpuReceivedMs == null &&
+            views.Plot.Medians.FrameMs == null && views.Plot.Medians.GpuReceivedMs == null,
             "A segment switch reused old observations.");
         now = 1270;
         source.Heartbeat(FrameBoundary.UpdateFallback, false);
@@ -59,9 +62,37 @@ internal static class CaptureViewsFixture
         now += 20_000;
         views.Refresh(session);
         Check(views.State == CaptureState.Frozen && views.LastSecond.Fps == 50, "Frozen window drifted.");
+        CheckMedianWindow();
         CheckRefreshCost();
         CheckLifetime();
-        Console.WriteLine("PASS capture views: 4 shared refreshes, zero warmed bytes, 60 ms peak, 80 FPS, fallback gap, 50 FPS, frozen selection, and released histories");
+        Console.WriteLine("PASS capture views: 4 shared refreshes, zero warmed bytes, five-second medians, 60 ms peak, 80 FPS, fallback gap, 50 FPS, frozen selection, and released histories");
+    }
+
+    private static void CheckMedianWindow()
+    {
+        long now = 0;
+        var counters = new CounterSet();
+        counters.Bind(Metric.RenderThread, () => new CounterValue(now * 1000));
+        CaptureSampling source = null!;
+        using var session = new CaptureSession(new SessionClock(() => now, 1000, DateTimeOffset.UnixEpoch),
+            s => { source = s; s.Counters = counters; });
+        var views = new CaptureViews(1) { OverlayVisible = true };
+        session.StartCapture();
+        // At t=5100 the 40 ms interval is exactly on the excluded edge. Four samples share one pixel.
+        source.SampleFrame(60, now = 100);
+        source.SampleFrame(100, now = 110);
+        source.SampleFrame(110, now = 115);
+        source.SampleFrame(115, now = 130);
+        source.SampleFrame(5080, now = 5100);
+        views.Refresh(session);
+        Check(views.LastSecond.Count == 1 && views.LastSecond.Fps == 50 &&
+            views.Plot.Peaks.FrameMs == 20 && views.Plot.Medians.FrameMs == 10 &&
+            views.Plot.Medians.RenderMs == 0.115 && views.Plot.Peaks.RenderMs == 5.1,
+            "Expected nearest rank over five seconds of samples, independent of FPS and pixel peaks.");
+        session.Stop();
+        now += 6000;
+        views.Refresh(session);
+        Check(views.Plot.Medians.FrameMs == 10, "The frozen median drifted.");
     }
 
     private static void CheckRefreshCost()

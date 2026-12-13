@@ -127,12 +127,12 @@ namespace Sounding
             CurrentSegment = next;
         }
 
-        internal bool Mark()
+        internal bool Mark(MarkerKind kind = MarkerKind.Manual)
         {
             if (!IsSampling) return false;
             long now = Clock.ReadTicks();
             if (CompleteTail(now)) return false;
-            History!.Mark(now, MarkerKind.Manual);
+            History!.Mark(now, kind);
             return true;
         }
 

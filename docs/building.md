@@ -8,7 +8,7 @@ Open **Manage → Browse local files** for Sea Power in Steam. Use that director
 
 | Under `GameDir` | Files |
 |---|---|
-| `Sea Power_Data/Managed/` | `Seapower-Scripts.dll`, `UnityEngine.dll`, `UnityEngine.CoreModule.dll`, and `Unity.InputSystem.dll` |
+| `Sea Power_Data/Managed/` | `Seapower-Scripts.dll`, `Noesis.NoesisGUI.dll`, `UnityEngine.dll`, `UnityEngine.CoreModule.dll`, and `Unity.InputSystem.dll` |
 | `BepInEx/core/` | `BepInEx.dll` and `0Harmony.dll` |
 
 Pass `GameDir` on the command line, or create the ignored `Directory.Build.local.props` at the repository root to set it for Rider and the CLI. Use an absolute path for the chosen library.
@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect fifteen `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect seventeen `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Replay the capture timeline
 
@@ -83,11 +83,12 @@ With the game focused and Keel’s report closed, hold Ctrl+Shift and press one 
 | Key | Action |
 |---|---|
 | F8 (configurable) | Arm when idle or cancel an active recording. A frozen capture stays intact. |
+| F9 (configurable) | Show or hide the [Sounding panel](#check-the-in-game-views). |
 | M | Mark the current instant during recording or the tail. |
 | S | Stop immediately and retain the capture, including any markers. |
 | D | Discard a frozen capture. This releases the data permanently. An active recording or writer prevents Discard. |
 
-A frame of at least 50 ms starts a two-second tail. Once frozen, press Ctrl+Shift+D before arming again. Until review and export are available, use the game log for shortcut feedback and a test fixture to inspect retained data.
+A frame of at least 50 ms starts a two-second tail. Open the panel to review or export the frozen recording. Finish or discard it before arming again.
 
 For the cleanup regression, place peer callbacks on both sides of the heartbeat and add callbacks and a group beneath it. Exercise Stop, Cancel, and unload on separate captures. After each exit the heartbeat must be gone. Its children must run in the same order between the original neighbors, and the peer group must keep its own children.
 
@@ -140,7 +141,9 @@ Run `dotnet run --project tests/Sounding.Tests -c Release -- --writer`. This off
 
 The fixture rejects and throws during queue submission, cancels before the worker starts, and cancels a wait while the worker still owns the data. It injects errors after a short write, at flush, and at close. During one failure it also locks the staging file on Windows or injects the cleanup error on Unix. Both errors must survive. Every failed attempt leaves the same frozen recording available to retry.
 
-The writer accepts a BepInEx root and creates `PerformanceAnalyzer/Captures/<session-id>/<capture-id>/`. Schema 1.0 uses a JSON manifest and UTF-8 CSV files. The manifest records the plugin version, writer assembly, time base, segment sources, display settings and registered BepInEx IDs when known, counter definitions, retained row counts, overwrites, tail drops, and the optional selected frame. Use a short nonpersonal scenario label. The exporter omits unrecognized text and never reads logs or save contents. Review labels and plugin IDs before sharing.
+The writer accepts a BepInEx root and creates `PerformanceAnalyzer/Captures/<session-id>/<start-utc>_<capture-id>/`. The prefix is the recording start in ISO 8601 basic UTC format, for example `20261213T142558.123456Z`. It uses the session UTC anchor plus `start_us` and stays the same across segment changes, delayed exports, and retries. The ID distinguishes simultaneous starts. The reader also accepts older ID-only folders.
+
+Schema 1.1 uses a JSON manifest and the same UTF-8 CSV tables as 1.0. The optional `gpu_timing_issue` field flags [unreliable GPU timing](#check-gpu-clock-precision). Older captures remain readable. A missing flag does not establish timing accuracy. The manifest records the plugin version, writer assembly, time base, segment sources, display settings and registered BepInEx IDs when known, counter definitions, retained row counts, overwrites, tail drops, and the optional selected frame. Use a short nonpersonal scenario label. The exporter omits unrecognized text and never reads logs or save contents. Review labels and plugin IDs before sharing.
 
 | File | Baseline fields |
 |---|---|
@@ -151,7 +154,7 @@ The writer accepts a BepInEx root and creates `PerformanceAnalyzer/Captures/<ses
 | `markers.csv` | Bookmarks, hitches, mission changes, and discontinuities |
 | `summary.csv` | Spreadsheet-safe scenario, retained frame count, total duration, nearest ranks, maximum, above-budget count, and hitch count |
 
-A missing counter carries its reason beside the empty value. A mission status explains unavailable mission time or speed. Achieved speed also requires an uninterrupted baseline. No qualified unit count, Linux RSS, detailed probes, or calibrated method data are available at this stage. The interactive export controls and retail checks belong to [phase 1.5](https://github.com/SEARATS/Sounding/issues/19).
+A missing counter carries its reason beside the empty value. A mission status explains unavailable mission time or speed. Achieved speed also requires an uninterrupted baseline. No qualified unit count, Linux RSS, detailed probes, or calibrated method data are available at this stage. Use the [panel](#check-the-in-game-views) to export a frozen recording.
 
 ## Reopen a capture offline
 
@@ -165,9 +168,9 @@ $example = dotnet $tests --sample artifacts/example
 dotnet $tests --open $example
 ```
 
-Expect two frames, one hitch, four markers, two memory samples, and two independent GPU observations. The selected frame is number 2 in segment 2 with `update_fallback`. Its half-open interval is [1010343, 1060343) microseconds. The median is 103,333 ticks, and p95 and p99 are both 500,001 ticks at 10 MHz. Open the directory containing `manifest.json`. Preserve its capture ID as the folder name when copying between machines.
+Expect two frames, one hitch, four markers, two memory samples, and two independent GPU observations. The selected frame is number 2 in segment 2 with `update_fallback`. Its half-open interval is [1010343, 1060343) microseconds. The median is 103,333 ticks, and p95 and p99 are both 500,001 ticks at 10 MHz. Open the directory containing `manifest.json`. Keep the entire folder name when copying between machines. The example starts at `19700101T000000.000010Z`. A timestamped folder must agree with the recorded start and capture ID. Earlier readers expect an ID-only folder.
 
-The [reopen fixture](../tests/Sounding.Tests/ReopenFixture.cs) checks empty and wrapped captures, a later minor schema with additive fields, a future major, truncated data, missing reasons, name conflicts, and retries. On Windows it temporarily denies subdirectory creation in a new fixture directory and holds an exclusive file handle to exercise a sharing violation. Separate disposable writers exit immediately before and after rename. Only the second capture should be discoverable and readable. A conflicting export must leave the original files intact. [Task 1.4c](https://github.com/SEARATS/Sounding/issues/18)
+The [reopen fixture](../tests/Sounding.Tests/ReopenFixture.cs) checks the UTC prefix, ID-only folders, empty and wrapped captures, a later minor schema with additive fields, a future major, truncated data, missing reasons, name conflicts, and retries. On Windows it temporarily denies subdirectory creation in a new fixture directory and holds an exclusive file handle to exercise a sharing violation. Separate disposable writers exit immediately before and after rename. Only the second capture should be discoverable and readable. A conflicting export must leave the original files intact. [Task 1.4c](https://github.com/SEARATS/Sounding/issues/18)
 
 ### Test actual space exhaustion
 
@@ -184,9 +187,35 @@ unshare --user --map-root-user --mount --propagation private -- sh -ec '
 
 Expect error 28, no published directory from the failed attempt, and 4,096 retained frames with frame 100 selected after retry. The Windows fixture injects disk-full errors at specific stream operations. The separate bounded filesystem test exercises the actual capacity limit. These checks cover offline file handling. Retail export and reopen on both rigs remain part of [task 1.5c](https://github.com/SEARATS/Sounding/issues/22).
 
+## Check GPU clock precision
+
+The Ubuntu rig used GE-Proton11-16 with WineD3D and Mesa 26.0.8’s D3D12 driver. During the investigation, an independent Unity recorder returned 19,061 zeros and three readings of 137,438,953,472 ns. A separate OpenGL process saw the same timestamp step. The Windows control gave 512 distinct timestamps in 256 query pairs. These observations describe those two configurations only.
+
+At arm time, Sounding checks for Wine, the Direct3D 11 player, and a Unity adapter name beginning with `D3D12 (`. On that path the overlay reports **GPU unavailable (clock precision)**. The manifest records `gpu_timing_issue` as `unverified_wine_d3d12_clock`. You can continue recording, review frames, and export without acknowledging the warning. There is no override to plot those readings. Treat the entire GPU series in that capture as diagnostic only. The adapter name stays local. In `gpu.csv`, positive durations retain their original nanoseconds, and zeros keep the existing `Sentinel` reason. On other paths, **GPU (unaligned)** means the graph uses the time Sounding received the reading. The GPU may have completed that work earlier, so a spike cannot be assigned to a specific frame.
+
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --gpu-clock`. The [fixture](../tests/Sounding.Tests/GpuClockFixture.cs) replays the clock step, checks that a 32.5989 ms peak remains visible, and verifies the warning and original observation after export and reopen. It also checks a different Wine adapter, outliers on separate lanes, and a real 250 ms frame. On retail, check the display, the manifest, and the raw series together. Keep frame, main-thread, and render-thread data available when GPU timing is unreliable.
+
+In Intro 01 on the Ubuntu rig, the exported series contained one 137,438,953,472 ns reading and 186 sentinels. The reader showed the warning, and the overlay kept the frame peak at 33.1 ms, the main thread at 16.9 ms, and the render thread at 28.1 ms. The same package on Windows 11 showed a 12.7 ms peak among GPU readings received in the final five seconds. These are display checks on two recordings. They do not measure overhead.
+
+## Check the in-game views
+
+Press **Ctrl+Shift+F9** to toggle the [panel](../src/Sounding/Views/Panel.xaml). In the Sounding configuration, set `[Controls] PanelFunctionKey` to a number from 1 to 12. If the arm key uses the same number, the panel uses F9, or F10 when arm uses F9. Sounding checks game focus and Keel’s report before handling a command.
+
+1. Start at the main menu. Choose **Show overlay** to see Game FPS, the selected frame budget, and five-second median and peak times in milliseconds. Each graph uses the valid samples from the current segment in that window. Compare the nearest-rank median with the original samples, including those that share a pixel. FPS still uses one second. Cycle the budget between 60, 120, and 30 FPS. It changes the reference line only. Each timing graph scales to its own five-second peak with a minimum range of 33.33 ms. GPU observations use receipt time. The overlay shows **Bottleneck   Not implemented** until the diagnostic feature is available.
+2. In a mission, choose **Arm**. Look for the recording indicator. Hide the panel and reopen it. Check that frame numbers advance on the same recording. **Mark** inserts a marker. **Freeze** starts a two-second tail, and **Stop now** goes directly to review. **Cancel recording** releases the live recording.
+3. Select **Slowest**, **Previous**, **Next**, or **Latest**. Check the aligned columns for frame number, segment, timing, workload, mission, most recent memory sample, and marker. The top section follows the latest intervals even when you select an earlier frame. Enter a scenario name and choose **Export capture**. The [published folder](#reopen-a-capture-offline) must reopen with the frame selected at export.
+4. For the [lifetime check](verification/planned-tests.md#open-cases-and-evidence), hold the writer in a separate test harness. Hide and reopen review during Writing. Verify the selection and the disabled release controls. Let the writer return. Check the selection again, choose **Finish**, and arm a new capture. Keep the previous window and handlers reachable while checking weak references to all five histories.
+5. Look for the overlay and recording indicator along the right edge below the time controls. Use **Move displays** to drag their headers, then **Lock displays** for play. **Reset Sounding layout** restores the defaults for all three views, including hidden ones. The previous preview’s exact default coordinates move to the new positions. Other saved coordinates remain in effect. Click a header without moving, then drag it and close both the panel and overlay. Reopen them to check that the last drop position survived. Hide the overlay, reset, and show it again. With the native UI at 1920 × 1080, both compact displays should end 18 UI units from the right edge. Placement, input, and compatibility with other UI mods are tracked in [task #21](https://github.com/SEARATS/Sounding/issues/21).
+
+**Finish** and **Discard** release the frozen recording. Export first to keep a copy. An unsuccessful export leaves the recording available for retry.
+
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --panel` for the [offline control checks](../tests/Sounding.Tests/PanelFixture.cs). They verify button names, shortcut edges, input ownership, visibility markers, frame navigation, export, and rejection of stale commands. Use a retail guest to check actual Noesis rendering and input.
+
+On Windows 11 and Ubuntu 26.04.1 with GE-Proton11-16, the recording indicator stayed visible and frame counts increased with the panel hidden. With a test observer delaying the writer, reopening review preserved the selected frame during and after export. On both rigs, all five old histories became collectible with the window and handlers retained, and the panel reopened idle after loading the mission again.
+
 ## Check the capture view model
 
-Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offline fixture](../tests/Sounding.Tests/CaptureViewsFixture.cs) drives the [shared view model](../src/Sounding/CaptureViews.cs) with a fake clock. It exercises the content that will feed the overlay, recording indicator, and review panel. Native windows, controls, and retail verification are still in progress for [task 1.5a](https://github.com/SEARATS/Sounding/issues/20).
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offline fixture](../tests/Sounding.Tests/CaptureViewsFixture.cs) drives the [shared view model](../src/Sounding/CaptureViews.cs) with a fake clock. It checks the content shared by the overlay, recording indicator, and review panel for [task 1.5a](https://github.com/SEARATS/Sounding/issues/20).
 
 - Expect four shared updates in the first second. A 60 ms hitch between updates must survive in the same graph column as a later fast frame. The first 250 ms contain 20 valid intervals, giving 80 FPS.
 - Hide both views during the tail. Sampling and the recording indicator must continue. Switching to fallback clears the old trace. A new 20 ms interval gives 50 FPS. After Stop, advancing the wall clock leaves the retained display fixed at the cutoff.
@@ -201,7 +230,7 @@ With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/Stre
 2. **Keel without `GetUiState`.** Use a compatible older loader in a test rig and back up the installed loader first. Wait for the main menu, close any open report, and press **Ctrl+Shift+F8**. Discovery should run on this first successful manual arm. Pressing the shortcut on a submenu before arming should be rejected.
 3. **Cleanup and omission.** Arm again, switch Sounding off in Mod Manager, and choose **Accept → Reload**. Expect one `Sounding startup controls released` entry and a Keel turn-off entry with zero patches removed. Press the shortcut again and verify that Sounding emits no new arm entry. Start a fresh game with the Sounding folder removed and verify that the current Keel report and log contain no Sounding entry or activity. Put back any test rig files you replaced.
 
-Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg` to choose a function key from `1` to `12`. The shortcut uses Ctrl+Shift with that key. Arming starts the [frame heartbeat](#check-the-frame-heartbeat-and-controls). Profiler views are planned for phase 1.5. [Task 1.1b](https://github.com/SEARATS/Sounding/issues/5) · [Same-binary qualification in task 1.1c](https://github.com/SEARATS/Sounding/issues/6)
+Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg` to choose a function key from `1` to `12`. The shortcut uses Ctrl+Shift with that key. Arming starts the [frame heartbeat](#check-the-frame-heartbeat-and-controls). The [panel shortcut](#check-the-in-game-views) uses a separate key. [Task 1.1b](https://github.com/SEARATS/Sounding/issues/5) · [Same-binary qualification in task 1.1c](https://github.com/SEARATS/Sounding/issues/6)
 
 ## Smoke-test one package on both rigs
 

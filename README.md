@@ -4,7 +4,7 @@ Sounding is a planned performance profiler for Sea Power mod authors and testers
 
 | Project | Details |
 |---|---|
-| Status | The [verified baseline](docs/verification/milestone-1.md) includes Keel startup, frame and mission timing, optional counters, and bounded capture history. The [offline reader](docs/building.md#reopen-a-capture-offline) reopens published JSON and CSV recordings. Work has started on the [shared view model](docs/building.md#check-the-capture-view-model). In-game views and export controls are still planned. |
+| Status | The [verified baseline](docs/verification/milestone-1.md) includes Keel startup, frame and mission timing, optional counters, and bounded capture history. The [offline reader](docs/building.md#reopen-a-capture-offline) reopens published JSON and CSV recordings. Use **Ctrl+Shift+F9** to open the [in-game panel](docs/building.md#check-the-in-game-views), show the overlay, review frames, and export a frozen recording. Placement and baseline qualification remain in phase 1.5. |
 | Build from source | The [build guide](docs/building.md) covers the SDK, installed references, and offline package checks. Runtime changes also have [performance regression checks](docs/building.md#test-for-performance-regressions). |
 | Build plan | The [implementation plan](docs/implementation-plan.md) lists the build phases, task prerequisites, and evidence required for each milestone. |
 | Contributing | Everyone making a build follows the [contributor guide](AGENTS.md) to check the task list, keep the documentation in sync with the code, and validate the result. |
