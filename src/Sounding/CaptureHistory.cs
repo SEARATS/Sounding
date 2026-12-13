@@ -6,19 +6,21 @@ namespace Sounding
 
     internal readonly struct FrameRecord
     {
-        internal FrameRecord(CaptureSegment segment, long number, long start, long end, bool hitch)
+        internal FrameRecord(CaptureSegment segment, long number, long start, long end, bool hitch, MissionReading mission)
         {
             Segment = segment;
             Number = number;
             StartTicks = start;
             EndTicks = end;
             IsHitch = hitch;
+            Mission = mission;
         }
 
         internal CaptureSegment Segment { get; }
         internal long Number { get; }
         internal long StartTicks { get; }
         internal long EndTicks { get; }
+        internal MissionReading Mission { get; }
         internal bool IsHitch { get; }
     }
 
@@ -67,6 +69,7 @@ namespace Sounding
         internal IHistoryView<FrameRecord> Frames => frames;
         internal IHistoryView<MemorySample> Memory => memory;
         internal IHistoryView<TrendBucket> Trends => trends;
+        internal string? ScriptsHash { get; set; }
         internal long? TriggerTicks { get; private set; }
         internal CaptureTrigger? Trigger { get; private set; }
         internal long? TailEndTicks { get; private set; }
@@ -107,7 +110,7 @@ namespace Sounding
         }
 
         // Report hitches even when their raw records cannot fit in the protected tail.
-        internal bool RecordFrame(long start, long end)
+        internal bool RecordFrame(long start, long end, MissionReading mission = default)
         {
             if (sealedForWrites)
                 return false;
@@ -139,7 +142,7 @@ namespace Sounding
                 TailFrameDrops++;
                 return hitch;
             }
-            frames.Append(new FrameRecord(segment, frameNumber, start, end, hitch));
+            frames.Append(new FrameRecord(segment, frameNumber, start, end, hitch, mission));
             if (firstHitch)
                 SetTrigger(end, CaptureTrigger.Hitch);
             else if (awaitingTriggerFrame)

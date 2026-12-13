@@ -22,6 +22,8 @@ namespace Sounding
             (registrations ??= new List<IDisposable>()).Add(registration);
         }
 
+        internal MissionClock? Mission { get; set; }
+
         internal void Heartbeat(FrameBoundary boundary, bool skipped) =>
             session?.Heartbeat(this, boundary, skipped);
 

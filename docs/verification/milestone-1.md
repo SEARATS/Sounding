@@ -42,3 +42,13 @@ On the Windows .NET 10.0.402 host, the clean Release build at `a6ded0bff22871ec0
 On the Windows host with .NET SDK 10.0.402, the Release build at `6543ec3b08eb05067f228944d1ef25bc6b1372d0` passed all eight offline checks. The manual tail kept 105 frames and three memory samples. Frozen and Idle added no sampling over 10,000 updates each. All seven failed-detachment paths passed, and none of 384 retired arrays survived 128 generations. A test publisher exercised nine filesystem faults and two process interruptions. Production writer checks remain in 1.4b and 1.4c. [Task #10](https://github.com/SEARATS/Sounding/issues/10) · [PR #76 and reproduction commands](https://github.com/SEARATS/Sounding/pull/76)
 
 `Sounding.dll` SHA-256 `1b8c7861031a7146cc1865ff19432ccd09da6d7859f59253f6a5926eaa79c130`
+
+## 1.3a · Qualify both frame-boundary sources
+
+On the Windows host with .NET SDK 10.0.402, the standalone Release build at `fadc371b1ea568fb55e4902ced94547fe2183c9d` passed all nine offline checks. The heartbeat recorded 10,000 warmed intervals without managed allocations, duplicate samples, or repeated loop searches. Stop, Cancel, and unload preserved nested peer callbacks in order. The controls respected focus, Keel input ownership, and active writers. [Task #12](https://github.com/SEARATS/Sounding/issues/12) · [PR #77 and reproduction commands](https://github.com/SEARATS/Sounding/pull/77)
+
+Standalone `Sounding.dll` SHA-256 `3f75f385e1717d0e46e9bf46272f1cc0a09bf892d126f5d270ce90068fc593e1`
+
+The retail retest used the combined phase 1.3 tree `598267f5cbcdfd5c1d0881a80f9111b50f5c94b3` on Windows 11 Pro build 26300 and Ubuntu 26.04.1 with GE-Proton11-16. Both ran Sea Power 0.9.3-261116 x64 through Keel 0.9.0. Replacing the loop left seven primary intervals, one marked gap, and eight labeled fallback intervals. Frozen counts stayed fixed, and re-arming restored the primary source. All 192 peer calls per guest ran in order after Stop, Cancel, and disable across the menu and mission. [PR #77](https://github.com/SEARATS/Sounding/pull/77) also records the earlier keyboard run and its separate DLL hash.
+
+Combined retest `Sounding.dll` SHA-256 `815f8ee847f26d1a574637cac07419b85d5be0dc19adf7fa69fb74931909693d`
