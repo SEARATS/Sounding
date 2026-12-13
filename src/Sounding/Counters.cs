@@ -104,6 +104,9 @@ namespace Sounding
             new CounterInfo("Windows GetProcessMemoryInfo", "WorkingSetSize", "bytes", false)
         };
         internal static CounterInfo Describe(Metric metric) => Definitions[(int)metric];
+        internal string? GameVersion { get; set; }
+        internal int? Width, Height, FrameCap, VSync;
+        internal string[]? PluginIds;
         internal string? UnityVersion { get; set; }
         internal string? GraphicsApi { get; set; }
         internal string? Compatibility { get; set; }

@@ -21,5 +21,8 @@
     <Compile Include="../../src/Sounding/KeelUiProbe.cs" Link="KeelUiProbe.cs" />
     <Compile Include="../../src/Sounding/StartupSession.cs" Link="StartupSession.cs" />
     <Compile Include="../../src/Sounding/CaptureReducer.cs" Link="CaptureReducer.cs" />
+    <Compile Include="../../src/Sounding/CaptureWriter.cs" Link="CaptureWriter.cs" />
+    <Compile Include="../../src/Sounding/CaptureManifest.cs" Link="CaptureManifest.cs" />
+    <Compile Include="../../src/Sounding/CaptureTables.cs" Link="CaptureTables.cs" />
   </ItemGroup>
 </Project>

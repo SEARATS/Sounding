@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect twelve `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect thirteen `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Replay the capture timeline
 
@@ -133,6 +133,25 @@ These observations apply to the tested configurations. Repeat the checks when th
 Run `dotnet run --project tests/Sounding.Tests -c Release -- --statistics`. With a 3,000 Hz clock, expect 102 valid intervals, a median of 51 ticks, p95 of 97, p99 of 150, a maximum of 151, 52 intervals above the 60 FPS budget, and two hitches. The same assertions run before and after Stop. Three memory checkpoints include a zero and a missing reading. The fixture also wraps the frame ring and checks that an empty window has no FPS or percentiles. [Task 1.4a](https://github.com/SEARATS/Sounding/issues/16) · [Fixture](../tests/Sounding.Tests/StatisticsFixture.cs)
 
 The [reducer](../src/Sounding/CaptureReducer.cs) uses positive-duration retained intervals only. A window selects frames ending after its lower bound and through its upper bound. It can select one segment or combine retained intervals without adding gaps. Nearest ranks use original ticks. Above budget is strictly greater than the selected frame budget. A hitch includes exactly 50 ms. Memory ranges use available managed heap readings, while the first and last checkpoints retain all their fields and missing reasons.
+
+## Publish a baseline capture
+
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --writer`. This offline test drives the [background writer](../src/Sounding/CaptureWriter.cs) through the recording controller. Expect seven streams closed before one rename. The fixture checks a French decimal culture, Unicode, quotes, four spreadsheet formula prefixes, and rejection of paths, account names, and control characters in labels. [Task 1.4b](https://github.com/SEARATS/Sounding/issues/17) · [Writer fixture](../tests/Sounding.Tests/WriterFixture.cs)
+
+The fixture rejects and throws during queue submission, cancels before the worker starts, and cancels a wait while the worker still owns the data. It injects errors after a short write, at flush, and at close. During one failure it also locks the staging file on Windows or injects the cleanup error on Unix. Both errors must survive. Every failed attempt leaves the same frozen recording available to retry.
+
+The writer accepts a BepInEx root and creates `PerformanceAnalyzer/Captures/<session-id>/<capture-id>/`. Schema 1.0 uses a JSON manifest and UTF-8 CSV files. The manifest records the plugin version, writer assembly, time base, segment sources, display settings and registered BepInEx IDs when known, counter definitions, retained row counts, overwrites, tail drops, and the optional selected frame. Use a short nonpersonal scenario label. The exporter omits unrecognized text and never reads logs or save contents. Review labels and plugin IDs before sharing.
+
+| File | Baseline fields |
+|---|---|
+| `frames.csv` | Segment, frame ID, timestamps in ticks and session microseconds, hitch, mission status and values, CPU timings in nanoseconds, and rendering counts |
+| `memory.csv` | Timestamped memory gauges in bytes and collection count |
+| `gpu.csv` | Receipt time and GPU duration in nanoseconds, without frame attribution |
+| `trends.csv` | Per-segment minute ranges, frame and hitch totals, tick totals, worst duration, and managed memory range |
+| `markers.csv` | Bookmarks, hitches, mission changes, and discontinuities |
+| `summary.csv` | Spreadsheet-safe scenario, retained frame count, total duration, nearest ranks, maximum, above-budget count, and hitch count |
+
+A missing counter carries its reason beside the empty value. A mission status explains unavailable mission time or speed. Achieved speed also requires an uninterrupted baseline. No qualified unit count, Linux RSS, detailed probes, or calibrated method data are available at this stage. The interactive export controls and retail checks belong to [phase 1.5](https://github.com/SEARATS/Sounding/issues/19).
 
 ## Check Keel startup and teardown
 
