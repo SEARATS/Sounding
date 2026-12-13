@@ -62,3 +62,14 @@ Standalone `Sounding.dll` SHA-256 `f3cd71f9e34241359fe6cf9b91451bdb63fb4770ed893
 The combined phase 1.3 build ran Sea Power 0.9.3-261116 x64 through Keel 0.9.0 on Windows 11 Pro build 26300 and Ubuntu 26.04.1 with GE-Proton11-16. Neither rig reported an achieved rate while paused. At 1× and 2× requested, Windows recorded 1.00000× and 2.00000×, and Ubuntu recorded 0.99825× and 1.99855×. Ubuntu retained 12 frames with missing clock readings during an injected failure at exit. Windows exercised the fault and unload separately. Both rigs captured a second mission with a fresh baseline. [PR #78](https://github.com/SEARATS/Sounding/pull/78) includes the scripts hash, trace excerpt, and cleanup retest results.
 
 Combined full run `Sounding.dll` SHA-256 `e2cd1222257f455876cd9fc1c558fafb216355ec95a829244d8549eaf951349e`
+
+## 1.3c · Qualify counters by source, units, and availability
+
+At `0044630841cae138aa95f275d1506793fca4c0aa`, all 11 package checks and six targeted modes passed on Windows x64 with .NET SDK 10.0.402. The fixture retained valid zeros, isolated three failing readers, and kept 4,096 GPU observations separate. The allocation test passed 100 fresh processes after isolating its measurement loop, and all 60 injected allocations failed the check as expected. [Task #14](https://github.com/SEARATS/Sounding/issues/14) · [PR #79 and reproduction commands](https://github.com/SEARATS/Sounding/pull/79)
+
+Sea Power 0.9.3-261116 x64 ran through Keel 0.9.0 on Windows 11 Pro build 26300 and Ubuntu 26.04.1 with GE-Proton11-16. Across the combined run and cleanup retest, main and render CPU timing continued through 4,966 intervals, including 797 rows with an injected draw failure. Audio memory was zero, and graphics memory was unavailable. Windows private bytes matched four independent polls. Three working-set polls matched exactly, and one differed by 4,096 bytes. Proton process memory remained unverified and GPU timings were all sentinels.
+
+In a follow-up, draw calls, batches, and triangles were absent together in 8 of 1,708 fallback intervals on Ubuntu and 1 of 1,708 on Windows. Each guest had 2,252 primary intervals without gaps. All four instrumented gaps showed empty running recorders followed by two arrivals per independent recorder. Keep `NoSample` for the missing interval. [Rendering evidence and limitations](../building.md#check-counter-availability)
+
+- Combined run `Sounding.dll` SHA-256 `e2cd1222257f455876cd9fc1c558fafb216355ec95a829244d8549eaf951349e`
+- Committed build, cleanup retest, and follow-up `Sounding.dll` SHA-256 `815f8ee847f26d1a574637cac07419b85d5be0dc19adf7fa69fb74931909693d`
