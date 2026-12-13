@@ -13,7 +13,7 @@ namespace Sounding
     internal sealed class CaptureManifest
     {
         [DataMember(Name = "schema_major", IsRequired = true)] internal int Major = 1;
-        [DataMember(Name = "schema_minor", IsRequired = true)] internal int Minor = 0;
+        [DataMember(Name = "schema_minor", IsRequired = true)] internal int Minor = 1;
         [DataMember(Name = "session_id", IsRequired = true)] internal string SessionId = "";
         [DataMember(Name = "capture_id", IsRequired = true)] internal string CaptureId = "";
         [DataMember(Name = "generation", IsRequired = true)] internal long Generation;
@@ -45,6 +45,7 @@ namespace Sounding
         [DataMember(Name = "vsync_count")] internal int? VSync;
         [DataMember(Name = "bepinex_plugin_ids")] internal string[]? PluginIds;
         [DataMember(Name = "gpu_alignment")] internal string GpuAlignment = "receipt_only";
+        [DataMember(Name = "gpu_timing_issue", EmitDefaultValue = false)] internal string? GpuTimingIssue;
         [DataMember(Name = "linux_rss")] internal string Rss = "UnverifiedPlatform";
         [DataMember(Name = "unit_count")] internal string Units = "Unavailable";
         [DataMember(Name = "unity_version")] internal string? Unity;
@@ -110,6 +111,7 @@ namespace Sounding
                 FrameCap = catalog?.FrameCap, VSync = catalog?.VSync,
                 PluginIds = catalog?.PluginIds?.Select(Label).OfType<string>().OrderBy(id => id, StringComparer.Ordinal).ToArray(),
                 Unity = Label(catalog?.UnityVersion), Graphics = Label(catalog?.GraphicsApi),
+                GpuTimingIssue = catalog?.GpuTimingIssue,
                 Compatibility = Label(catalog?.Compatibility), TimingEnabled = catalog?.FrameTimingEnabled,
                 PlayerOs = catalog?.Compatibility == null ? null : "Windows",
                 Architecture = catalog?.Compatibility == null ? null : "x64",

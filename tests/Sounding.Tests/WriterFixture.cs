@@ -85,8 +85,8 @@ internal static class WriterFixture
             void Retryable()
             {
                 Check(session.State == CaptureState.Frozen && ReferenceEquals(session.Frozen, capture), "Lost frozen data.");
-                Check(!Directory.Exists(Path.Combine(root, "PerformanceAnalyzer", "Captures",
-                    session.Id.ToString("N"), id.ToString("N"))), "Premature publication.");
+                Check(!CaptureReader.Published(Path.Combine(root, "PerformanceAnalyzer", "Captures",
+                    session.Id.ToString("N"))).Any(), "Premature publication.");
             }
             Throws<InvalidOperationException>(() => Save(session, root, writer: new CaptureWriter(enqueue: _ => false)));
             Throws<IOException>(() => Save(session, root, writer: new CaptureWriter(enqueue: _ => throw new IOException())));

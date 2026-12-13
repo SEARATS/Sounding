@@ -55,7 +55,8 @@ namespace Sounding
 
     internal sealed class CaptureHistory
     {
-        private readonly HistoryRing<GpuObservation> gpu = new HistoryRing<GpuObservation>(4096);
+        internal const int GpuCapacity = 4096;
+        private readonly HistoryRing<GpuObservation> gpu = new HistoryRing<GpuObservation>(GpuCapacity);
         internal IHistoryView<GpuObservation> Gpu => gpu;
         internal CounterCatalog? Catalog { get; set; }
 

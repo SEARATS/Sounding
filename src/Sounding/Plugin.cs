@@ -15,7 +15,12 @@ namespace Sounding
     public sealed class Plugin : BaseUnityPlugin
     {
         internal const string Version = "0.1.0";
-        private ConfigEntry<int>? armFunctionKey;
+        private ConfigEntry<int>? armFunctionKey, panelFunctionKey;
+        private CapturePanel? panel;
+        private NativeWindows? windows;
+        private ViewCommand pending;
+        private Guid pendingTarget;
+        private bool uiFailed;
         private StartupSession? session;
         private Func<StartupGate>? readKeel;
         private float nextStartupCheck;
@@ -24,15 +29,22 @@ namespace Sounding
         private Task<MissionBinding>? mission;
         private FrameHeartbeat? heartbeat;
         private Shortcut held;
-        private enum Shortcut { None, Arm, Mark, Stop, Discard, Conflict }
+        private enum Shortcut { None, Panel, Arm, Mark, Stop, Discard, Conflict }
 
         private void Awake()
         {
             armFunctionKey = Config.Bind("Controls", "ArmFunctionKey", 8, new ConfigDescription(
                 "Function key number (1–12) to press with Ctrl+Shift to arm or disarm Sounding.",
                 new AcceptableValueRange<int>(1, 12)));
+            panelFunctionKey = Config.Bind("Controls", "PanelFunctionKey", armFunctionKey.Value == 9 ? 10 : 9,
+                new ConfigDescription("Function key number for Ctrl+Shift to show or hide the Sounding panel.",
+                    new AcceptableValueRange<int>(1, 12)));
             Logger.LogInfo($"Sounding controls initialized (Ctrl+Shift+F{armFunctionKey.Value}).");
+            Logger.LogInfo($"Sounding panel shortcut is Ctrl+Shift+F{PanelKey}.");
         }
+
+        private int PanelKey => panelFunctionKey!.Value != armFunctionKey!.Value
+            ? panelFunctionKey.Value : armFunctionKey.Value == 9 ? 10 : 9;
 
         private void OnEnable()
         {
@@ -47,6 +59,8 @@ namespace Sounding
             nextStartupCheck = 0;
             probedKeel = false;
             held = Shortcut.None;
+            pending = ViewCommand.None;
+            uiFailed = false;
         }
 
         private void Attach(CaptureSampling sampling)
@@ -77,6 +91,7 @@ namespace Sounding
             if (keyboard == null || !keyboard.ctrlKey.isPressed || !keyboard.shiftKey.isPressed)
                 return Shortcut.None;
             var command = keyboard[Key.F1 + (armFunctionKey!.Value - 1)].isPressed ? Shortcut.Arm : Shortcut.None;
+            if (keyboard[Key.F1 + PanelKey - 1].isPressed) command = command == Shortcut.None ? Shortcut.Panel : Shortcut.Conflict;
             if (keyboard[Key.M].isPressed) command = command == Shortcut.None ? Shortcut.Mark : Shortcut.Conflict;
             if (keyboard[Key.S].isPressed) command = command == Shortcut.None ? Shortcut.Stop : Shortcut.Conflict;
             if (keyboard[Key.D].isPressed) command = command == Shortcut.None ? Shortcut.Discard : Shortcut.Conflict;
@@ -89,11 +104,62 @@ namespace Sounding
                 return;
 
             session.Captures.PollTail();
+            HandleInput();
+            RefreshWindows();
+        }
+
+        private void Queue(ViewCommand action, Guid target)
+        {
+            if (pending != ViewCommand.None) return;
+            pending = action;
+            pendingTarget = target;
+        }
+
+        private void RefreshWindows()
+        {
+            if (uiFailed || session == null) return;
+            try
+            {
+                var captures = session.Captures;
+                if (!captures.IsSampling && panel?.Visible != true)
+                {
+                    if (windows != null) ReleaseWindows();
+                    return;
+                }
+                panel ??= new CapturePanel();
+                var due = panel.Refresh(captures);
+                if (due == CaptureView.None) return;
+                windows ??= new NativeWindows(Config, Queue);
+                windows.Paint(panel, captures, due);
+            }
+            catch (Exception error)
+            {
+                uiFailed = true;
+                Logger.LogWarning("View refresh failed. The panel shortcut retries. " + error);
+                ReleaseWindows();
+            }
+        }
+
+        private void ReleaseWindows()
+        {
+            var current = windows;
+            windows = null;
+            try { current?.Dispose(); }
+            catch (Exception error) { Logger.LogWarning("View cleanup failed. " + error); }
+        }
+
+        private void HandleInput()
+        {
+            if (session == null) return;
+            var action = pending;
+            pending = ViewCommand.None;
             var command = ReadShortcut();
             bool pressed = held == Shortcut.None && command != Shortcut.None &&
                 command != Shortcut.Conflict && Application.isFocused;
             held = command;
             bool armPressed = pressed && command == Shortcut.Arm;
+            if (pressed) action = command == Shortcut.Panel ? ViewCommand.Panel : ViewCommand.None;
+            else if (action != ViewCommand.None) pressed = Application.isFocused;
 
             if (!probedKeel || (pressed && retryKeelOnPress))
             {
@@ -119,6 +185,24 @@ namespace Sounding
             {
                 if (gate != StartupGate.Ready && gate != StartupGate.ManualOnly) return;
                 var captures = session.Captures;
+                if (action != ViewCommand.None)
+                {
+                    try
+                    {
+                        panel ??= new CapturePanel();
+                        if (action == ViewCommand.Panel && uiFailed)
+                        {
+                            uiFailed = false;
+                            panel.Views.PanelVisible = false;
+                        }
+                        if (windows?.Scenario is string scenario) panel.Scenario = scenario;
+                        if (action == ViewCommand.Reset) windows?.Reset();
+                        bool menu = gate == StartupGate.ManualOnly && action == ViewCommand.Arm && AtMainMenu();
+                        panel.Apply(action, pendingTarget, session, gate, menu, Paths.BepInExRootPath);
+                    }
+                    catch (Exception error) { Logger.LogWarning("Sounding control failed. " + error); }
+                    return;
+                }
                 if (command == Shortcut.Mark && captures.Mark()) Logger.LogInfo("Sounding marker recorded.");
                 if (command == Shortcut.Stop && captures.Stop()) Logger.LogInfo("Sounding capture stopped.");
                 if (command == Shortcut.Discard && captures.Frozen is FrozenCapture frozen &&
@@ -177,6 +261,9 @@ namespace Sounding
             if (current == null)
                 return;
 
+            ReleaseWindows();
+            panel = null;
+            pending = ViewCommand.None;
             current.Dispose();
             mission = null;
             heartbeat = null;

@@ -14,7 +14,7 @@ if (args is ["--capacity", var scratch, var retry])
 }
 if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
@@ -24,6 +24,8 @@ try
     {
         var capture = Sounding.CaptureReader.Open(directory);
         var stats = capture.Statistics;
+        if (capture.Manifest.GpuTimingIssue is string issue)
+            Console.WriteLine($"GPU timing unavailable ({issue}). Raw observations are diagnostic only.");
         Console.WriteLine($"Capture {capture.Manifest.CaptureId}");
         Console.WriteLine($"Valid frames {stats.Count}, hitches {stats.Hitches}, markers {capture.Markers.Count}, " +
             $"memory samples {capture.Memory.Count}, and GPU observations {capture.Gpu.Count}");
@@ -99,6 +101,18 @@ try
         return 0;
     }
 
+    if (args[0] == "--panel")
+    {
+        PanelFixture.Run();
+        return 0;
+    }
+
+    if (args[0] == "--gpu-clock")
+    {
+        GpuClockFixture.Run();
+        return 0;
+    }
+
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
     CaptureTimelineFixture.Run();
@@ -111,6 +125,8 @@ try
     WriterFixture.Run();
     ReopenFixture.Run();
     CaptureViewsFixture.Run();
+    PanelFixture.Run();
+    GpuClockFixture.Run();
     string package = args[0];
     string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
         .Select(path => Path.GetRelativePath(package, path))

@@ -3,6 +3,16 @@ using System.Reflection;
 // Test-only substitutes for the APIs used by the linked plugin entry point.
 namespace Sounding
 {
+    internal sealed class NativeWindows(BepInEx.Configuration.ConfigFile config, Action<ViewCommand, Guid> queue) : IDisposable
+    {
+        internal static NativeWindows? Last;
+        internal Action<ViewCommand, Guid> Click => queue;
+        internal string? Scenario => null;
+        internal void Paint(CapturePanel model, CaptureSession session, CaptureView due) { _ = config; Last = this; }
+        internal void Reset() { }
+        public void Dispose() { if (Last == this) Last = null; }
+    }
+
     internal sealed class AppDomain
     {
         public static AppDomain CurrentDomain { get; } = new();
@@ -117,6 +127,8 @@ namespace BepInEx
         public BepInPlugin(string guid, string name, string version) { }
     }
 
+    internal static class Paths { internal static string BepInExRootPath => Path.GetFullPath("artifacts/test-loader"); }
+
     public class BaseUnityPlugin
     {
         internal Configuration.ConfigFile Config { get; } = new();
@@ -142,9 +154,19 @@ namespace BepInEx.Configuration
 {
     internal sealed record ConfigDescription(string Description, object Range);
     internal sealed record AcceptableValueRange<T>(T Minimum, T Maximum);
-    internal sealed record ConfigEntry<T>(T Value);
+    internal sealed class ConfigEntry<T>(T value)
+    {
+        public T Value { get; set; } = value;
+    }
     internal sealed class ConfigFile
     {
+        private readonly Dictionary<(string, string), object> entries = new();
         public ConfigEntry<T> Bind<T>(string section, string key, T value, ConfigDescription description) => new(value);
+        public ConfigEntry<T> Bind<T>(string section, string key, T value, string description)
+        {
+            if (!entries.TryGetValue((section, key), out var entry))
+                entries[(section, key)] = entry = new ConfigEntry<T>(value);
+            return (ConfigEntry<T>)entry;
+        }
     }
 }

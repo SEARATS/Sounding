@@ -74,7 +74,11 @@ internal static class RecorderFixture
 
 namespace UnityEngine
 {
-    internal static class SystemInfo { public static string graphicsDeviceType => "fixture"; }
+    internal static class SystemInfo
+    {
+        public static string graphicsDeviceType => "fixture";
+        public static string graphicsDeviceName => "fixture";
+    }
     internal static class FrameTimingManager { public static bool IsFeatureEnabled() => false; }
 }
 

@@ -1,10 +1,31 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Sounding
 {
+    internal static class CaptureDirectory
+    {
+        // ISO 8601 basic UTC, at the same precision as the manifest's start_us.
+        private const string Format = "yyyyMMdd'T'HHmmss.ffffff'Z'";
+
+        internal static string Timestamp(DateTimeOffset anchor, long startUs) =>
+            anchor.AddTicks(checked(startUs * 10)).ToString(Format, CultureInfo.InvariantCulture);
+
+        internal static bool TryParse(string name, out Guid id, out string? timestamp)
+        {
+            timestamp = null;
+            int separator = name.IndexOf('_');
+            if (separator < 0) return Guid.TryParseExact(name, "N", out id); // Legacy folder.
+            timestamp = name.Substring(0, separator);
+            return Guid.TryParseExact(name.Substring(separator + 1), "N", out id) &&
+                DateTimeOffset.TryParseExact(timestamp, Format, CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal, out _);
+        }
+    }
+
     // The main thread lends the capture. Only the worker returns it once submission succeeds.
     internal sealed class CaptureWriter
     {
@@ -68,12 +89,14 @@ namespace Sounding
             if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("Use an absolute BepInEx root.", nameof(root));
             var last = capture.LastSegment;
             string parent = Path.Combine(root, "PerformanceAnalyzer", "Captures", last.SessionId.ToString("N"));
-            string final = Path.Combine(parent, last.CaptureId.ToString("N"));
-            if (Directory.Exists(final) || File.Exists(final))
+            var manifest = CaptureManifest.Create(capture, scenario, selectedFrame);
+            string stamp = CaptureDirectory.Timestamp(capture.Timebase.UtcAnchor, manifest.StartUs);
+            string final = Path.Combine(parent, stamp + "_" + manifest.CaptureId);
+            string legacy = Path.Combine(parent, manifest.CaptureId);
+            if (Directory.Exists(final) || File.Exists(final) || Directory.Exists(legacy) || File.Exists(legacy))
                 throw new IOException("This capture name is already published. The original was left intact.");
 
-            var manifest = CaptureManifest.Create(capture, scenario, selectedFrame);
-            string partial = final + "." + Guid.NewGuid().ToString("N") + ".partial";
+            string partial = Path.Combine(parent, Guid.NewGuid().ToString("N") + ".partial");
             Directory.CreateDirectory(partial);
             try
             {
