@@ -36,3 +36,9 @@ The Windows host built and packaged `851b957e62e49ad2cb8e25ae450714e02e0c75b3` w
 On the Windows .NET 10.0.402 host, the clean Release build at `a6ded0bff22871ec06cb69c915eb1621cf6b467a` passed all seven offline checks. A synthetic run supplied 290,520 frames, 7,264 memory samples, and 122 minute buckets. The three histories retained the newest 4,096, 7,200, and 120 entries, respectively. The fixture verified the 50 ms trigger, ten-second prehistory, two-second tail, and separate accounting for overwrites and capacity drops. Ingestion allocated zero managed bytes on the recording thread. Reserving the buffers increased measured allocation per arm/disarm cycle from 72 to 404,248 bytes. [Task #9](https://github.com/SEARATS/Sounding/issues/9) · [PR #75 and reproduction commands](https://github.com/SEARATS/Sounding/pull/75)
 
 `Sounding.dll` SHA-256 `00847b99fd6a08e88178225480f1b34bce1724fd017ad833db44c065bc95c692`
+
+## 1.2c · Implement freeze, stop, cancel, finish, and discard
+
+On the Windows host with .NET SDK 10.0.402, the Release build at `6543ec3b08eb05067f228944d1ef25bc6b1372d0` passed all eight offline checks. The manual tail kept 105 frames and three memory samples. Frozen and Idle added no sampling over 10,000 updates each. All seven failed-detachment paths passed, and none of 384 retired arrays survived 128 generations. A test publisher exercised nine filesystem faults and two process interruptions. Production writer checks remain in 1.4b and 1.4c. [Task #10](https://github.com/SEARATS/Sounding/issues/10) · [PR #76 and reproduction commands](https://github.com/SEARATS/Sounding/pull/76)
+
+`Sounding.dll` SHA-256 `1b8c7861031a7146cc1865ff19432ccd09da6d7859f59253f6a5926eaa79c130`

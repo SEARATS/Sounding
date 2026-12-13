@@ -50,6 +50,17 @@ namespace Sounding
 
     internal sealed class CaptureHistory
     {
+        private readonly HistoryRing<CaptureMarker> markers = new HistoryRing<CaptureMarker>(512);
+        internal IHistoryView<CaptureMarker> Markers => markers;
+
+        internal void Mark(long ticks, MarkerKind kind)
+        {
+            if (sealedForWrites) return;
+            CheckTime(ticks);
+            lastObservation = ticks;
+            markers.Append(new CaptureMarker(segment, ticks, kind));
+        }
+
         private readonly HistoryRing<FrameRecord> frames = new HistoryRing<FrameRecord>(4096);
         private readonly HistoryRing<MemorySample> memory = new HistoryRing<MemorySample>(7200);
         private readonly HistoryRing<TrendBucket> trends = new HistoryRing<TrendBucket>(120);
@@ -83,6 +94,8 @@ namespace Sounding
             this.segment = segment;
             lastObservation = lastFrameEnd = continuousSince = segment.StartTicks;
         }
+
+        internal void SetInitialBoundary(CaptureSegment first) => segment = first;
 
         internal void StartSegment(CaptureSegment next)
         {

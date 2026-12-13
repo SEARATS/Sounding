@@ -7,13 +7,15 @@ namespace Sounding
     // Immutable so a retained record keeps its identity across segment changes and re-arms.
     internal sealed class CaptureSegment
     {
-        internal CaptureSegment(Guid sessionId, Guid captureId, long generation, long number, long startTicks)
+        internal CaptureSegment(Guid sessionId, Guid captureId, long generation, long number, long startTicks,
+            FrameBoundary? boundary = null)
         {
             SessionId = sessionId;
             CaptureId = captureId;
             Generation = generation;
             Number = number;
             StartTicks = startTicks;
+            Boundary = boundary;
         }
 
         internal Guid SessionId { get; }
@@ -21,6 +23,10 @@ namespace Sounding
         internal long Generation { get; }
         internal long Number { get; }
         internal long StartTicks { get; }
+        internal FrameBoundary? Boundary { get; }
+        internal string? BoundaryLabel => Boundary == FrameBoundary.PlayerLoopStart ? "player_loop_start" :
+            Boundary == FrameBoundary.UpdateFallback ? "update_fallback" : null;
+        internal bool PossibleFrameMisalignment => Boundary == FrameBoundary.UpdateFallback;
     }
 
     // The main thread owns transitions. All captures in this session share one clock.
@@ -35,6 +41,7 @@ namespace Sounding
         private long? pendingCutoff;
         private CaptureCompletion completion;
         private long generation;
+        private long? lastHeartbeat;
 
         internal CaptureSession(SessionClock clock, Action<CaptureSampling>? attach = null)
         {
@@ -70,6 +77,7 @@ namespace Sounding
             History = new CaptureHistory(first, Clock.Frequency);
             CurrentSegment = first;
             generation = nextGeneration;
+            lastHeartbeat = null;
             if (attach != null)
             {
                 phase = CaptureState.Arming;
@@ -103,13 +111,57 @@ namespace Sounding
         {
             if (!IsSampling)
                 throw new InvalidOperationException("A segment requires a recording capture.");
-            var current = CurrentSegment!;
             long ticks = Clock.ReadTicks();
-            if (CompleteTail(ticks))
-                return;
-            var next = new CaptureSegment(Id, current.CaptureId, current.Generation, checked(current.Number + 1), ticks);
+            if (!CompleteTail(ticks))
+                ChangeSegment(ticks, CurrentSegment!.Boundary);
+        }
+
+        private void ChangeSegment(long ticks, FrameBoundary? boundary)
+        {
+            var current = CurrentSegment!;
+            var next = new CaptureSegment(Id, current.CaptureId, current.Generation, checked(current.Number + 1), ticks, boundary);
+            lastHeartbeat = null;
             History!.StartSegment(next);
             CurrentSegment = next;
+        }
+
+        internal bool Mark()
+        {
+            if (!IsSampling) return false;
+            long now = Clock.ReadTicks();
+            if (CompleteTail(now)) return false;
+            History!.Mark(now, MarkerKind.Manual);
+            return true;
+        }
+
+        internal void Heartbeat(CaptureSampling source, FrameBoundary boundary, bool skipped)
+        {
+            if (!IsSampling || source != sampling) return;
+            long now = Clock.ReadTicks();
+            if (now > History!.TailEndTicks)
+            {
+                CompleteTail(now);
+                return;
+            }
+            var current = CurrentSegment!;
+            if (current.Boundary == null)
+            {
+                // The first observed edge selects the source. Arm-to-edge is not a frame.
+                CurrentSegment = new CaptureSegment(Id, current.CaptureId, current.Generation,
+                    current.Number, current.StartTicks, boundary);
+                History.SetInitialBoundary(CurrentSegment);
+            }
+            else if (current.Boundary != boundary || skipped)
+            {
+                ChangeSegment(now, boundary);
+                History.Mark(now, current.Boundary != boundary ? MarkerKind.BoundaryChanged : MarkerKind.FrameSkipped);
+            }
+            long? previous = lastHeartbeat;
+            lastHeartbeat = now;
+            if (previous.HasValue)
+                SampleFrame(source, previous.Value, now, null);
+            else if (now == History.TailEndTicks)
+                CompleteTail(now);
         }
 
         internal bool Freeze()

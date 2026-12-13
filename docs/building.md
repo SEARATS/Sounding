@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect eight `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect nine `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Replay the capture timeline
 
@@ -70,9 +70,28 @@ From the repository root, run the offline controller fixture with the .NET SDK. 
 dotnet run --project tests/Sounding.Tests -c Release -- --capture-lifecycle
 ```
 
-The manual freeze run requests a tail at tick 100 on a 1 kHz clock. Expect 105 completed frames and three memory reads through tick 2,100, then zero additional samples over 10,000 frozen updates. The fixture also drives freeze-on-hitch, a silent heartbeat, immediate stop in Armed and Tail, cancel, and rollback after partial setup. It counts one live registration after re-arm and checks a delayed callback from the old arm. While a simulated writer holds the frozen data, Finish and Discard must be rejected. Returning the reference permits a retry with the same capture or an explicit release. Retail hooks arrive in phase 1.3, file publication in phase 1.4, and the Review window in phase 1.5. [Task 1.2c](https://github.com/SEARATS/Sounding/issues/10) · [Controller fixture](../tests/Sounding.Tests/CaptureLifecycleFixture.cs)
+The manual freeze run requests a tail at tick 100 on a 1 kHz clock. Expect 105 completed frames and three memory reads through tick 2,100, then zero additional samples over 10,000 frozen updates. The fixture also drives freeze-on-hitch, a silent heartbeat, immediate stop in Armed and Tail, cancel, and rollback after partial setup. It counts one live registration after re-arm and checks a delayed callback from the old arm. While a simulated writer holds the frozen data, Finish and Discard must be rejected. Returning the reference permits a retry with the same capture or an explicit release. File publication and the Review window are planned for phases 1.4 and 1.5. [Task 1.2c](https://github.com/SEARATS/Sounding/issues/10) · [Controller fixture](../tests/Sounding.Tests/CaptureLifecycleFixture.cs)
 
 To reproduce the failed-detachment regression, use the same controller fixture. It keeps the provider callback registered across repeated cleanup errors and forces collection. Stop and an elapsed tail must retain all three histories for retry. Cancel, failed setup, and unload must release abandoned histories and leave the stale callback inert, including when unload happens inside Stop cleanup.
+
+## Check the frame heartbeat and controls
+
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --heartbeat`. The offline fixture brackets Update with known work, replaces the loop, and expects a single gap with no frame across the switch. Expect 10,000 complete intervals after warmup with no managed allocations, repeated loop searches, or duplicate samples. [Task 1.3a](https://github.com/SEARATS/Sounding/issues/12) · [Fixture](../tests/Sounding.Tests/FrameBoundaryFixture.cs)
+
+With the game focused and Keel’s report closed, hold Ctrl+Shift and press one key at a time. Release it before the next command.
+
+| Key | Action |
+|---|---|
+| F8 (configurable) | Arm when idle or cancel an active recording. A frozen capture stays intact. |
+| M | Mark the current instant during recording or the tail. |
+| S | Stop immediately and retain the capture, including any markers. |
+| D | Discard a frozen capture. This releases the data permanently. An active recording or writer prevents Discard. |
+
+A frame of at least 50 ms starts a two-second tail. Once frozen, press Ctrl+Shift+D before arming again. Until review and export are available, use the game log for shortcut feedback and a test fixture to inspect retained data.
+
+For the cleanup regression, place peer callbacks on both sides of the heartbeat and add callbacks and a group beneath it. Exercise Stop, Cancel, and unload on separate captures. After each exit the heartbeat must be gone. Its children must run in the same order between the original neighbors, and the peer group must keep its own children.
+
+On a retail rig, bracket Sounding’s Update with work in a peer mod. Check one `player_loop_start` sequence. Replace the loop without Sounding’s node while keeping the peer. Require one marked gap, then one `update_fallback` interval per frame with possible misalignment flagged. Stop, wait, discard, and re-arm in the same process on each source. Confirm the frozen count stays fixed and the peer keeps executing. Repeat with a held key, a Keel report, and an unfocused game.
 
 ## Check Keel startup and teardown
 
@@ -82,7 +101,7 @@ With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/Stre
 2. **Keel without `GetUiState`.** Use a compatible older loader in a test rig and back up the installed loader first. Wait for the main menu, close any open report, and press **Ctrl+Shift+F8**. Discovery should run on this first successful manual arm. Pressing the shortcut on a submenu before arming should be rejected.
 3. **Cleanup and omission.** Arm again, switch Sounding off in Mod Manager, and choose **Accept → Reload**. Expect one `Sounding startup controls released` entry and a Keel turn-off entry with zero patches removed. Press the shortcut again and verify that Sounding emits no new arm entry. Start a fresh game with the Sounding folder removed and verify that the current Keel report and log contain no Sounding entry or activity. Put back any test rig files you replaced.
 
-Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg` to choose a function key from `1` to `12`. The shortcut uses Ctrl+Shift with that key. Arming creates the bounded capture history. Retail sampling providers and profiler views arrive in phases 1.3 and 1.5. [Task 1.1b](https://github.com/SEARATS/Sounding/issues/5) · [Same-binary qualification in task 1.1c](https://github.com/SEARATS/Sounding/issues/6)
+Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg` to choose a function key from `1` to `12`. The shortcut uses Ctrl+Shift with that key. Arming starts the [frame heartbeat](#check-the-frame-heartbeat-and-controls). Profiler views are planned for phase 1.5. [Task 1.1b](https://github.com/SEARATS/Sounding/issues/5) · [Same-binary qualification in task 1.1c](https://github.com/SEARATS/Sounding/issues/6)
 
 ## Smoke-test one package on both rigs
 
