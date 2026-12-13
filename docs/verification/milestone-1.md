@@ -73,3 +73,9 @@ In a follow-up, draw calls, batches, and triangles were absent together in 8 of 
 
 - Combined run `Sounding.dll` SHA-256 `e2cd1222257f455876cd9fc1c558fafb216355ec95a829244d8549eaf951349e`
 - Committed build, cleanup retest, and follow-up `Sounding.dll` SHA-256 `815f8ee847f26d1a574637cac07419b85d5be0dc19adf7fa69fb74931909693d`
+
+## 1.4a · Reduce frames into reproducible statistics
+
+On Windows x64 with .NET SDK 10.0.402, the Release build at `59b3b6ecb03b237391cf0a4092a5ff99b4f3a280` passed all 12 offline checks. At 3,000 Hz the live and frozen fixture agreed on 102 positive intervals totaling 5,351 ticks across a five-second gap. Median, p95, p99, and maximum were 51, 97, 150, and 151 ticks. Exactly 52 intervals exceeded the 60 FPS budget, and two met the inclusive 50 ms hitch threshold. Three checkpoints distinguished missing data and zero. Overwritten history stayed out of the ranks. One reduction read each retained row once. [Task #16](https://github.com/SEARATS/Sounding/issues/16) · [PR #80 and reproduction commands](https://github.com/SEARATS/Sounding/pull/80)
+
+`Sounding.dll` SHA-256 `4741e0bc91bbb19a802244fd9e54397b98450f456b399ac9096c0dfdc4ef1ed1`

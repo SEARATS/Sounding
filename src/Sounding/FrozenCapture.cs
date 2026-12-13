@@ -20,6 +20,7 @@ namespace Sounding
 
         internal CaptureSegment LastSegment { get; }
         internal CaptureTimebase Timebase { get; }
+        internal long StartTicks => history.StartTicks;
         internal long CutoffTicks { get; }
         internal CaptureCompletion Completion { get; }
         internal CounterCatalog? Catalog => history.Catalog;
