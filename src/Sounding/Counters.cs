@@ -133,7 +133,18 @@ namespace Sounding
         internal string[]? PluginIds;
         internal string? UnityVersion { get; set; }
         internal string? GraphicsApi { get; set; }
+        internal const string Wine = "Wine detected (ntdll)";
         internal string? Compatibility { get; set; }
+        internal string? GpuTimingIssue { get; private set; }
+
+        // Wine with Mesa D3D12 reports "D3D12 (<device>)" to this D3D11 player. Its
+        // timestamp precision can be too coarse to measure a frame. Preserve raw observations.
+        internal void CheckGpuClock(string? deviceName)
+        {
+            GpuTimingIssue = Compatibility == Wine && GraphicsApi == "Direct3D11" &&
+                deviceName?.StartsWith("D3D12 (", StringComparison.OrdinalIgnoreCase) == true
+                ? "unverified_wine_d3d12_clock" : null;
+        }
         internal bool? FrameTimingEnabled { get; set; }
     }
 

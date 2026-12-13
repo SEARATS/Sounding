@@ -93,3 +93,11 @@ On Windows x64 with .NET SDK 10.0.402, the Release build at `4e4a8edf656314986d2
 An actual 64 KiB tmpfs capacity limit returned error 28. Retry on larger storage kept the same ID, 4,096 frames, and selection 100. Windows reopened that Linux-written capture. One WSL Windows-mount staging attempt returned access denied. Six more writer and six reader runs on that mount passed. The cause of that single error remains unknown. Retail export and reopen on both rigs remain for [task 1.5c](https://github.com/SEARATS/Sounding/issues/22). [Task #18](https://github.com/SEARATS/Sounding/issues/18) · [PR #82 and reproduction commands](https://github.com/SEARATS/Sounding/pull/82)
 
 `Sounding.dll` SHA-256 `d56af1047332fa1308541a5521f2d6fd72dbd6fe14b631ced13e3d29b32f19b3`
+
+## 1.5a · Capture view model checkpoint
+
+On Windows x64 with .NET SDK 10.0.402, the Release build at `020bb589e8f497cacd13f8acc4ae105085b337e7` passed all 15 offline checks and ten additional view runs. Four shared updates covered the first second. The first 20 intervals gave 80 FPS, and a 60 ms hitch survived a faster frame in the same column. Switching to fallback cleared the graph until a new interval yielded 50 FPS. The warmed model made 39 updates in 10,000 polls at 1,001 Hz with zero managed bytes on the calling thread. Hidden idle views skipped the clock.
+
+Frame 2 stayed selected across hide, reopen, and a queued export. The offline reader agreed. After Finish and re-arm, all five histories became collectible with the model still reachable. This checkpoint covered the model only. The [native review case](planned-tests.md#open-cases-and-evidence) remains part of [task #20](https://github.com/SEARATS/Sounding/issues/20). [PR #83 and reproduction commands](https://github.com/SEARATS/Sounding/pull/83)
+
+`Sounding.dll` SHA-256 `f84ead18ef805549307a7fde75a396daf7456ae7b62ed679307e2b33ba2da81d`

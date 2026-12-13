@@ -51,11 +51,13 @@ namespace Sounding
             }
 
             var frames = frozen?.Frames ?? history!.Frames;
-            var gpu = frozen?.Gpu ?? history!.Gpu;
             long end = frozen?.CutoffTicks ?? now;
             long? after = end >= long.MinValue + hz ? end - hz : (long?)null;
             LastSecond = reducer.Frames(frames, hz, segment.Number, after, end);
-            Plot.Update(frames, gpu, segment, end, hz);
+            if (!OverlayVisible) return visible;
+            var gpu = frozen?.Gpu ?? history!.Gpu;
+            var catalog = frozen?.Catalog ?? history?.Catalog;
+            Plot.Update(frames, gpu, segment, end, hz, catalog?.GpuTimingIssue != null);
             return visible;
         }
 
@@ -116,12 +118,31 @@ namespace Sounding
 
         internal int Width => columns.Length;
         internal Column this[int x] => columns[x];
-        internal void Clear() => Array.Clear(columns, 0, columns.Length);
+        internal Column Peaks { get; private set; }
+        internal Column Medians { get; private set; }
+        internal bool GpuClockUnreliable { get; private set; }
+
+        // Each lane has its own scale. The floor keeps the 30/60/120 FPS lines in range.
+        internal static float Y(double ms, double? lanePeak, int height) =>
+            (float)((height - 1) * (1 - ms / Math.Max(1000d / 30, lanePeak ?? 0)));
+
+        internal void Clear()
+        {
+            Array.Clear(columns, 0, columns.Length);
+            Peaks = default;
+            Medians = default;
+            GpuClockUnreliable = false;
+        }
 
         internal void Update(IHistoryView<FrameRecord> frames, IHistoryView<GpuObservation> gpu,
-            CaptureSegment segment, long end, long hz)
+            CaptureSegment segment, long end, long hz, bool gpuClockUnreliable)
         {
             Clear();
+            GpuClockUnreliable = gpuClockUnreliable;
+            var framesMs = new Lane(frameScratch);
+            var mainMs = new Lane(mainScratch);
+            var renderMs = new Lane(renderScratch);
+            var gpuMs = new Lane(gpuScratch);
             double scale = columns.Length / ((double)hz * Seconds);
             for (int i = frames.Count - 1; i >= 0; i--)
             {
@@ -132,19 +153,26 @@ namespace Sounding
                 if (x < 0) break;
                 ref var column = ref columns[x];
                 double length = unchecked((ulong)(row.EndTicks - row.StartTicks)) * 1000d / hz;
-                column.FrameMs = Math.Max(column.FrameMs ?? 0, length);
-                Peak(ref column.MainMs, row.Counters.MainThread);
-                Peak(ref column.RenderMs, row.Counters.RenderThread);
+                framesMs.Add(ref column.FrameMs, length);
+                mainMs.Add(ref column.MainMs, row.Counters.MainThread.Value / 1_000_000d);
+                renderMs.Add(ref column.RenderMs, row.Counters.RenderThread.Value / 1_000_000d);
             }
-            for (int i = gpu.Count - 1; i >= 0; i--)
+            for (int i = gpuClockUnreliable ? -1 : gpu.Count - 1; i >= 0; i--)
             {
                 var sample = gpu[i];
                 if (sample.ReceivedTicks <= segment.StartTicks) break;
                 if (sample.ReceivedTicks > end) continue;
                 int x = Pixel(sample.ReceivedTicks);
                 if (x < 0) break;
-                Peak(ref columns[x].GpuReceivedMs, sample.Duration);
+                gpuMs.Add(ref columns[x].GpuReceivedMs, sample.Duration.Value / 1_000_000d);
             }
+            Column peaks, medians;
+            framesMs.Summarize(out peaks.FrameMs, out medians.FrameMs);
+            mainMs.Summarize(out peaks.MainMs, out medians.MainMs);
+            renderMs.Summarize(out peaks.RenderMs, out medians.RenderMs);
+            gpuMs.Summarize(out peaks.GpuReceivedMs, out medians.GpuReceivedMs);
+            Peaks = peaks;
+            Medians = medians;
 
             int Pixel(long tick)
             {
@@ -153,9 +181,41 @@ namespace Sounding
             }
         }
 
-        private static void Peak(ref double? peak, CounterValue value)
+        // Sort the original samples, never the per-pixel maxima. Scratch is reused across refreshes.
+        private readonly double[] frameScratch = new double[CaptureHistory.FrameCapacity];
+        private readonly double[] mainScratch = new double[CaptureHistory.FrameCapacity];
+        private readonly double[] renderScratch = new double[CaptureHistory.FrameCapacity];
+        private readonly double[] gpuScratch = new double[CaptureHistory.GpuCapacity];
+
+        private struct Lane
         {
-            if (value.Value is long ns) peak = Math.Max(peak ?? 0, ns / 1_000_000d);
+            private readonly double[] samples;
+            private int count;
+
+            internal Lane(double[] scratch)
+            {
+                samples = scratch;
+                count = 0;
+            }
+
+            internal void Add(ref double? column, double? ms)
+            {
+                if (!ms.HasValue) return;
+                samples[count++] = ms.Value;
+                column = Math.Max(column ?? 0, ms.Value);
+            }
+
+            internal void Summarize(out double? peak, out double? median)
+            {
+                if (count == 0)
+                {
+                    peak = median = null;
+                    return;
+                }
+                Array.Sort(samples, 0, count);
+                peak = samples[count - 1];
+                median = samples[(count - 1) / 2]; // Same nearest rank as CaptureReducer.Pacing.
+            }
         }
     }
 }

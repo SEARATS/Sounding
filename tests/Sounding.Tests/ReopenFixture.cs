@@ -21,7 +21,7 @@ internal static class ReopenFixture
             var frozen = session.Frozen!;
             var id = frozen.LastSegment.CaptureId;
             string parent = Path.Combine(root, "PerformanceAnalyzer", "Captures", session.Id.ToString("N"));
-            string target = Path.Combine(parent, id.ToString("N"));
+            string target = Path.Combine(parent, $"19700101T000000.000010Z_{id:N}");
             Check(!CaptureReader.Published(parent).Any(), "Missing output directory.");
             if (OperatingSystem.IsWindows()) Denied(session, root);
 
@@ -49,7 +49,21 @@ internal static class ReopenFixture
             Check(File.ReadAllText(Path.Combine(race.Final, "owner")) == "other", "Replaced a conflicting capture.");
             string retry = Save(session, Path.Combine(root, "retry"), writer: new CaptureWriter(race));
             Check(race.Attempts == 2 && race.Stages.Count == 2 && session.Frozen == frozen, "Reused failed staging.");
+            Check(Path.GetFileName(retry) == Path.GetFileName(path), "Retry timestamp moved.");
             Compare(frozen, CaptureReader.Open(retry));
+
+            string malformed = Path.Combine(parent, $"19701301T000000.000010Z_{id:N}");
+            Directory.Move(path, malformed);
+            Check(!CaptureReader.Published(parent).Any(), "Discovered an invalid ISO date.");
+            Throws<InvalidDataException>(() => CaptureReader.Open(malformed));
+            string wrongTime = Path.Combine(parent, $"19700101T000000.000011Z_{id:N}");
+            Directory.Move(malformed, wrongTime);
+            Throws<InvalidDataException>(() => CaptureReader.Open(wrongTime));
+            string legacy = Path.Combine(parent, id.ToString("N"));
+            Directory.Move(wrongTime, legacy);
+            Compare(frozen, CaptureReader.Open(CaptureReader.Published(parent).Single()));
+            Throws<IOException>(() => Save(session, root));
+            Directory.Move(legacy, path);
 
             // Use a separate test copy for format evolution and damage.
             string copy = Path.Combine(root, "variants", id.ToString("N"));
