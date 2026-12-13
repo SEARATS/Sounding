@@ -24,5 +24,7 @@
     <Compile Include="../../src/Sounding/CaptureWriter.cs" Link="CaptureWriter.cs" />
     <Compile Include="../../src/Sounding/CaptureManifest.cs" Link="CaptureManifest.cs" />
     <Compile Include="../../src/Sounding/CaptureTables.cs" Link="CaptureTables.cs" />
+    <Compile Include="../../src/Sounding/CaptureReader.cs" Link="CaptureReader.cs" />
+    <Compile Include="../../src/Sounding/CaptureCsv.cs" Link="CaptureCsv.cs" />
   </ItemGroup>
 </Project>

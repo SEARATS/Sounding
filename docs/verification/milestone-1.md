@@ -79,3 +79,9 @@ In a follow-up, draw calls, batches, and triangles were absent together in 8 of 
 On Windows x64 with .NET SDK 10.0.402, the Release build at `59b3b6ecb03b237391cf0a4092a5ff99b4f3a280` passed all 12 offline checks. At 3,000 Hz the live and frozen fixture agreed on 102 positive intervals totaling 5,351 ticks across a five-second gap. Median, p95, p99, and maximum were 51, 97, 150, and 151 ticks. Exactly 52 intervals exceeded the 60 FPS budget, and two met the inclusive 50 ms hitch threshold. Three checkpoints distinguished missing data and zero. Overwritten history stayed out of the ranks. One reduction read each retained row once. [Task #16](https://github.com/SEARATS/Sounding/issues/16) · [PR #80 and reproduction commands](https://github.com/SEARATS/Sounding/pull/80)
 
 `Sounding.dll` SHA-256 `4741e0bc91bbb19a802244fd9e54397b98450f456b399ac9096c0dfdc4ef1ed1`
+
+## 1.4b · Publish the versioned JSON and CSV capture
+
+On Windows x64 with .NET SDK 10.0.402, the Release build at `38e7489dce4d0658d69cdc0e7491b8d5fb333eb3` passed all 13 offline checks. The writer closed seven streams before publishing by sibling rename. Quoting, UTF-8, invariant numbers, label filtering, and four spreadsheet formula prefixes passed. Queue rejection, pre-dispatch cancellation, and a canceled wait preserved ownership. Injected write, flush, and close failures returned the original recording for retry. A real staging lock preserved both the write and cleanup errors. [Task #17](https://github.com/SEARATS/Sounding/issues/17) · [PR #81 and reproduction commands](https://github.com/SEARATS/Sounding/pull/81)
+
+`Sounding.dll` SHA-256 `2f2f1f4baf5d43265b917c641382ac5eb995b3ca6bc3b21c0003847d1ba9e7be`
