@@ -49,6 +49,8 @@ Workshop activation requires Keel. A companion started directly by BepInEx witho
 
 ## Capture controls and failure behavior
 
+Task 1.3a provides [Mark, Stop, and Discard shortcuts](../building.md#check-the-frame-heartbeat-and-controls) before the full controls and frozen review in 1.5a. Discard requires Frozen and uses the retained capture’s ID. The arm shortcut never discards frozen data. Continuous recording remains planned for 2.2a.
+
 Give the panel a configurable shortcut distinct from Keel's Ctrl+Shift+K. **Arm** starts global metrics. **Detail** adds selected probes after calibration. **Mark** adds a bookmark. **Freeze** retains history and a short tail. **Review** exposes the frame table, thread lanes, plugin/method tree, and memory checkpoints. Closing the UI leaves capture active. Keep the capture indicator visible while recording and record panel and overlay visibility changes.
 
 ```mermaid

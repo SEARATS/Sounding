@@ -26,6 +26,7 @@ namespace Sounding
         internal long? TriggerTicks => history.TriggerTicks;
         internal bool ShortPrehistory => history.ShortPrehistory;
         internal long TailFrameDrops => history.TailFrameDrops;
+        internal IHistoryView<CaptureMarker> Markers => history.Markers;
         internal IHistoryView<FrameRecord> Frames => history.Frames;
         internal IHistoryView<MemorySample> Memory => history.Memory;
         internal IHistoryView<TrendBucket> Trends => history.Trends;
