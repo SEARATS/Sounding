@@ -61,7 +61,7 @@ After 1.2. Both rigs retain frame timing when an optional provider fails. The ca
 
 After 1.2. An offline reader reproduces the sealed baseline capture and can recover from a failed export.
 
-- **1.4a · Reduce frames into reproducible statistics.** Use a fake clock to verify counts, nearest-rank percentiles, hitch counts, segment boundaries, and memory checkpoints. Live and frozen consumers must return the same results for the same input. *Verify with offline fixtures.*
+- **1.4a · Reduce frames into reproducible statistics.** Use a fake clock to verify counts, nearest-rank percentiles, hitch counts, segment boundaries, and memory checkpoints. Live and frozen consumers must return the same results for the same input. *Verify with offline fixtures.* [Task 1.4a](https://github.com/SEARATS/Sounding/issues/16) · [Statistics fixture](building.md#reduce-a-recording)
 - **1.4b · Publish the versioned JSON and CSV capture.** Write the manifest and baseline records in a sibling partial directory, close the streams, and rename on the same volume. Verify invariant formatting, quoted text, CSV formula neutralization, and omission of usernames, absolute paths, and raw logs. *Verify with offline fixtures.* *After 1.4a.*
 - **1.4c · Reopen a capture offline and recover a failed export.** Test additive fields, incompatible major versions, partial directories, denied writes, overlapping exports, and retry. Compare the reopened capture ID, selected frame, markers, and values with the frozen recording. Preserve previous exports. *Verify with offline fixtures.* *After 1.4b.*
 
