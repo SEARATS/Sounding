@@ -4,7 +4,7 @@ Sounding is a planned performance profiler for Sea Power mod authors and testers
 
 | Project | Details |
 |---|---|
-| Status | The plugin has Keel startup controls, a session clock, and bounded capture history. Offline fixtures exercise freeze, stop, cancel, export retry, and release. The [frame heartbeat and keyboard controls](docs/building.md#check-the-frame-heartbeat-and-controls) passed [1.3a verification](docs/verification/milestone-1.md#13a--qualify-both-frame-boundary-sources). The [mission clock](docs/building.md#check-the-mission-clock) was exercised in a combined phase 1.3 build on Windows 11 and Ubuntu with GE-Proton11-16. Its results await review. |
+| Status | The plugin has Keel startup controls, a session clock, and bounded capture history. Offline fixtures exercise freeze, stop, cancel, export retry, and release. [Milestone 1 verification](docs/verification/milestone-1.md) covers the frame heartbeat, keyboard controls, and mission clock. The [counters](docs/building.md#check-counter-availability) were exercised in a combined phase 1.3 build on Windows 11 and Ubuntu with GE-Proton11-16. Counter results await review. |
 | Build from source | The [build guide](docs/building.md) covers the SDK, installed references, and offline package checks. Runtime changes also have [performance regression checks](docs/building.md#test-for-performance-regressions). |
 | Build plan | The [implementation plan](docs/implementation-plan.md) lists the build phases, task prerequisites, and evidence required for each milestone. |
 | Contributing | Everyone making a build follows the [contributor guide](AGENTS.md) to check the task list, keep the documentation in sync with the code, and validate the result. |
@@ -14,7 +14,7 @@ Sounding is a planned performance profiler for Sea Power mod authors and testers
 
 ## Playing on Linux
 
-Sea Power’s Steam release is a Windows game. On Linux, Proton runs that player. Phase 1.1 verified startup through Keel with the same Workshop DLL on Windows 11 and Ubuntu with GE-Proton11-16. Planned features include frame and mod timing, movable in-game views, and shareable captures. Available GPU and memory readings depend on the system, and second-monitor pop-outs depend on the desktop and UI mod. Release notes will identify the combinations that pass feature and performance testing. [Milestone 1 verification](docs/verification/milestone-1.md) · [Sea Power on Steam](https://store.steampowered.com/app/1286220/) · [Keel setup on Linux](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/linux.md) · [Sounding’s platform design](docs/design/performance-analyzer-design.md#windows-and-linux-through-proton)
+Sea Power’s Steam release is a Windows game. On Linux, Proton runs that player. Phase 1.1 verified startup through Keel with the same Workshop DLL on Windows 11 and Ubuntu with GE-Proton11-16. Sounding now records frame intervals on the tested configuration. Mod timing, movable in-game views, and shareable captures remain planned. Available GPU and memory readings depend on the system, and second-monitor pop-outs depend on the desktop and UI mod. Release notes will identify the combinations that pass feature and performance testing. [Milestone 1 verification](docs/verification/milestone-1.md) · [Sea Power on Steam](https://store.steampowered.com/app/1286220/) · [Keel setup on Linux](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/linux.md) · [Sounding’s platform design](docs/design/performance-analyzer-design.md#windows-and-linux-through-proton)
 
 ## What we plan to measure
 

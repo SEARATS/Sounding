@@ -227,10 +227,12 @@ namespace Sounding
                 CompleteTail(end);
                 return;
             }
-            history.RecordFrame(start, end, mission);
+            history.RecordFrame(start, end, mission, source.Counters);
             try
             {
-                if (readMemory != null && history.MemorySampleDue(end))
+                if (source.Counters != null && history.MemorySampleDue(end))
+                    history.RecordCounters(end, new MemoryCounters(source.Counters));
+                else if (readMemory != null && history.MemorySampleDue(end))
                     history.RecordMemory(end, readMemory());
             }
             finally

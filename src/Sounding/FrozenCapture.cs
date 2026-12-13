@@ -22,6 +22,8 @@ namespace Sounding
         internal CaptureTimebase Timebase { get; }
         internal long CutoffTicks { get; }
         internal CaptureCompletion Completion { get; }
+        internal CounterCatalog? Catalog => history.Catalog;
+        internal IHistoryView<GpuObservation> Gpu => history.Gpu;
         internal string? ScriptsHash => history.ScriptsHash;
         internal CaptureTrigger? Trigger => history.Trigger;
         internal long? TriggerTicks => history.TriggerTicks;

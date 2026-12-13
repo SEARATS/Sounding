@@ -51,6 +51,7 @@ namespace Sounding
         private void Attach(CaptureSampling sampling)
         {
             if (mission != null) sampling.Mission = new MissionClock(sampling, mission);
+            sampling.Counters = RetailCounters.Attach(sampling);
             heartbeat = new FrameHeartbeat(sampling);
         }
 

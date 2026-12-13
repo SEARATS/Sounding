@@ -7,6 +7,8 @@
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/Sounding/RetailCounters.cs" Link="RetailCounters.cs" />
+    <Compile Include="../../src/Sounding/Counters.cs" Link="Counters.cs" />
     <Compile Include="../../src/Sounding/MissionClock.cs" Link="MissionClock.cs" />
     <Compile Include="../../src/Sounding/FrameHeartbeat.cs" Link="FrameHeartbeat.cs" />
     <Compile Include="../../src/Sounding/CaptureSession.cs" Link="CaptureSession.cs" />
