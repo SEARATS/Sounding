@@ -1,0 +1,288 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text.Json.Nodes;
+using Sounding;
+using static WriterFixture;
+
+internal static class ReopenFixture
+{
+    internal static void Run()
+    {
+        string root = Scratch();
+        var prior = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            using var session = Recording();
+            var frozen = session.Frozen!;
+            var id = frozen.LastSegment.CaptureId;
+            string parent = Path.Combine(root, "PerformanceAnalyzer", "Captures", session.Id.ToString("N"));
+            string target = Path.Combine(parent, id.ToString("N"));
+            Check(!CaptureReader.Published(parent).Any(), "Missing output directory.");
+            if (OperatingSystem.IsWindows()) Denied(session, root);
+
+            var path = Save(session, root);
+            Check(path == target && CaptureReader.Published(parent).Single() == path, "Published directory missing.");
+            var first = CaptureReader.Open(path);
+            Compare(frozen, first);
+            string manifest = Path.Combine(path, "manifest.json");
+            if (OperatingSystem.IsWindows())
+            {
+                using var locked = File.Open(manifest, FileMode.Open, FileAccess.Read, FileShare.None);
+                var sharing = Throws<IOException>(() => CaptureReader.Open(path));
+                Check((sharing.HResult & 65535) == 32, "Expected Windows sharing violation.");
+            }
+
+            var original = Directory.GetFiles(path).ToDictionary(x => x, File.ReadAllBytes);
+            Throws<IOException>(() => Save(session, root, "Other", selection: 1));
+            Check(original.All(entry => entry.Value.SequenceEqual(File.ReadAllBytes(entry.Key))) &&
+                session.State == CaptureState.Frozen && session.Frozen == frozen, "Name conflict overwrote a file or data.");
+
+            // A competing directory may arrive after staging. A retry gets a fresh sibling.
+            var race = new CompetingPublisher();
+            string other = Path.Combine(root, "race");
+            Throws<IOException>(() => Save(session, other, writer: new CaptureWriter(race)));
+            Check(File.ReadAllText(Path.Combine(race.Final, "owner")) == "other", "Replaced a conflicting capture.");
+            string retry = Save(session, Path.Combine(root, "retry"), writer: new CaptureWriter(race));
+            Check(race.Attempts == 2 && race.Stages.Count == 2 && session.Frozen == frozen, "Reused failed staging.");
+            Compare(frozen, CaptureReader.Open(retry));
+
+            // Use a separate test copy for format evolution and damage.
+            string copy = Path.Combine(root, "variants", id.ToString("N"));
+            Directory.CreateDirectory(copy);
+            foreach (string file in original.Keys) File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
+            string metadata = Path.Combine(copy, "manifest.json");
+            var json = JsonNode.Parse(File.ReadAllText(metadata))!.AsObject();
+            json["schema_minor"] = 9;
+            json["extension"] = new JsonObject { ["optional"] = 1 };
+            File.WriteAllText(metadata, json.ToJsonString());
+            string csv = Path.Combine(copy, "frames.csv");
+            string[] lines = File.ReadAllLines(csv);
+            for (int i = 0; i < lines.Length; i++) lines[i] = (i == 0 ? "extra," : "\"new,\"\"value\"\"\",") + lines[i];
+            File.WriteAllLines(csv, lines);
+            Compare(frozen, CaptureReader.Open(copy));
+            File.WriteAllText(metadata, "{\"schema_major\":2}");
+            var error = Throws<InvalidDataException>(() => CaptureReader.Open(copy));
+            Check(error.Message.Contains("major 2"), "Incompatible version needs an explanation.");
+            File.WriteAllText(metadata, json.ToJsonString());
+            File.WriteAllLines(csv, lines.Take(2));
+            Throws<InvalidDataException>(() => CaptureReader.Open(copy));
+            File.WriteAllLines(csv, lines.Select(line => line.Replace(",NoSample,", ",,")));
+            Throws<InvalidDataException>(() => CaptureReader.Open(copy));
+            File.WriteAllLines(csv, lines.Select(line => line.Replace("start_us,", "end_us,")));
+            Throws<InvalidDataException>(() => CaptureReader.Open(copy));
+
+            Check(session.Finish(id), "Finish failed.");
+            session.StartCapture();
+            session.Stop();
+            string empty = Save(session, root, selection: null);
+            var next = CaptureReader.Open(empty);
+            Check(next.Statistics.Count == 0 && next.Selected == null && next.Manifest.Generation == 2 &&
+                next.Manifest.SessionId == first.Manifest.SessionId && next.Manifest.CaptureId != first.Manifest.CaptureId &&
+                CaptureReader.Published(parent).Count() == 2, "Re-arm lost the previous export.");
+            Compare(frozen, CaptureReader.Open(path));
+
+            using var large = Recording(5000);
+            var wrapped = large.Frozen!;
+            var restored = CaptureReader.Open(Save(large, root, selection: wrapped.Frames[0].Number));
+            Check(restored.Frames.Count == 4096 && restored.Frames.Overwritten == 906 &&
+                restored.Selected?.Number == 907 && restored.Gpu.Overwritten == 906 &&
+                restored.Statistics.Count == 4096 && restored.Trends[0].FrameCount == 5001,
+                "Wrapped frame IDs, history counts, or independent trends changed.");
+
+            LongHistory(root);
+            UnloadWhileQueued(root);
+            Interrupt(root, "before", 86);
+            Interrupt(root, "after", 87);
+            string os = OperatingSystem.IsWindows() ? "Windows denial and sharing violation" : "portable I/O";
+            Console.WriteLine($"PASS reopen: exact recording and selected frame, additive fields, major rejection, truncation, {os}, conflicts, retry, wrap, and both rename interruptions");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = prior;
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static void Compare(FrozenCapture data, CaptureReader read)
+    {
+        var m = read.Manifest;
+        Check(m.CaptureId == data.LastSegment.CaptureId.ToString("N") && m.SessionId == data.LastSegment.SessionId.ToString("N") &&
+            m.Generation == data.LastSegment.Generation && m.Hash == data.ScriptsHash && m.Scenario == Label &&
+            read.Timebase.Equals(data.Timebase) && m.Start == data.StartTicks && m.End == data.CutoffTicks &&
+            m.TriggerTicks == data.TriggerTicks && m.Trigger == data.Trigger.ToString() && m.Completion == data.Completion.ToString() &&
+            m.ShortPrehistory == data.ShortPrehistory && m.TailFrameDrops == data.TailFrameDrops, "Manifest mismatch.");
+        Check(read.Selected?.Number == 2 && read.Selected.Value.Segment.PossibleFrameMisalignment &&
+            read.Statistics.Hitches == 1 && read.Statistics.Median == 103333 && read.Statistics.Maximum == 500001 &&
+            read.Frames.Count == data.Frames.Count && read.Markers.Count == data.Markers.Count &&
+            read.Memory.Count == data.Memory.Count && read.Trends.Count == data.Trends.Count &&
+            read.Gpu.Count == data.Gpu.Count && m.Counters.Length == 15, "Retention or selection mismatch.");
+        for (int i = 0; i < read.Frames.Count; i++)
+        {
+            var a = data.Frames[i];
+            var b = read.Frames[i];
+            Check(a.Number == b.Number && a.Segment.Number == b.Segment.Number && a.Segment.Boundary == b.Segment.Boundary &&
+                a.StartTicks == b.StartTicks && a.EndTicks == b.EndTicks && a.IsHitch == b.IsHitch &&
+                a.Mission.Equals(b.Mission) && a.Counters.Equals(b.Counters), "Frame mismatch.");
+        }
+        for (int i = 0; i < read.Markers.Count; i++)
+        {
+            var a = data.Markers[i];
+            var b = read.Markers[i];
+            Check(a.Segment.Number == b.Segment.Number && a.Ticks == b.Ticks && a.Kind == b.Kind, "Marker mismatch.");
+        }
+        for (int i = 0; i < read.Memory.Count; i++)
+        {
+            var a = data.Memory[i];
+            var b = read.Memory[i];
+            Check(a.Ticks == b.Ticks && a.Segment.Number == b.Segment.Number && a.Counters.Equals(b.Counters), "Memory mismatch.");
+        }
+        for (int i = 0; i < read.Trends.Count; i++)
+        {
+            var a = data.Trends[i];
+            var b = read.Trends[i];
+            Check(a.Segment.Number == b.Segment.Number && a.Minute == b.Minute && a.FrameCount == b.FrameCount &&
+                a.TotalFrameTicks == b.TotalFrameTicks && a.WorstFrameTicks == b.WorstFrameTicks && a.Hitches == b.Hitches &&
+                a.MinManagedUsedBytes == b.MinManagedUsedBytes && a.MaxManagedUsedBytes == b.MaxManagedUsedBytes, "Trend mismatch.");
+        }
+        for (int i = 0; i < read.Gpu.Count; i++) Check(data.Gpu[i].Equals(read.Gpu[i]), "GPU mismatch.");
+    }
+
+    private static void LongHistory(string root)
+    {
+        long now = 0;
+        using var session = new CaptureSession(new SessionClock(() => now, 1, DateTimeOffset.UnixEpoch));
+        session.StartCapture();
+        for (int i = 0; i < 7261; i++)
+        {
+            now = i;
+            session.History!.RecordMemory(now, i);
+            session.Mark();
+        }
+        session.Stop();
+        var read = CaptureReader.Open(Save(session, root, selection: null));
+        Check(read.Memory.Count == 7200 && read.Memory.Overwritten == 61 && read.Memory[0].ManagedUsedBytes == 61 &&
+            read.Markers.Count == 512 && read.Markers.Overwritten == 6749 && read.Markers[0].Ticks == 6749 &&
+            read.Trends.Count == 120 && read.Trends.Overwritten == 2 && read.Trends[0].Minute == 2 &&
+            read.Trends[119].MaxManagedUsedBytes == 7260, "Long-run memory, trend, or marker retention changed.");
+    }
+
+    private static void UnloadWhileQueued(string root)
+    {
+        using var session = Recording();
+        var capture = session.Frozen!;
+        WaitCallback? queued = null;
+        var writer = new CaptureWriter(enqueue: work => { queued = work; return true; });
+        var pending = writer.ExportAsync(session, capture.LastSegment.CaptureId, root, Label, 2);
+        session.Dispose();
+        Check(session.State == CaptureState.Disposed && session.Frozen == null, "Session held the pending export.");
+        queued!(null);
+        Compare(capture, CaptureReader.Open(pending.GetAwaiter().GetResult()));
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void Denied(CaptureSession session, string root)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "denied"));
+        var restricted = folder.GetAccessControl();
+        using var identity = WindowsIdentity.GetCurrent();
+        var rule = new FileSystemAccessRule(identity.User!, FileSystemRights.CreateDirectories, AccessControlType.Deny);
+        restricted.AddAccessRule(rule);
+        folder.SetAccessControl(restricted);
+        try { Throws<UnauthorizedAccessException>(() => Save(session, folder.FullName)); }
+        finally
+        {
+            restricted.RemoveAccessRuleSpecific(rule);
+            folder.SetAccessControl(restricted);
+        }
+        Check(session.State == CaptureState.Frozen, "Denied write released the recording.");
+        Compare(session.Frozen!, CaptureReader.Open(Save(session, folder.FullName)));
+    }
+
+    private sealed class CompetingPublisher : PublicationFiles
+    {
+        internal string Final = "";
+        internal readonly HashSet<string> Stages = new();
+        internal int Attempts;
+        internal override void Publish(string partial, string final)
+        {
+            Stages.Add(Path.GetFileName(partial));
+            if (++Attempts == 1)
+            {
+                Final = final;
+                Directory.CreateDirectory(final);
+                File.WriteAllText(Path.Combine(final, "owner"), "other");
+            }
+            base.Publish(partial, final);
+        }
+    }
+
+    private static void Interrupt(string root, string moment, int expected)
+    {
+        string stage = Path.Combine(root, moment);
+        var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
+        info.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
+        info.ArgumentList.Add("--interrupt-test-writer");
+        info.ArgumentList.Add(stage);
+        info.ArgumentList.Add(moment);
+        using var child = Process.Start(info)!;
+        if (!child.WaitForExit(30000))
+        {
+            child.Kill();
+            child.WaitForExit();
+            throw new InvalidDataException("Disposable writer timed out.");
+        }
+        Check(child.ExitCode == expected, "Writer did not exit at " + moment);
+        var folder = Directory.GetDirectories(Path.Combine(stage, "PerformanceAnalyzer", "Captures")).Single();
+        var path = Directory.GetDirectories(folder).Single();
+        if (moment == "before")
+        {
+            Check(path.EndsWith(".partial") && !CaptureReader.Published(folder).Any() && Directory.GetFiles(path).Length == 7,
+                "Staging became visible before publication.");
+            Throws<InvalidDataException>(() => CaptureReader.Open(path));
+        }
+        else
+        {
+            var read = CaptureReader.Open(CaptureReader.Published(folder).Single());
+            Check(read.Frames.Count == 2 && read.Selected?.Number == 2 && read.Markers.Count == 4, "Post-rename data lost.");
+        }
+    }
+
+    internal static void InterruptChild(string stage, string moment)
+    {
+        using var session = Recording();
+        Save(session, stage, writer: new CaptureWriter(new ExitAtRename(moment)));
+        throw new InvalidDataException("Interrupt point missed.");
+    }
+
+    private sealed class ExitAtRename(string moment) : PublicationFiles
+    {
+        internal override void Publish(string partial, string final)
+        {
+            if (moment == "before") Environment.Exit(86);
+            base.Publish(partial, final);
+            if (moment == "after") Environment.Exit(87);
+        }
+    }
+
+    // No filler files. One ordinary bounded recording must exceed a fresh tiny filesystem.
+    internal static void Capacity(string scratch, string retry)
+    {
+        using var session = Recording(4096);
+        var data = session.Frozen!;
+        var error = Throws<IOException>(() => Save(session, scratch, selection: 100));
+        int code = error.HResult & 65535;
+        Check((OperatingSystem.IsLinux() ? code == 28 : code == 112) &&
+            session.State == CaptureState.Frozen && session.Frozen == data, "Expected an actual disk-full error.");
+        string parent = Path.Combine(scratch, "PerformanceAnalyzer", "Captures", session.Id.ToString("N"));
+        Check(!CaptureReader.Published(parent).Any(), "Partial capture visible after disk full.");
+        var restored = CaptureReader.Open(Save(session, retry, selection: 100));
+        Check(restored.Selected?.Number == 100 && restored.Frames.Count == 4096 &&
+            restored.Manifest.CaptureId == data.LastSegment.CaptureId.ToString("N"), "Wrong retry after disk full.");
+        Console.WriteLine($"PASS capacity: OS error {code}, no published capture, original frozen ID, 4096 frames, and selected frame 100 after retry");
+    }
+}
