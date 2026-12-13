@@ -15,7 +15,11 @@ namespace Sounding
         private readonly T[] items;
         private int first;
 
-        internal HistoryRing(int capacity) => items = new T[capacity];
+        internal HistoryRing(int capacity, long overwritten = 0)
+        {
+            items = new T[capacity];
+            Overwritten = overwritten;
+        }
 
         public int Count { get; private set; }
         internal bool Full => Count == items.Length;

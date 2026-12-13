@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect thirteen `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect fourteen `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Replay the capture timeline
 
@@ -152,6 +152,37 @@ The writer accepts a BepInEx root and creates `PerformanceAnalyzer/Captures/<ses
 | `summary.csv` | Spreadsheet-safe scenario, retained frame count, total duration, nearest ranks, maximum, above-budget count, and hitch count |
 
 A missing counter carries its reason beside the empty value. A mission status explains unavailable mission time or speed. Achieved speed also requires an uninterrupted baseline. No qualified unit count, Linux RSS, detailed probes, or calibrated method data are available at this stage. The interactive export controls and retail checks belong to [phase 1.5](https://github.com/SEARATS/Sounding/issues/19).
+
+## Reopen a capture offline
+
+Use .NET 10 from the repository root. The [reader](../src/Sounding/CaptureReader.cs) uses the same plain records as the plugin. The test program can create a synthetic example or inspect an existing completed capture without installing Sea Power.
+
+```powershell
+dotnet build tests/Sounding.Tests/Sounding.Tests.csproj -c Release
+$tests = 'tests/Sounding.Tests/bin/Release/net10.0/Sounding.Tests.dll'
+dotnet $tests --reopen
+$example = dotnet $tests --sample artifacts/example
+dotnet $tests --open $example
+```
+
+Expect two frames, one hitch, four markers, two memory samples, and two independent GPU observations. The selected frame is number 2 in segment 2 with `update_fallback`. Its half-open interval is [1010343, 1060343) microseconds. The median is 103,333 ticks, and p95 and p99 are both 500,001 ticks at 10 MHz. Open the directory containing `manifest.json`. Preserve its capture ID as the folder name when copying between machines.
+
+The [reopen fixture](../tests/Sounding.Tests/ReopenFixture.cs) checks empty and wrapped captures, a later minor schema with additive fields, a future major, truncated data, missing reasons, name conflicts, and retries. On Windows it temporarily denies subdirectory creation in a new fixture directory and holds an exclusive file handle to exercise a sharing violation. Separate disposable writers exit immediately before and after rename. Only the second capture should be discoverable and readable. A conflicting export must leave the original files intact. [Task 1.4c](https://github.com/SEARATS/Sounding/issues/18)
+
+### Test actual space exhaustion
+
+On Linux with .NET 10 and unprivileged mount namespaces available, build the test project and run the following from the checkout. The private mount disappears on exit. The fixture submits one recording without filler files, checks for an OS disk-full error, and retries the same recording on the larger filesystem.
+
+```sh
+mkdir -p artifacts
+unshare --user --map-root-user --mount --propagation private -- sh -ec '
+  tiny=$(mktemp -d "$PWD/artifacts/tiny.XXXXXXXX")
+  mount -t tmpfs -o size=64k,nodev,nosuid,noexec tmpfs "$tiny"
+  dotnet tests/Sounding.Tests/bin/Release/net10.0/Sounding.Tests.dll --capacity "$tiny" "$PWD/artifacts/retry"
+'
+```
+
+Expect error 28, no published directory from the failed attempt, and 4,096 retained frames with frame 100 selected after retry. The Windows fixture injects disk-full errors at specific stream operations. The separate bounded filesystem test exercises the actual capacity limit. These checks cover offline file handling. Retail export and reopen on both rigs remain part of [task 1.5c](https://github.com/SEARATS/Sounding/issues/22).
 
 ## Check Keel startup and teardown
 
