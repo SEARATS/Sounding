@@ -12,6 +12,12 @@ internal static class PanelFixture
     {
         CheckMarkup();
         CheckPlacement();
+        WindowTransfer transfer = default;
+        Check(transfer.Wait(true, false) && !transfer.Wait(true, false),
+            "A missing destination must recover after one refresh.");
+        transfer = default;
+        Check(!transfer.Wait(false, false) && !transfer.Wait(true, true) && transfer.Wait(true, false),
+            "Close or monitor loss waited for a transfer.");
         CheckInput();
         string root = Scratch();
         try { CheckControls(root); }
@@ -23,7 +29,7 @@ internal static class PanelFixture
     {
         var assembly = typeof(PanelFixture).Assembly;
         XName name = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name";
-        foreach (string view in new[] { "Panel", "Shell", "Indicator", "Overlay" })
+        foreach (string view in new[] { "Panel", "Shell", "Indicator", "Overlay", "HostItem", "TitleButtons" })
         {
             using var resource = assembly.GetManifestResourceStream("Sounding." + view + ".xaml");
             var document = XDocument.Load(resource!);
@@ -43,6 +49,22 @@ internal static class PanelFixture
                     CheckColumn(lane + "Peak", "2");
                 }
             }
+            if (view == "Shell")
+            {
+                Check(!document.Descendants().Any(e => (string?)e.Attribute("TargetName") == "TitleButtons" &&
+                    (string?)e.Attribute("Value") == "Collapsed"), "Locked views must still construct title buttons.");
+                var slot = document.Descendants().Single(e => (string?)e.Attribute(name) == "TitleButtons");
+                Check(slot.Name.LocalName == "ContentPresenter" && (string?)slot.Attribute("Grid.Column") == "1" &&
+                    (string?)slot.Attribute("ContentTemplate") == "{TemplateBinding ButtonsTemplate}",
+                    "The header needs a dedicated button presenter for AGI.");
+            }
+            if (view == "TitleButtons")
+            {
+                var close = document.Descendants().Single(e => (string?)e.Attribute(name) == "CloseButton");
+                Check(close.Name.LocalName == "Button" && close.Parent?.Name.LocalName == "StackPanel" &&
+                    (string?)close.Parent.Attribute("Orientation") == "Horizontal",
+                    "The close button needs a shared row for optional title commands.");
+            }
             if (view != "Panel") continue;
             foreach (string key in new[] { "Summary", "Frame", "CpuMain", "Draws", "Managed", "Marker" })
                 CheckColumn(key, "1");
@@ -50,7 +72,7 @@ internal static class PanelFixture
                 CheckColumn(key, "4");
             var buttons = document.Descendants().Where(e => e.Name.LocalName == "Button")
                 .Select(b => b.Attribute(name)!.Value);
-            Check(buttons.Order().SequenceEqual(Enum.GetNames<ViewCommand>().Skip(1).Order()), "Panel commands changed.");
+            Check(buttons.Order().SequenceEqual(Enum.GetNames<ViewCommand>().Skip(1).Take((int)ViewCommand.Discard).Order()), "Panel commands changed.");
         }
     }
 
@@ -157,8 +179,27 @@ internal static class PanelFixture
         Click(ViewCommand.Overlay);
         Click(ViewCommand.Place);
         Click(ViewCommand.Mark);
+        Click(ViewCommand.CloseIndicator);
+        Click(ViewCommand.CloseIndicator);
+        Check(!panel.Views.ShowIndicator(session) && session.IsSampling, "Indicator close stopped recording.");
+        Click(ViewCommand.ClosePanel);
+        now += 250;
+        Check(panel.Refresh(session) == CaptureView.Overlay, "A hidden indicator was refreshed.");
         Click(ViewCommand.Panel);
+        now += 250;
+        Check(panel.Refresh(session) == (CaptureView.Panel | CaptureView.Overlay) && panel.Target == old,
+            "Reopening the panel restored the indicator or changed the recording.");
+        Click(ViewCommand.Indicator);
+        now += 250;
+        Check((panel.Refresh(session) & CaptureView.Indicator) != 0 && session.IsSampling,
+            "The panel did not restore the indicator during recording.");
+        Click(ViewCommand.Place);
+        Click(ViewCommand.ClosePanel);
+        Click(ViewCommand.ClosePanel);
         Check(!panel.Placing && panel.Views.OverlayVisible && session.IsSampling, "Hiding stopped capture.");
+        Click(ViewCommand.CloseOverlay);
+        Click(ViewCommand.CloseOverlay);
+        Check(!panel.Visible && panel.Views.ShowIndicator(session), "Overlay close affected another view.");
         source.SampleFrame(now, now += 31);
         source.SampleFrame(now, now += 10);
         source.SampleFrame(now, now += 16);
@@ -170,11 +211,17 @@ internal static class PanelFixture
         panel.Refresh(session);
         long? Selected() => panel.Views.Selected(session)?.Number;
         Check(Selected() == 3 && session.Frozen!.Markers.Count >= 4, "Default review or visibility markers missing.");
+        Click(ViewCommand.Overlay);
+        Click(ViewCommand.Place);
+        panel.LeaveMission(session);
+        Check(!panel.Visible && !panel.Placing && Selected() == 3 && session.State == CaptureState.Frozen,
+            "Mission exit covered the menu or released the selected capture.");
+        Click(ViewCommand.Panel);
         Click(ViewCommand.Worst);
         Check(Selected() == 1, "Lost the slowest frame.");
         Click(ViewCommand.Next);
         Click(ViewCommand.Export);
-        Click(ViewCommand.Panel);
+        Click(ViewCommand.ClosePanel);
         Click(ViewCommand.Panel);
         now += 250;
         panel.Refresh(session);
@@ -194,6 +241,17 @@ internal static class PanelFixture
         Check(session.IsSampling && Selected() == null, "Stale command reached the new capture.");
         now += 250;
         panel.Refresh(session);
+        panel.Apply(ViewCommand.CloseIndicator, old, startup, StartupGate.Ready, false, root);
+        Check(panel.Views.ShowIndicator(session), "Stale close hid a new indicator.");
+        Click(ViewCommand.CloseIndicator);
+        Click(ViewCommand.Cancel);
+        now += 250;
+        panel.Refresh(session);
+        Click(ViewCommand.Arm);
+        now += 250;
+        panel.Refresh(session);
+        Check(panel.Views.ShowIndicator(session) && panel.Target != panel.Views.HiddenIndicator,
+            "New recording inherited a dismissed indicator.");
         Click(ViewCommand.Cancel);
         Check(session.State == CaptureState.Idle, "Cancel did not return to idle.");
     }
