@@ -3,6 +3,19 @@ using BepInEx.Configuration;
 
 namespace Sounding
 {
+    // A transfer gets one layout interval before we recover in the game.
+    // Closing, resetting, and losing a monitor must take effect immediately.
+    internal struct WindowTransfer
+    {
+        private bool waited;
+        internal bool Wait(bool visible, bool recover)
+        {
+            if (!visible || recover || waited) return false;
+            waited = true;
+            return true;
+        }
+    }
+
     // Positions are in Noesis host units. Store the right edge preference separately
     // from the resolved coordinate so changing the viewport never saves a clamped X.
     internal sealed class ViewPlacement

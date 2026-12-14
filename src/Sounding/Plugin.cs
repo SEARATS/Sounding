@@ -121,7 +121,7 @@ namespace Sounding
             try
             {
                 var captures = session.Captures;
-                if (!captures.IsSampling && panel?.Visible != true)
+                if (panel?.Visible != true && (!captures.IsSampling || panel?.Views.ShowIndicator(captures) == false))
                 {
                     if (windows != null) ReleaseWindows();
                     return;
@@ -253,7 +253,12 @@ namespace Sounding
 
         private void OnDestroy() => ReleaseSession();
 
-        private void OnApplicationQuit() => ReleaseSession();
+        private void OnApplicationQuit()
+        {
+            // Other mods may already have dismantled a second Noesis view.
+            windows?.Abandon();
+            ReleaseSession();
+        }
 
         private void ReleaseSession()
         {

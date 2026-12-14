@@ -41,6 +41,7 @@
         <Grid>
             <TextBlock x:Name="Status" FontSize="20" Foreground="#72E2CD"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="Indicator" MinWidth="123" Content="Show indicator"/>
                 <Button x:Name="Overlay" MinWidth="114" Content="Show overlay"/>
                 <Button x:Name="Panel" Content="Hide"/>
             </StackPanel>

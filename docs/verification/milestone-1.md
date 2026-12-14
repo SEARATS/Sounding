@@ -98,6 +98,23 @@ An actual 64 KiB tmpfs capacity limit returned error 28. Retry on larger storage
 
 On Windows x64 with .NET SDK 10.0.402, the Release build at `020bb589e8f497cacd13f8acc4ae105085b337e7` passed all 15 offline checks and ten additional view runs. Four shared updates covered the first second. The first 20 intervals gave 80 FPS, and a 60 ms hitch survived a faster frame in the same column. Switching to fallback cleared the graph until a new interval yielded 50 FPS. The warmed model made 39 updates in 10,000 polls at 1,001 Hz with zero managed bytes on the calling thread. Hidden idle views skipped the clock.
 
-Frame 2 stayed selected across hide, reopen, and a queued export. The offline reader agreed. After Finish and re-arm, all five histories became collectible with the model still reachable. This checkpoint covered the model only. The [native review case](planned-tests.md#open-cases-and-evidence) remains part of [task #20](https://github.com/SEARATS/Sounding/issues/20). [PR #83 and reproduction commands](https://github.com/SEARATS/Sounding/pull/83)
+Frame 2 stayed selected across hide, reopen, and a queued export. The offline reader agreed. After Finish and re-arm, all five histories became collectible with the model still reachable. This checkpoint covered the model only. The [native review case](planned-tests.md#open-cases-and-evidence) was completed in [the next check](#15a--native-views-and-frozen-review). [PR #83 and reproduction commands](https://github.com/SEARATS/Sounding/pull/83)
 
 `Sounding.dll` SHA-256 `f84ead18ef805549307a7fde75a396daf7456ae7b62ed679307e2b33ba2da81d`
+
+## 1.5a · Native views and frozen review
+
+[Task #20](https://github.com/SEARATS/Sounding/issues/20) · [PR #85 and reproduction steps](https://github.com/SEARATS/Sounding/pull/85)
+
+At `858037d7bcd6a2d52e246a6ac762117b3ffe89d1`, SDK 10.0.402 on Windows x64 passed 17 Release checks, five repeats each for the views, panel, and GPU clock, and eight offline reads. The shared model counted four updates in one second and zero managed bytes over 10,000 warmed polls. The markup fixture checked the final **Not implemented** label. This static wording was the only runtime change after the last paired guest run.
+
+Both guests used Steam, Intro 01 Red Sea Breakout, Sea Power 0.9.3-261116 x64, D3D11, Keel 0.9.0, BepInEx 5.4.23.2, and Rigging 1.0.1 at 1920 × 1080. The configurations were Windows 11 Pro 26300 and Ubuntu 26.04.1 on Wayland with GE-Proton11-16, WineD3D, and Mesa 26.0.8 D3D12. The game scripts SHA-256 was `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`.
+
+- On tree `e1fc20ce2e09ea3752853122c070b2657ed147fa`, closing and reopening review during a held export preserved frame 704 on Windows and 425 on Ubuntu through publication and offline reopen. Finish and Discard stayed disabled during the write. All five histories became collectible after Finish and re-arm with the old window still reachable. Both compact displays let clicks through during play.
+- On tree `90c90bb0d5f020175bc6b0b7969e126196d4d1b5`, recording continued while the panel was hidden. Windows showed 59.9 FPS and 16.7 / 17.4 ms frame median / peak. Ubuntu showed 38.5 FPS and 24.2 / 75.6 ms. The valid five-second timing statistics matched the retained observations. The affected Wine clock showed a warning and blank GPU cells. Both UTC folder prefixes matched recording start, and frames 1,160 and 318 reopened respectively. These instrumented runs did not measure game pacing.
+
+| Build | Sounding.dll SHA-256 |
+|---|---|
+| Held export and reopen | `8bb3945bf50487aea70a093358adba16a12a3de6d9223cb96bdcd306b2bbc684` |
+| Grid, medians, and UTC folders | `260b4f61d47bcbcf5192b972cc5811d2f716d936a2b4ad2201c3ef60d693f01f` |
+| Final offline build | `878448d6c3e7a9b1db75204472a881d2d5fa0fb99722f0339a5778e6a6472455` |
