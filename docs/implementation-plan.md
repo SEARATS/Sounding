@@ -9,7 +9,7 @@ Sounding ships as one optional Keel companion. The four milestones below follow 
 | 1 · Capture a trustworthy retail baseline | 5 | 15 | A reopened retail capture from each rig |
 | 2 · Run repeatable captures without opening the panel | 3 | 9 | Two successive captures and an interrupted-run recovery |
 | 3 · Find a costly mod and trace its methods | 4 | 12 | A blind hitch investigation and a verified method |
-| 4 · Qualify memory investigations and release v1 | 4 | 12 | A qualified release with per-environment evidence |
+| 4 · Qualify memory investigations and release v1 | 4 | 13 | A qualified release with per-environment evidence |
 
 ## Working from a task issue
 
@@ -79,7 +79,7 @@ After 1.3, 1.4. The baseline mission, reopened capture, and window checks pass o
 
 - **1.5a · Build the overlay, recording indicator, controls, and frozen review.** Compute FPS from valid intervals in the current segment and preserve spikes between refreshes. Exercise the shared four-updates-per-second content budget. Verify that hiding a window preserves the capture and reopening review restores the frozen selection. *Verify offline and on a retail rig.* [Task 1.5a](https://github.com/SEARATS/Sounding/issues/20) · [Initial offline checks](building.md#check-the-capture-view-model)
 - **1.5b · Qualify placement and input for every initial window.** Test native placement, Alternative Game Interface, Pop-Out, and both mods together. Check click-through, drag ownership, reset, layout recall, resolution and scale changes, monitor loss, and recovery of selection and controls. *Verify on a retail rig.* *After 1.5a.*
-- **1.5c · Run the baseline acceptance scenario on both rigs.** Warm a mission, mark speed changes, return to the menu, and reopen the export. Establish matched absent and installed-idle pacing traces, then measure global capture with the overlay hidden and visible. Use PresentMon on Windows and a qualified per-frame source on Proton. Exercise known bottlenecks, ties, frame caps, absent or delayed counters, and expiration of stale diagnoses. *Verify on both retail rigs.* *After 1.5a.*
+- **1.5c · Run the baseline acceptance scenario on both rigs.** Warm a mission, mark speed changes, return to the menu, and reopen the export. Establish matched absent and installed-idle pacing traces, then measure global capture with the overlay hidden and visible. Use PresentMon on Windows and a qualified per-frame source on Proton. Check pacing under a frame cap. Verify FPS and graph statistics when readings are missing, arrive late, or cross a segment boundary. Keep **Bottleneck   Not implemented** until [4.2d](https://github.com/SEARATS/Sounding/issues/87). *Verify on both retail rigs.* *After 1.5a.* [Task 1.5c](https://github.com/SEARATS/Sounding/issues/22) · [Baseline procedure](building.md#qualify-the-retail-baseline)
 
 [Compact live overlay](design/performance-analyzer-design.md#compact-live-overlay) · [Window placement and UI mod compatibility](design/performance-analyzer-design.md#window-placement-and-ui-mod-compatibility) · [Comparison and acceptance](design/performance-analyzer-design.md#comparison-and-acceptance)
 
@@ -188,6 +188,7 @@ After M3. The comparison view reports differences and uncertainty consistently w
 - **4.2a · Check capture comparability.** Surface game hash, environment, scenario, graphics settings, requested speed, and coverage differences. Compare deltas only for compatible metric definitions and scopes. Treat missing platform fields in older captures as unknown. *Verify with offline fixtures.*
 - **4.2b · Produce per-run regression statistics.** Use fresh, warmed processes and alternate matched runs. Report p95, p99, hitches, checkpoint deltas, and absolute and percentage changes. Leave zero-baseline percentages blank and flag changes within the spread of at least three paired runs. *Verify offline and on a retail rig.* *After 4.2a.*
 - **4.2c · Deliver side-by-side review and a shareable summary.** Match exact keys within identical binaries and label unique GUID/signature matches across versions. Open Windows and Proton files in either reader and verify that incompatible counters are excluded from deltas. *Verify offline and on a retail rig.* *After 4.2b.*
+- **4.2d · Implement and qualify live bottleneck diagnosis.** Validate sustained main-thread, render-thread, and GPU limits against known workloads for each supported counter set. Separate active work from waits. Show **Undetermined** for ties, pacing waits, missing evidence, and unaligned timing. Clear stale results on expiry and segment changes. *Verify offline and on both retail rigs.* *After 4.2a.* [Task 4.2d](https://github.com/SEARATS/Sounding/issues/87) · [Compact live overlay](design/performance-analyzer-design.md#compact-live-overlay)
 
 [Comparison and acceptance](design/performance-analyzer-design.md#comparison-and-acceptance) · [Capture format and external tools](design/performance-analyzer-design.md#capture-format-and-external-tools)
 
