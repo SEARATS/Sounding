@@ -90,7 +90,7 @@ On Windows x64 with .NET SDK 10.0.402, the Release build at `38e7489dce4d0658d69
 
 On Windows x64 with .NET SDK 10.0.402, the Release build at `4e4a8edf656314986d26cfb114fefdfda74fa1eb` passed all 14 offline checks. The Windows and WSL Ubuntu x64 .NET 10.0.13 readers agreed on the selected frame, marker sequence, missing reasons, and original ticks. A new minor schema with additive fields opened, and an incompatible major was rejected. Windows exercised denied writes and a sharing violation. A disposable writer interrupted immediately before rename left only hidden staging data. A second interrupted after rename left a readable export. Conflicting names preserved the earlier files.
 
-An actual 64 KiB tmpfs capacity limit returned error 28. Retry on larger storage kept the same ID, 4,096 frames, and selection 100. Windows reopened that Linux-written capture. One WSL Windows-mount staging attempt returned access denied. Six more writer and six reader runs on that mount passed. The cause of that single error remains unknown. Retail export and reopen on both rigs remain for [task 1.5c](https://github.com/SEARATS/Sounding/issues/22). [Task #18](https://github.com/SEARATS/Sounding/issues/18) · [PR #82 and reproduction commands](https://github.com/SEARATS/Sounding/pull/82)
+An actual 64 KiB tmpfs capacity limit returned error 28. Retry on larger storage kept the same ID, 4,096 frames, and selection 100. Windows reopened that Linux-written capture. One WSL Windows-mount staging attempt returned access denied. Six more writer and six reader runs on that mount passed. The cause of that single error remains unknown. [Task 1.5c](#15c--retail-baseline-and-reopen) later verified retail export and reopen on both rigs. [Task #18](https://github.com/SEARATS/Sounding/issues/18) · [PR #82 and reproduction commands](https://github.com/SEARATS/Sounding/pull/82)
 
 `Sounding.dll` SHA-256 `d56af1047332fa1308541a5521f2d6fd72dbd6fe14b631ced13e3d29b32f19b3`
 
@@ -136,3 +136,20 @@ The 72% background trial lost contrast. The warmed brush loop measured zero mana
 
 - `Sounding.dll` SHA-256 `8c7a0744df9c0b327fbe10c19af0cb4638d0b14b22dcf405db0b881c105353c9`
 - `Seapower-Scripts.dll` SHA-256 `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`
+
+## 1.5c · Retail baseline and reopen
+
+[Task #22](https://github.com/SEARATS/Sounding/issues/22) · [PR #88, reader results, and pacing tables](https://github.com/SEARATS/Sounding/pull/88) · [Baseline procedure](../building.md#qualify-the-retail-baseline)
+
+The tested tree was `5fbf765c77a13b5b32102370571c8d7a48e33dfa` plus the five documentation edits in `3ab9d1e705ec4f1301ed4af92e2478d72acd0bde`. SDK 10.0.402 passed 17 Release checks and seven targeted modes. Both rigs used the [1.5b package, game hash, and configurations](#15b--window-placement-input-and-recovery) with native views, one display, a 60 FPS target, and VSync off. These results predate the mission clock recovery fix.
+
+In Intro 01 Red Sea Breakout, both guests recorded pause, 1×, and 2× play. A separate recording failed the draw-call reader and started a new segment on the primary heartbeat. All four exports reopened on the originating guest and the host with matching capture IDs, UTC starts, markers, selected intervals, and segments. The overlay’s FPS, medians, and peaks agreed with the recorded observations.
+
+| Guest | Mission frame / total | Fault frame / total in capture | Draws marked `ReadFailed` | GPU observations |
+|---|---:|---:|---:|---|
+| Windows 11 Pro 26300 | 336 / 439 | 338 / 451 | 407 | 880 positive receipts and 10 sentinels |
+| Ubuntu 26.04.1, GE-Proton11-16 | 52 / 127 | 133 / 298 | 268 | 425 sentinels with the Wine clock warning |
+
+The Ubuntu mission’s 59.5357 ms hitch triggered the automatic tail. Both fault recordings kept CPU timing, batches, and triangles, and retained the segment 2 selection into mission two. On Windows, the second load logged a null map texture and the Tactical Display lacked terrain in the retained screenshot. Review and exit worked. The control used different dwell times. The cause remains open under [#64](https://github.com/SEARATS/Sounding/issues/64).
+
+Three matched sets per rig yielded 5,028 Windows DXGI intervals and 3,350 Ubuntu Mesa intervals. Each fresh process contributed seven measured seconds. On Ubuntu, hidden recording increased median paired p95 and p99 over idle by 0.70 and 1.00 ms. On Windows, showing the overlay increased median paired p99 by 0.3647 ms within run variation. [#63](https://github.com/SEARATS/Sounding/issues/63) owns the sustained, uncapped comparison.

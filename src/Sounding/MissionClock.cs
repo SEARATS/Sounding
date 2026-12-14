@@ -93,7 +93,9 @@ namespace Sounding
     internal sealed class MissionClock : IDisposable
     {
         private readonly Task<MissionBinding> binding;
-        private MissionReading previous;
+        private MissionStatus previousStatus;
+        private float? previousRequested;
+        private double? lastValidSeconds;
         private bool inMission, sceneChanged;
         private long start;
         private double baseline;
@@ -127,13 +129,17 @@ namespace Sounding
                 new MissionReading(binding.IsCompleted ? MissionStatus.BindingFailed : MissionStatus.Identifying);
             change = null;
             if (sceneChanged) change = MarkerKind.SceneChanged;
-            else if (reading.Seconds < previous.Seconds) change = MarkerKind.ClockReset;
-            else if (previous.Status != MissionStatus.Unavailable &&
-                (previous.Status != reading.Status || previous.Requested != reading.Requested))
+            else if (reading.Seconds < lastValidSeconds) change = MarkerKind.ClockReset;
+            else if (previousStatus != MissionStatus.Unavailable &&
+                (previousStatus != reading.Status || previousRequested != reading.Requested))
                 change = MarkerKind.MissionChanged;
 
+            // A failed read breaks the rate baseline, but a rewind is still detectable within the same scene.
+            if (sceneChanged || reading.Status != MissionStatus.ReadFailed)
+                lastValidSeconds = reading.Seconds;
             sceneChanged = false;
-            previous = reading;
+            previousStatus = reading.Status;
+            previousRequested = reading.Requested;
             if (gap || change.HasValue) playing = false;
             if (reading.Status != MissionStatus.Playing) return reading;
             if (!playing)
