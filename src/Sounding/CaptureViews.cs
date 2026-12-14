@@ -13,6 +13,10 @@ namespace Sounding
         private Guid selectionOwner;
         private long? selectedNumber;
 
+        internal Guid HiddenIndicator { get; set; }
+        internal bool ShowIndicator(CaptureSession session) =>
+            session.IsSampling && (HiddenIndicator == Guid.Empty || HiddenIndicator != session.CurrentSegment?.CaptureId);
+
         internal bool OverlayVisible { get; set; }
         internal bool PanelVisible { get; set; }
         internal CaptureState State { get; private set; }
@@ -25,7 +29,7 @@ namespace Sounding
         // Input and painting can continue independently between refreshes.
         internal CaptureView Refresh(CaptureSession session)
         {
-            CaptureView visible = session.IsSampling ? CaptureView.Indicator : CaptureView.None;
+            CaptureView visible = ShowIndicator(session) ? CaptureView.Indicator : CaptureView.None;
             if (OverlayVisible) visible |= CaptureView.Overlay;
             if (PanelVisible) visible |= CaptureView.Panel;
             if (visible == CaptureView.None) return CaptureView.None;

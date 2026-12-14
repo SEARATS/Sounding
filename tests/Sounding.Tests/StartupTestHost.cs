@@ -10,6 +10,7 @@ namespace Sounding
         internal string? Scenario => null;
         internal void Paint(CapturePanel model, CaptureSession session, CaptureView due) { _ = config; Last = this; }
         internal void Reset() { }
+        internal void Abandon() { }
         public void Dispose() { if (Last == this) Last = null; }
     }
 

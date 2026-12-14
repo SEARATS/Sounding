@@ -5,8 +5,9 @@ namespace Sounding
 {
     internal enum ViewCommand
     {
-        None, Panel, Overlay, Place, Reset, Budget, Arm, Mark, Freeze, Stop, Cancel,
-        Previous, Next, Worst, Latest, Export, Finish, Discard
+        None, Panel, Overlay, Indicator, Place, Reset, Budget, Arm, Mark, Freeze, Stop, Cancel,
+        Previous, Next, Worst, Latest, Export, Finish, Discard,
+        ClosePanel, CloseOverlay, CloseIndicator
     }
 
     // A visible control names the recording it was painted for. Apply its command in LateUpdate,
@@ -53,6 +54,13 @@ namespace Sounding
             return due;
         }
 
+        internal void LeaveMission(CaptureSession session)
+        {
+            if (Views.PanelVisible) session.Mark(MarkerKind.PanelHidden);
+            if (Views.OverlayVisible) session.Mark(MarkerKind.OverlayHidden);
+            Views.PanelVisible = Views.OverlayVisible = Placing = false;
+        }
+
         internal static Guid Identity(CaptureSession session) =>
             session.Frozen?.LastSegment.CaptureId ?? session.CurrentSegment?.CaptureId ?? Guid.Empty;
 
@@ -61,6 +69,26 @@ namespace Sounding
         {
             if (gate != StartupGate.Ready && gate != StartupGate.ManualOnly) return;
             var session = startup.Captures;
+            // Title clicks arrive through the same input gate as panel controls. A late
+            // close must never toggle a closed window open or affect a new recording.
+            if (command == ViewCommand.ClosePanel || command == ViewCommand.CloseOverlay ||
+                command == ViewCommand.CloseIndicator)
+            {
+                if (target != Identity(session)) return;
+                if (command == ViewCommand.CloseIndicator)
+                {
+                    if (session.IsSampling) Views.HiddenIndicator = target;
+                    return;
+                }
+                if (command == ViewCommand.CloseOverlay)
+                {
+                    if (Views.OverlayVisible) session.Mark(MarkerKind.OverlayHidden);
+                    Views.OverlayVisible = false;
+                    return;
+                }
+                if (!Views.PanelVisible) return;
+                command = ViewCommand.Panel;
+            }
             if (command == ViewCommand.Panel)
             {
                 Views.PanelVisible = !Views.PanelVisible;
@@ -75,6 +103,10 @@ namespace Sounding
                 case ViewCommand.Overlay:
                     Views.OverlayVisible = !Views.OverlayVisible;
                     session.Mark(Views.OverlayVisible ? MarkerKind.OverlayShown : MarkerKind.OverlayHidden);
+                    return;
+                case ViewCommand.Indicator:
+                    if (session.IsSampling)
+                        Views.HiddenIndicator = Views.HiddenIndicator == target ? Guid.Empty : target;
                     return;
                 case ViewCommand.Place: Placing = !Placing; return;
                 case ViewCommand.Reset: Placing = false; return;
