@@ -2,6 +2,18 @@
 
 The [implementation plan](../implementation-plan.md#milestone-1--capture-a-trustworthy-retail-baseline) defines the milestone exit criteria. This summary records accepted task results and links to their reproduction steps and evidence.
 
+## Milestone exit checks
+
+| Phase | Result on the tested configurations | Evidence |
+|---|---|---|
+| 1.1 · Build and load | Keel loaded the same package on Windows and Ubuntu/Proton. | [Startup and package hashes](#11c--load-the-same-workshop-package-on-windows-and-proton) |
+| 1.2 · Control capture | History stayed bounded. Sampling stopped in Frozen, and Finish released the recording. | [History limits](#12b--implement-bounded-frame-memory-and-trend-history) · [Lifecycle checks](#12c--implement-freeze-stop-cancel-finish-and-discard) · [Retail review](https://github.com/SEARATS/Sounding/pull/85) |
+| 1.3 · Trust the measurements | Each rig kept one frame sequence across a marked fallback gap. An unknown game hash preserved 99 frames and a bookmark per rig. Both panels showed fallback. | [Boundary traces](https://github.com/SEARATS/Sounding/pull/77) · [Unknown hash](https://github.com/SEARATS/Sounding/pull/78) · [Counter limits by rig](#13c--qualify-counters-by-source-units-and-availability) · [Clock and panel retest](#clock-recovery-and-visible-fallback) |
+| 1.4 · Export and reopen | A failed write allowed retry with the same recording. Both rigs and the host reopened the selected mission and fault events. | [Writer recovery](#14c--reopen-a-capture-offline-and-recover-a-failed-export) · [Retail selections](#15c--retail-baseline-and-reopen) |
+| 1.5 · Review a real mission | The initial windows retained their identities through 34 transfers. Both rigs captured, froze, inspected, exported, and reopened a mission event. | [Window matrix](#15b--window-placement-input-and-recovery) · [Baseline and pacing](https://github.com/SEARATS/Sounding/pull/88) |
+
+The remaining [release checks](planned-tests.md#phase-and-milestone-follow-through) include [bottleneck diagnosis](https://github.com/SEARATS/Sounding/issues/87), [sustained overhead](https://github.com/SEARATS/Sounding/issues/63), [Windows map reload](https://github.com/SEARATS/Sounding/issues/64), and [additional desktops and physical monitor loss](https://github.com/SEARATS/Sounding/issues/65).
+
 ## 1.1a · Build the plugin, test assembly, and Workshop package
 
 The clean checkout at `62612b5ae7bc1730b28d54703e7114ac094f30ef` built against installed Sea Power and loader references on a Windows host using .NET SDK `10.0.402` and an empty local NuGet feed. The Release build and package completed with zero warnings and zero errors. The package contained one `Sounding.dll`, and the offline fixture verified its metadata and package contents without launching Sea Power. [Task #4](https://github.com/SEARATS/Sounding/issues/4) · [PR #71 and reproduction commands](https://github.com/SEARATS/Sounding/pull/71)
@@ -153,3 +165,21 @@ In Intro 01 Red Sea Breakout, both guests recorded pause, 1×, and 2× play. A s
 The Ubuntu mission’s 59.5357 ms hitch triggered the automatic tail. Both fault recordings kept CPU timing, batches, and triangles, and retained the segment 2 selection into mission two. On Windows, the second load logged a null map texture and the Tactical Display lacked terrain in the retained screenshot. Review and exit worked. The control used different dwell times. The cause remains open under [#64](https://github.com/SEARATS/Sounding/issues/64).
 
 Three matched sets per rig yielded 5,028 Windows DXGI intervals and 3,350 Ubuntu Mesa intervals. Each fresh process contributed seven measured seconds. On Ubuntu, hidden recording increased median paired p95 and p99 over idle by 0.70 and 1.00 ms. On Windows, showing the overlay increased median paired p99 by 0.3647 ms within run variation. [#63](https://github.com/SEARATS/Sounding/issues/63) owns the sustained, uncapped comparison.
+
+## Clock recovery and visible fallback
+
+[Task 1.3b · #13](https://github.com/SEARATS/Sounding/issues/13) · [PR #89, procedure, and trace excerpts](https://github.com/SEARATS/Sounding/pull/89) · [Offline regression](../building.md#check-the-mission-clock)
+
+At `79c13d8baae0a029562d25031ba8df33fc42f173`, the Windows x64 build with SDK 10.0.402 passed 17 checks and seven targeted modes. The new fixture reproduced a missed rewind on the previous implementation. After the fix, only a same-scene rewind created a reset. A failed first read after a scene change cleared the old clock. Forward and backward recoveries survived export, Finish, and reopen. The warmed loop still made 10,000 reads over 10,000 pulses with zero measured managed allocations.
+
+Each [1.5c rig](#15c--retail-baseline-and-reopen) ran Intro 01 once with the same new DLL and a separate observer. With the mission paused, the observer supplied controlled readings to Sounding, then removed its heartbeat. Each export kept frames 4 and 9 as failed readings with no time or rate. Forward recovery stayed in segment 1. Frame 10 started segment 2 at the rewind, and frame 17 started segment 3 at the fallback switch.
+
+| Rig | Gap at reset | First complete rate after reset | Gap at fallback switch |
+|---|---:|---:|---:|
+| Windows 11 Pro 26300 | 16.6703 ms | 0.999994× | 17.6907 ms |
+| Ubuntu 26.04.1, GE-Proton11-16 | 22.5045 ms | 1.000000× | 31.1998 ms |
+
+Both panels displayed `UpdateFallback` for the latest segment. Frame review showed segment 2 and `ClockReset` at frame 16, then segment 3 and `BoundaryChanged` at frame 29. Both exports reopened on the host with 29 frames, five markers, the same capture ID, and frame 29 selected in segment 3. Ubuntu retained the Wine GPU clock warning. These short checks did not measure pacing.
+
+- `Sounding.dll` SHA-256 `f856f945d1a80ac039d5d659a440bb736aa98f08ae0089fa3256aa17af0ef0a2`
+- `Seapower-Scripts.dll` SHA-256 `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`
