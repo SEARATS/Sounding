@@ -77,6 +77,19 @@ internal static class MissionFixture
         Pulse(0.02, 1);
         Require(Last().Achieved == 1, "Next mission reused earlier readings.");
 
+        // Both scene events can arrive between heartbeats, with no intervening menu reading.
+        SceneManager.Switch(false);
+        SceneManager.Switch(true);
+        failed = true;
+        Pulse(0, 1);
+        var reloaded = session.CurrentSegment;
+        failed = false;
+        Pulse(0, 1);
+        Require(session.CurrentSegment == reloaded && Last().Seconds == 0 && Last().Achieved == null,
+            "A failed first read carried the previous mission's clock into the new scene.");
+        Pulse(0.02, 1);
+        Require(Last().Achieved == 1, "Play did not resume from the new scene's first valid reading.");
+
         int before = reads;
         long start = AllocationCheck.Begin();
         for (int i = 0; i < 10000; i++) Pulse(0.04 + i * 0.02, 1);
@@ -86,6 +99,61 @@ internal static class MissionFixture
         Require(!SceneManager.Subscribed && session.Frozen!.ScriptsHash == MissionBinding.QualifiedHash,
             "Missing build identity or scene listener still active.");
         session.Discard(session.Frozen!.LastSegment.CaptureId);
+
+        void CheckRecovery(bool rewind)
+        {
+            session.StartCapture();
+            Pulse(99.98, 1);
+            Pulse(100, 1);
+            failed = true;
+            Pulse(100.02, 1);
+            failed = false;
+            double recovered = rewind ? 1 : 100.04;
+            int expectedSegment = rewind ? 2 : 1;
+            Pulse(recovered, 1);
+            long recoveryTick = now;
+            Pulse(recovered + 0.02, 1);
+            session.Stop();
+
+            void Verify(IHistoryView<FrameRecord> rows, IHistoryView<CaptureMarker> markers)
+            {
+                Require(markers.Count == 2 && markers[0].Kind == MarkerKind.MissionChanged &&
+                    markers[1].Kind == (rewind ? MarkerKind.ClockReset : MarkerKind.MissionChanged) &&
+                    markers[1].Ticks == recoveryTick && markers[1].Segment.Number == expectedSegment,
+                    rewind ? "Missed rewind after a failed read." : "Normal recovery caused a clock reset.");
+                Require(rows.Count == (rewind ? 3 : 4) && rows[1].Segment.Number == 1 &&
+                    rows[1].EndTicks == recoveryTick - 20 && rows[1].Mission.Status == MissionStatus.ReadFailed &&
+                    rows[1].Mission.Seconds == null && rows[1].Mission.Achieved == null,
+                    "Lost the failed interval or bridged the reset.");
+                if (!rewind)
+                    Require(rows[2].StartTicks == rows[1].EndTicks && rows[2].EndTicks == recoveryTick &&
+                        rows[2].Mission.Seconds == recovered && rows[2].Mission.Achieved == null,
+                        "Calculated a rate across a failed read.");
+                var last = rows[rows.Count - 1];
+                Require(last.StartTicks == recoveryTick && last.Segment.Number == expectedSegment &&
+                    last.Mission.Achieved is double rate && Math.Abs(rate - 1) < 1e-9,
+                    "Recovery did not establish a fresh 1x baseline.");
+            }
+
+            var frozen = session.Frozen!;
+            Verify(frozen.Frames, frozen.Markers);
+            var id = frozen.LastSegment.CaptureId;
+            long selected = frozen.Frames[frozen.Frames.Count - 1].Number;
+            string root = WriterFixture.Scratch();
+            try
+            {
+                string path = WriterFixture.Save(session, root, "Clock recovery", selection: selected);
+                Require(session.Finish(id), "Writer retained the recovered capture.");
+                var opened = CaptureReader.Open(path);
+                Verify(opened.Frames, opened.Markers);
+                Require(opened.Manifest.CaptureId == id.ToString("N") && opened.Selected?.Number == selected &&
+                    opened.Manifest.Segments.Length == expectedSegment, "Reopen changed the recovery selection or segments.");
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        CheckRecovery(rewind: false);
+        CheckRecovery(rewind: true);
         binding = MissionBinding.Bind(MissionBinding.QualifiedHash.Substring(0, 12), typeof(MissionFixture));
         session.StartCapture();
         before = reads;
@@ -97,6 +165,6 @@ internal static class MissionFixture
         Require(MissionBinding.Bind(MissionBinding.QualifiedHash, typeof(object)).Read(true).Status == MissionStatus.BindingFailed,
             "Missing signature did not disable the adapter.");
         SceneManager.Switch(false);
-        Console.WriteLine("PASS mission clock: hash and signature gates, pause, 1x, 5x requested vs 4x achieved, resets, failed read, re-entry, and 10000 allocation-free reads");
+        Console.WriteLine("PASS mission clock: hash and signature gates, pause, 1x, 5x requested vs 4x achieved, resets, failed reads with and without rewind, export and reopen, re-entry, and 10000 allocation-free reads");
     }
 }
