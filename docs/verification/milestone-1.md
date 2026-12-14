@@ -59,7 +59,7 @@ On the Windows host with .NET SDK 10.0.402, the standalone Release build at `fb9
 
 Standalone `Sounding.dll` SHA-256 `f3cd71f9e34241359fe6cf9b91451bdb63fb4770ed893839a4958fda60e89e74`
 
-The combined phase 1.3 build ran Sea Power 0.9.3-261116 x64 through Keel 0.9.0 on Windows 11 Pro build 26300 and Ubuntu 26.04.1 with GE-Proton11-16. Neither rig reported an achieved rate while paused. At 1× and 2× requested, Windows recorded 1.00000× and 2.00000×, and Ubuntu recorded 0.99825× and 1.99855×. Ubuntu retained 12 frames with missing clock readings during an injected failure at exit. Windows exercised the fault and unload separately. Both rigs captured a second mission with a fresh baseline. [PR #78](https://github.com/SEARATS/Sounding/pull/78) includes the scripts hash, trace excerpt, and cleanup retest results.
+The combined phase 1.3 build ran Sea Power 0.9.3-261116 x64 through Keel 0.9.0 on Windows 11 Pro build 26300 and Ubuntu 26.04.1 with GE-Proton11-16. Neither rig reported an achieved rate while paused. At 1× and 2× requested, Windows recorded 1.00000× and 2.00000×, and Ubuntu recorded 0.99825× and 1.99855×. With an injected unknown scripts hash, each rig retained 99 frames and one manual bookmark. Ubuntu retained 12 frames with missing clock readings during an injected failure at exit. Windows exercised the fault and unload separately. Both rigs captured a second mission with a fresh baseline. [PR #78](https://github.com/SEARATS/Sounding/pull/78) includes the scripts hash, trace excerpt, and cleanup retest results.
 
 Combined full run `Sounding.dll` SHA-256 `e2cd1222257f455876cd9fc1c558fafb216355ec95a829244d8549eaf951349e`
 
@@ -118,3 +118,21 @@ Both guests used Steam, Intro 01 Red Sea Breakout, Sea Power 0.9.3-261116 x64, D
 | Held export and reopen | `8bb3945bf50487aea70a093358adba16a12a3de6d9223cb96bdcd306b2bbc684` |
 | Grid, medians, and UTC folders | `260b4f61d47bcbcf5192b972cc5811d2f716d936a2b4ad2201c3ef60d693f01f` |
 | Final offline build | `878448d6c3e7a9b1db75204472a881d2d5fa0fb99722f0339a5778e6a6472455` |
+
+## 1.5b · Window placement, input, and recovery
+
+[Task #21](https://github.com/SEARATS/Sounding/issues/21) · [PR #86 and reproduction steps](https://github.com/SEARATS/Sounding/pull/86) · [Window checks](../building.md#check-window-close-transfer-and-recovery)
+
+At `73b03e56069c5f6836c4fb7feb3993e7829a3b56`, .NET SDK 10.0.402 on Windows x64 passed 17 Release checks and five additional runs each of the panel and view fixtures. The shared model refreshed four times in one second and allocated zero managed bytes in the warmed loop.
+
+Both Hyper-V guests ran Intro 01 Red Sea Breakout at 1920 × 1080 with a partitioned RTX 3090, host driver 32.0.15.9579, Sea Power 0.9.3-261116 x64, Unity 6000.0.85f2, D3D11, BepInEx 5.4.23.2, HarmonyX 2.9.0.0, Keel 0.9.0, and Rigging 1.0.1. Each guest ran native, Alternative Game Interface 2.10.0, and Pop-Out Windows 2.1.0 separately at 100% UI scale, both mods together at 110%, and a control without Sounding.
+
+Across eight candidate starts, all 34 transfers preserved identity. Each view closed independently, locked displays passed clicks through, and the selected frame survived resizing to 1600 × 900 and back. AGI alone saved the managed overlay position. The 315 backed-up Steam files on each guest matched before and after re-enabling sync.
+
+- Windows 11 Pro 26300 used one display. The export reopened at frame 767, and review retained that selection in mission two.
+- Ubuntu 26.04.1 on GNOME 50 Wayland with GE-Proton11-16, WineD3D, and Mesa 26.0.8 D3D12 used a temporary virtual second display. Disconnecting it recovered frame 43. The export reopened on Windows at 43 with the GPU warning intact. Stepping back selected frame 42, which survived the mission change. A second disconnect recovered all three views during recording.
+
+The 72% background trial lost contrast. The warmed brush loop measured zero managed bytes over 256 changes per guest. Rendering cost and pacing remain unmeasured by this trial. Keep the fixed background pending [4.3a](https://github.com/SEARATS/Sounding/issues/63). Physical monitor loss, Windows multi-monitor behavior, a failed transfer in the real mod, and cold restarts with each mod’s saved desktop remain for [4.3c](https://github.com/SEARATS/Sounding/issues/65).
+
+- `Sounding.dll` SHA-256 `8c7a0744df9c0b327fbe10c19af0cb4638d0b14b22dcf405db0b881c105353c9`
+- `Seapower-Scripts.dll` SHA-256 `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`
