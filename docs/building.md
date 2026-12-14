@@ -185,7 +185,18 @@ unshare --user --map-root-user --mount --propagation private -- sh -ec '
 '
 ```
 
-Expect error 28, no published directory from the failed attempt, and 4,096 retained frames with frame 100 selected after retry. The Windows fixture injects disk-full errors at specific stream operations. The separate bounded filesystem test exercises the actual capacity limit. These checks cover offline file handling. Retail export and reopen on both rigs remain part of [task 1.5c](https://github.com/SEARATS/Sounding/issues/22).
+Expect error 28, no published directory from the failed attempt, and 4,096 retained frames with frame 100 selected after retry. The Windows fixture injects disk-full errors at specific stream operations. The separate bounded filesystem test exercises the actual capacity limit. These checks cover offline file handling. [Retail baseline procedure](#qualify-the-retail-baseline)
+
+## Qualify the retail baseline
+
+For [1.5c](https://github.com/SEARATS/Sounding/issues/22), use the same staged package and [record each rig’s configuration](#smoke-test-one-package-on-both-rigs). Keep the functional run separate from the [paired pacing runs](#test-for-performance-regressions).
+
+1. Warm Intro 01 Red Sea Breakout. Start a recording, mark pause, 1×, and 2×, and compare the speed control with [mission readings](#check-the-mission-clock). Preserve any automatic cutoff and record the next observation in a new capture if needed.
+2. Stop, select **Slowest**, and record the ID, segment, frame number, interval, markers, and displayed statistics. Export, return to the menu, and [reopen the folder](#reopen-a-capture-offline) on the same rig. Check the UTC recording start, selection, and values against the frozen capture.
+3. Repeat with one optional provider failing after valid observations. Check that the affected cells retain a missing reason, valid frames continue, and a new segment clears the old graph history. Compare one-second FPS and five-second medians and peaks with the [original observations](#check-the-in-game-views). Check the [GPU clock warning](#check-gpu-clock-precision) on affected configurations. Keep the initial bottleneck placeholder. [4.2d](https://github.com/SEARATS/Sounding/issues/87) owns classification and expiry tests.
+4. For pacing, record the external logger’s observation point and cadence. Verify a known timing pattern outside the measured intervals and compare frame counts and elapsed time over marked windows. Compare individual frames only with a proven clock mapping and frame correspondence. Keep the same cap and indicator policy across comparable runs. Changing the overlay’s budget line does not change the game’s cap.
+
+A hitch of at least 50 ms starts a two-second tail. Verify that both ends of each global recording interval are **Armed** or **Tail** on the same capture. Report any interrupted interval separately. Exclude time spent frozen, exporting, or re-arming. Short, repeated windows within a process contribute to one run. They cannot establish the sustained overhead budgets in [4.3a](https://github.com/SEARATS/Sounding/issues/63).
 
 ## Check GPU clock precision
 

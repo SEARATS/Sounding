@@ -171,6 +171,8 @@ Use aligned labels and values for live and selected-frame readings. Keep the lat
 
 The initial overlay shows **Bottleneck   Not implemented**. Once diagnosis is implemented, show **Likely bottleneck** only when validated counters distinguish main-thread work, render-thread work, or GPU execution as the sustained limit across comparable frames. Use active-work and wait evidence where available. A long main-thread interval can include waits for the GPU, VSync, or a frame cap. Qualify the decision rule and its margin against known workloads on each supported counter set, including the actual translation backend and driver on Proton. Show **Undetermined** for ties, pacing waits, missing evidence, or timing that cannot be aligned. Clear a stale diagnosis when its evidence expires or the segment changes. If only player-loop timing is available, keep FPS and the frame-time graph active. The panel can explain which counters supported or prevented the diagnosis.
 
+[Task 1.5c](https://github.com/SEARATS/Sounding/issues/22) checks the initial overlay, its timing accuracy, and provider failures. [Task 4.2d](https://github.com/SEARATS/Sounding/issues/87) implements and qualifies diagnosis before phase 4.3. The live overlay acceptance row below covers both tasks.
+
 Read the full panel’s frame history at the shared UI refresh rate. Toggling either view changes visibility only. Show **Idle** before arming and **Frozen** on a retained capture. Continuous capture keeps the graphs scrolling through a hitch. The rig can run with the overlay disabled. [Capture budgets](#capture-budgets-and-hot-path-requirements)
 
 ### Window placement and UI mod compatibility
