@@ -32,7 +32,7 @@ dotnet build src/Sounding/Sounding.csproj -c Release -t:PackageWorkshop "-p:Game
 dotnet run --project tests/Sounding.Tests -c Release --no-build -- dist/Sounding
 ```
 
-`PackageWorkshop` stages `Sounding.dll`, `_info.ini`, and `LICENSE.txt` in `dist/Sounding/`. It stops if it finds another file in the staging directory. Move any unexpected files out before retrying. Sea Power, Unity, BepInEx, and HarmonyX provide the compile references in place. The Steam **Add/Remove Required Items** setting for Keel is a release step. [Task 4.4b](https://github.com/SEARATS/Sounding/issues/68) · [Keel’s Workshop packaging guide](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
+**Current Milestone 1 package.** `PackageWorkshop` stages `Sounding.dll`, `_info.ini`, and `LICENSE.txt` in `dist/Sounding/`. It stops if it finds another file in the staging directory. Move any unexpected files out before retrying. Sea Power, Unity, BepInEx, and HarmonyX provide the compile references in place. The Steam **Add/Remove Required Items** setting for Keel is a release step. [Task 4.4b](https://github.com/SEARATS/Sounding/issues/68) · [Keel’s Workshop packaging guide](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
 
 To verify an existing staged folder on a machine with only the SDK, build and run the test project directly. It reads the package and DLL metadata without loading Unity, BepInEx, or the game.
 
@@ -41,6 +41,20 @@ dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Soundin
 ```
 
 Expect seventeen `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+
+## Planned packaging and versions
+
+The current commands above verify the three-file baseline. Keep that evidence tied to `0.1.0`. Beginning with [#90](https://github.com/SEARATS/Sounding/issues/90), use a single source for `0.<milestone>.<task>.<build>`. Start at `0.2.1.1`. Increment the build for a distinct verification or distribution artifact, retain it for a retest of identical bytes, and keep all four components in metadata, Keel’s report, exports, tools, and evidence. Record the task, source revision, and SHA-256. Use the [version rules](design/recording-tasks.md#118--product-versions-and-stable-releases) for the coordinated transition to `1.0.0` and tag `v1.0.0`.
+
+In [#113](https://github.com/SEARATS/Sounding/issues/113), extend `PackageWorkshop`, its strict file list, and the offline package fixture together. Stage [the complete mod](design/client-tasks.md#152--combined-sounding-distribution) once in `dist/Sounding/`.
+
+| Relative path | Check |
+|---|---|
+| `Sounding.dll`, `_info.ini`, and `LICENSE.txt` | Verify plugin identity, metadata, version, license, and discovery with both tools present. |
+| `CLI/Windows/sounding-cli.exe` | Run on Windows x64 in place and as the only file copied to a clean directory. |
+| `CLI/Linux/sounding-cli` | Check executable permissions and run natively on Linux x64 in both locations, including against the Proton installation. |
+
+Run each tool’s `version`, help, offline inspection, and live checks. Self-contained tools must work without an adjacent runtime or game DLLs. Point live commands at the actual game installation. Record sizes, hashes, and versions. Refresh a standalone copy from the next complete package. Verify downloads from Workshop and GitHub Releases in 4.4. Keep Keel as the sole required Workshop mod and publish no separate CLI download. [Player instructions](guides/user-guide.md) · [Preview schedule](preview-schedule.md)
 
 ## Replay the capture timeline
 
@@ -143,7 +157,7 @@ Run `dotnet run --project tests/Sounding.Tests -c Release -- --writer`. This off
 
 The fixture rejects and throws during queue submission, cancels before the worker starts, and cancels a wait while the worker still owns the data. It injects errors after a short write, at flush, and at close. During one failure it also locks the staging file on Windows or injects the cleanup error on Unix. Both errors must survive. Every failed attempt leaves the same frozen recording available to retry.
 
-The writer accepts a BepInEx root and creates `PerformanceAnalyzer/Captures/<session-id>/<start-utc>_<capture-id>/`. The prefix is the recording start in ISO 8601 basic UTC format, for example `20261213T142558.123456Z`. It uses the session UTC anchor plus `start_us` and stays the same across segment changes, delayed exports, and retries. The ID distinguishes simultaneous starts. The reader also accepts older ID-only folders.
+**Milestone 1 only.** The writer accepts a BepInEx root and creates `PerformanceAnalyzer/Captures/<session-id>/<start-utc>_<capture-id>/`. The prefix is the recording start in ISO 8601 basic UTC format, for example `20261213T142558.123456Z`. It uses the session UTC anchor plus `start_us` and stays the same across segment changes, delayed exports, and retries. The ID distinguishes simultaneous starts. The reader also accepts older ID-only folders. The [planned recorder](design/recording.md#03--storage-path-contract-and-time) writes under `BepInEx/Sounding/`. Preserve legacy read support.
 
 Schema 1.1 uses a JSON manifest and the same UTF-8 CSV tables as 1.0. The optional `gpu_timing_issue` field flags [unreliable GPU timing](#check-gpu-clock-precision). Older captures remain readable. A missing flag does not establish timing accuracy. The manifest records the plugin version, writer assembly, time base, segment sources, display settings and registered BepInEx IDs when known, counter definitions, retained row counts, overwrites, tail drops, and the optional selected frame. Use a short nonpersonal scenario label. The exporter omits unrecognized text and never reads logs or save contents. Review labels and plugin IDs before sharing.
 
@@ -279,13 +293,15 @@ Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offl
 
 ## Check Keel startup and teardown
 
-With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll` and `_info.ini` sit under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start.
+**Baseline procedure.** With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll` and `_info.ini` sit under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start.
 
 1. **Keel with `GetUiState`.** Look for `Sounding controls initialized`, followed by `Sounding startup discovery complete` after Keel finishes starting its plugins. Open the Keel report with **Ctrl+Shift+K**, then press **Ctrl+Shift+F8**. Sounding should log that it ignored the shortcut. Close the report, then press **Ctrl+Shift+F8** to arm and again to disarm.
-2. **Keel without `GetUiState`.** Use a compatible older loader in a test rig and back up the installed loader first. Wait for the main menu, close any open report, and press **Ctrl+Shift+F8**. Discovery should run on this first successful manual arm. Pressing the shortcut on a submenu before arming should be rejected.
+2. **Historical M1 fallback only.** **Keel without `GetUiState`.** Use a compatible older loader in a test rig and back up the installed loader first. Wait for the main menu, close any open report, and press **Ctrl+Shift+F8**. Discovery should run on this first successful manual arm. Pressing the shortcut on a submenu before arming should be rejected.
 3. **Cleanup and omission.** Arm again, switch Sounding off in Mod Manager, and choose **Accept → Reload**. Expect one `Sounding startup controls released` entry and a Keel turn-off entry with zero patches removed. Press the shortcut again and verify that Sounding emits no new arm entry. Start a fresh game with the Sounding folder removed and verify that the current Keel report and log contain no Sounding entry or activity. Put back any test rig files you replaced.
 
 Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg` to choose a function key from `1` to `12`. The shortcut uses Ctrl+Shift with that key. Arming starts the [frame heartbeat](#check-the-frame-heartbeat-and-controls). The [panel shortcut](#check-the-in-game-views) uses a separate key. [Task 1.1b](https://github.com/SEARATS/Sounding/issues/5) · [Same-binary qualification in task 1.1c](https://github.com/SEARATS/Sounding/issues/6)
+
+**Planned replacement in [#90](https://github.com/SEARATS/Sounding/issues/90).** Reject missing, malformed, old, or incapable Keel installations before activating in-game features. Wait for genuine pending startup. Verify 0.9.0 and compatible later versions, report input, repeated teardown, and absence of legacy first-arm discovery. Repeat on both rigs with the same versioned DLL. [Full acceptance](design/recording-tasks.md#120--versioning-requirements-for-the-keel-prerequisite)
 
 ## Smoke-test one package on both rigs
 
@@ -295,6 +311,10 @@ Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg
 4. Quit the game, confirm that the deployed DLL hash still matches the build, and restore any rig files or settings you replaced. Record the game build and scripts hash, Keel and BepInEx versions, host and guest OS, player architecture, and Proton version where applicable.
 
 This scenario qualifies loading and startup on the tested configurations. Later phases qualify the profiler features. [Task 1.1c](https://github.com/SEARATS/Sounding/issues/6) · [R.A.T.S. Test Rig guide](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/agent-testing.md)
+
+## Verify the planned recorder
+
+Use the [task register](verification/planned-tests.md), [unattended scenarios](design/qualification.md), and [write limits](design/cli.md#31--exported-capability-reports-and-v1-io-acceptance). Check disabled and enabled configurations separately, including the actual Steam library used under Proton. Measure aggregate writes across the plugin and tools throughout publication. Record peak rolling windows, sustained rates, writer delays, and reads independently of frame pacing. Repeat the [four UI configurations](design/later-milestones.md#161--keel-as-the-only-required-mod-dependency) in 3.3.1c and for every shipped view in 4.3b.
 
 ## Test for performance regressions
 

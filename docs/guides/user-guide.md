@@ -1,0 +1,113 @@
+# Sounding user guide
+
+**Current development build.** [Milestone 1](../verification/milestone-1.md) supports the panel, overlay, bounded recording, bookmarks, export, and offline reopening on the tested configurations. **Planned for v1** sections describe later builds. Check your build sheet before using them.
+
+[First recording](quick-start.md) · [Preview testers](preview.md) · [Investigation](#investigate-a-slow-frame) · [Command reference](#cli-reference) · [Troubleshooting](#troubleshooting)
+
+## Set up and find the controls
+
+For a development install, follow [the local installation procedure](../building.md#check-keel-startup-and-teardown). The planned public package includes the plugin and both command-line tools. Keel 0.9.0 or newer will be the sole required mod. Alternative Game Interface and Sea Power Pop-Out are optional. Check your actual desktop and mod versions against the [tested configurations](../building.md#tested-window-configurations).
+
+Open the panel with **Ctrl+Shift+F9** while the game has focus and Keel’s report is closed. Show the overlay for graphs. **Move displays** exposes handles and title bars. Lock them again for click-through during play. Drag each view separately. Use a single placement owner per window. Resetting Sounding’s layout leaves positions managed by another mod alone. When available, Pop-Out supplies the title command to transfer a window and bring it back.
+
+Closing the panel or overlay leaves sampling alone. Closing the recording indicator hides it for this capture. Choose **Show indicator** to restore it. Return to the mission and reopen the panel after leaving a mission screen.
+
+## Keyboard reference
+
+Hold **Ctrl+Shift** with the key below. Check your configuration for changes. In M1, only Arm and Panel have configurable function keys. The planned **Options → Key Bindings** page lets you assign, clear, check conflicts, and restore defaults for every shortcut.
+
+| Action | M1 | Planned default |
+|---|---|---|
+| Panel | F9 | F9 |
+| Arm | F8, repeats cancel sampling | F8, starts only |
+| Bookmark | M | M |
+| Begin or end phase | Unavailable | B or E |
+| Freeze | Panel | Unbound |
+| Stop immediately | S | S |
+| Finish | Panel | Unbound |
+| Cancel active recording | Repeat Arm | Unbound, confirmation required |
+| Discard frozen data | D, immediate | D, confirmation required |
+
+## Read the overlay and the panel
+
+- **Game FPS** uses the latest second of valid frame intervals. Frame time measures milliseconds per interval. A spike above the reference line exceeded the selected budget. Median and peak cover five seconds. Compare values across graphs, since each graph scales independently.
+- **CPU and GPU** depend on available providers. A gap means the sample is missing. GPU readings marked unaligned follow their arrival time. A reading beside a selected frame cannot establish that frame’s GPU cost.
+- **Mission time** shows what the simulation achieved alongside requested speed. A pause, load, rewind, or change of frame source can break continuity. Compare complete intervals within a segment. A smooth display can accompany slow simulation.
+- **Bottleneck** is a placeholder in M1. Planned diagnosis separates sustained main-thread, render-thread, and GPU limits. A tie, frame cap, wait, or missing evidence can leave the result **Undetermined**.
+- **Review** shows the selected frame separately from current statistics. Use Slowest, Previous, Next, and Latest to locate a spike. Note the segment and frame. Missing provider values differ from a measured zero.
+
+## Record a session
+
+A session spans one enable of the plugin. It can contain several recordings. The [baseline walkthrough](quick-start.md) uses automatic freeze at 50 ms and a two-second tail. M1 keeps a bounded window, so mark and stop near the event. Save before Finish.
+
+### Planned for v1
+
+1. On **Capture**, choose a session name for the investigation and a capture name for this attempt. Check the scenario and correct it if necessary. Names lock on the first checkpoint or final export attempt. Use the displayed reference, such as `S0042-C0003`, to find the result later.
+2. Use **freeze-on-hitch** for one spike or **continuous** for a longer session. Manual recording defaults to the former. External Control defaults to the latter. A continuous recording keeps measuring after a hitch. Detailed frames can roll out of memory even when totals still cover the whole investigation.
+3. Arm once. Mark an instant with a bookmark or begin a phase for an interval. A phase inside another becomes its child. End the innermost phase first. You can have eight levels and 256 recorded phases. **Show active phase** adds the innermost phase to the overlay.
+4. Freeze for a two-second tail, or stop immediately to cut off now. Wait for cleanup to reach **Frozen**. Open phases at the cutoff are marked truncated. Review, export, save notes, and Finish. A failed publication keeps the recording for retry. Cancel abandons active data. Discard releases frozen data. Neither deletes files already published.
+5. For long runs, enable periodic checkpoints. Start at 30 seconds or longer. The default limit is 30 successful checkpoints, adjustable from 1 to 480. A busy writer may skip a checkpoint. Recording continues at the limit. After an interruption, reopen the last complete checkpoint and check how much time is missing. Checkpoints preserve summaries, phases, and markers. Only final exports include retained frame detail.
+
+**Who controls the recorder?** An external controller and the panel can inspect the same recording. Only its owner can change it. Confirm **Take Manual Control** to interrupt an automation workflow and keep the data. This transfer lasts for the rest of the recording.
+
+## Investigate a slow frame
+
+**Planned for M2 and M3.** Select the relevant interval in **Phases**. Inclusive includes its children. Exclusive removes child intervals, which can leave several separate stretches of time. Use **Whole Capture** to clear the selection. Check gaps, missing frames, and completion flags before interpreting a percentile. Select a bookmark or the worst retained frame to open the detail.
+
+1. With no known suspect, use **discovery**. In **Mods**, sort by observed main-thread self time per covered frame. Compare eligible, instrumented, and observed counts. Distinguish an unmeasured method from an installed probe that never ran.
+2. Choose a suspect and save a **focused** selection. Restart, confirm the binary and selected methods, and repeat the workload. With more than 256 eligible methods, repeat in batches. Keep each run’s totals separate.
+3. In **Methods**, inspect call counts, worst calls, and measured time. An 8 ms call containing a 3 ms measured child has 5 ms of observed self time. Unmeasured callees can remain inside that 5 ms. Adding parent and child inclusive times double-counts work.
+4. Check the thread and heartbeat source at the hitch. A worker can overlap the main thread. Shared ownership, dropped spans, and time outside measured methods limit the conclusion. Reopen the saved capture and confirm that ownership, frame, and coverage still agree. Repeat under matched conditions before attributing a regression.
+
+## Review, compare, and share
+
+**Planned for M2.** Use Original to check what was recorded and Annotated for renamed bookmarks, phase labels, notes, or retrospective bookmarks. Save changes to the single optional `.annotations.json` beside the capture. Keep it with the recording to share the edits. The original ZIP or folder opens independently.
+
+**Planned for M4.** Add retrospective phases and adjust analysis boundaries. Review the missing-data warning when a new interval lacks raw frames. Search by ID, category, name, or note. Filter by completion, hide irrelevant entries, restore individual changes, or confirm a reset. Review all names and notes before sharing.
+
+- **Memory** compares process, managed, and Unity readings at equivalent points after unloading a mission. Repeat several cycles after warm-up. A pool can grow and then settle. Increasing callback counts or retained memory suggest a follow-up experiment. Neither proves a leak.
+- **Compare** uses matching missions, mod versions, speed, display settings, phases, and coverage. Alternate at least three pairs of fresh runs. Read p95 and p99 as the times at or below which 95% and 99% of frames fell. Compare hitch counts, paired differences, and variation between runs. Keep incompatible metrics separate.
+- **Options** shows saved and effective settings. Select, validate, open, or reset the capture folder. A change after recording begins applies next session. Existing files stay where they are. Use history reconciliation for imported libraries. Back up data before changing or removing an installation.
+
+## CLI reference
+
+**Planned for M2.** Manual recording needs no CLI. Run `CLI\Windows\sounding-cli.exe` from the mod folder on Windows or `./CLI/Linux/sounding-cli` natively on Linux. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
+
+For a temporary session, add `--sounding-external-control` to the game’s launch options. For subsequent launches, set `Enabled = true` under `[ExternalControl]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. The disable flag `--sounding-no-external-control` wins if both flags are present. Remove temporary flags when done. Use `doctor`, then `status --live` to verify the running game.
+
+| After `sounding-cli` | Use it to… |
+|---|---|
+| [`start`](../design/controls.md#15--recording-command-1-of-7--start) | Begin from Idle. Choose a name, scenario, mode, preset, and optional checkpoint schedule. |
+| [`mark`](../design/controls.md#16--recording-command-2-of-7--mark-ordinary-bookmarks) | Drop a bookmark, or use `--begin --label "Turn"` and `--end` to bracket an action. |
+| [`freeze`](../design/controls.md#23--recording-command-3-of-7--freeze) | Collect a two-second tail and wait for Frozen. Review before exporting. |
+| [`stop`](../design/controls.md#24--recording-command-4-of-7--stop) | Stop immediately and publish. Keep the recording Frozen. |
+| [`finish`](../design/controls.md#25--recording-command-5-of-7--finish) | Release a published capture after saving edits. Confirm Idle. |
+| [`cancel`](../design/controls.md#26--recording-command-6-of-7--cancel) | Abandon live sampling before the cutoff. Confirm data loss. |
+| [`discard`](../design/controls.md#27--recording-command-7-of-7--discard) | Abandon frozen data and unsaved edits. Confirm data loss. |
+| [`status`](../design/cli.md#29--inspection-command-1-of-5--status) | See the last observation and its age. Add `--live` for a fresh response. |
+| [`capabilities`](../design/cli.md#30--inspection-command-2-of-5--capabilities) | Check which measurements, presets, and protocol versions are available. |
+| [`sessions`](../design/cli.md#32--inspection-command-3-of-5--sessions) | Find an investigation by name or date. The default list shows up to 20. |
+| [`captures`](../design/cli.md#34--inspection-command-4-of-5--captures) | List recordings and interruptions. Use `--session S0042` to narrow the list. |
+| [`inspect`](../design/cli.md#36--inspection-command-5-of-5--inspect) | Read the final or a checkpoint. Use `--phase P0003 --exclusive` for a parent without children. |
+| [`recover`](../design/cli.md#37--utility-command-1-of-6--recover) | Resolve an uncertain command under the same controller. |
+| [`wait`](../design/cli.md#38--utility-command-2-of-6--wait) | Wait for readiness or use `--for frozen --timeout 900` for a particular stop. |
+| [`validate`](../design/cli.md#39--utility-command-3-of-6--validate) | Verify one saved item, including integrity. Use `--strict` for stricter checks. |
+| [`doctor`](../design/cli.md#41--utility-command-4-of-6--doctor) | Check installation, version, storage, configuration, and optional live access. |
+| [`version`](../design/cli.md#42--utility-command-5-of-6--version) | Identify tool and component versions when reporting a problem. |
+| [`help`](../design/cli.md#43--utility-command-6-of-6--help) | Read general help or use `help start` for one command. |
+| [`run`](../design/cli.md#45--run--parameters-and-recording-mode) | Record for `--duration 300` seconds, publish, validate, and finish. Continuous only. |
+| [`export`](../design/cli.md#47--convenience-command-2-of-2--export) | Publish a Frozen recording without changing its cutoff. |
+
+For example, run `sounding-cli run --duration 120 --checkpoint-interval 30` during a mission. Read the reported location and warnings. Use `sounding-cli inspect --capture S0042-C0003` with your own reference. See [automation and recovery](integrators.md) for machine-readable results.
+
+## Troubleshooting
+
+| Symptom | Next step |
+|---|---|
+| A view is missing | Return focus to the game. Reopen the panel, restore the indicator, or reset placement. Check the mod that owns the position. |
+| Commands are unavailable | Confirm the build, Keel report, controller, launch settings, and live state. Wait for startup. Use `doctor --live` in an automation build. |
+| An export failed | Keep Frozen, restore space or access to the original destination, and retry. A timeout can leave a write in progress. Recover the command first. |
+| A recording is missing | Check the reported folder. Planned captures default to `BepInEx/Sounding/Captures/`. Use `--root` for another library or `--path` for one item. M1 used `BepInEx/PerformanceAnalyzer/Captures/`. |
+| You need uncompressed files | In an M2 build, set `CaptureFormat = Uncompressed` under `[Storage]` for new exports. Existing ZIPs and recordings stay unchanged. |
+
+[Detailed recorder rules](../design/recording.md) · [Storage and recovery](../design/storage.md) · [Planned release coverage](../preview-schedule.md)
