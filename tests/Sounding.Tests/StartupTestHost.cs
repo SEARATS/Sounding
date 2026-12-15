@@ -116,7 +116,7 @@ namespace BepInEx
         public BepInPlugin(string guid, string name, string version) { }
     }
 
-    internal static class Paths { internal static string BepInExRootPath => Path.GetFullPath("artifacts/test-loader"); }
+    internal static class Paths { internal static string BepInExRootPath { get; set; } = ""; }
 
     public class BaseUnityPlugin
     {

@@ -8,7 +8,7 @@ Open **Manage → Browse local files** for Sea Power in Steam. Use that director
 
 | Under `GameDir` | Files |
 |---|---|
-| `Sea Power_Data/Managed/` | `Seapower-Scripts.dll`, `Noesis.NoesisGUI.dll`, `UnityEngine.dll`, `UnityEngine.CoreModule.dll`, and `Unity.InputSystem.dll` |
+| `Sea Power_Data/Managed/` | `Seapower-Scripts.dll`, `Microsoft.Bcl.AsyncInterfaces.dll`, `System.Text.Json.dll`, `Noesis.NoesisGUI.dll`, `UnityEngine.dll`, `UnityEngine.CoreModule.dll`, and `Unity.InputSystem.dll` |
 | `BepInEx/core/` | `BepInEx.dll` and `0Harmony.dll` |
 
 Pass `GameDir` on the command line, or create the ignored `Directory.Build.local.props` at the repository root to set it for Rider and the CLI. Use an absolute path for the chosen library.
@@ -40,7 +40,21 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect seventeen `PASS` lines covering the startup lifecycle, startup work counts, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect eighteen `PASS` lines covering the startup lifecycle, startup work counts, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+
+## Check session and capture identities
+
+Run the [#91](https://github.com/SEARATS/Sounding/issues/91) fixture without the game from the repository root.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release -- --identity
+```
+
+Expect one reservation across four arms, preserved GUIDs through export retry, and `S0151` for conflicting evidence topped by session 150. A competing process must fail while the first holds the lock. An interrupted publication leaving 42 in the primary and 41 in the backup must yield 43 on restart. The fixture creates disposable installations under `artifacts/capture-tests/`. It also checks manual fallback, automated refusal, imported manifests, and counter limits. The full suite exercises the plugin shortcut and re-enable against a simulated loader.
+
+The first arm uses the active BepInEx root. Under `Sounding/`, each allocator takes an exclusive handle on `state.lock` and reconciles `state.json`, `state.json.bak`, and recognized entries in `Captures/`. Both state files record the highest reservation. A closed lock file can remain in place. An interrupted attempt can leave a gap. Recovery retains damaged originals under unique `.damaged` names and protects newer state schemas. Back up the Sounding data folder before removing the loader. Keep the current [baseline exports](#publish-a-baseline-capture) separately.
+
+[Identity lifecycle](design/recording.md#04--identity-allocation-persistence-and-recovery) · [Reconciliation](design/storage.md#108--contradictory-allocation-evidence) · [Failure cases](design/storage.md#109--unsafe-session-number-allocation)
 
 ## Planned packaging and versions
 

@@ -12,6 +12,12 @@ Open the panel with **Ctrl+Shift+F9** while the game has focus and Keel’s repo
 
 Closing the panel or overlay leaves sampling alone. Closing the recording indicator hides it for this capture. Choose **Show indicator** to restore it. Return to the mission and reopen the panel after leaving a mission screen.
 
+### Recording numbers in the development build
+
+The panel starts at **Unassigned**. Your first recording gets a short reference such as `S0042-C0001`. The next recording in that session gets `S0042-C0002`, even if you canceled the first. Gaps are normal. Current exports still use their full identifiers.
+
+**Temporary** means Sounding could not safely reserve a session number. You can keep recording. The `TMP-` reference lasts until Sounding restarts. Check the panel for details, make sure only one instance is recording, and check free space and write access. Preserve [the state files and recordings](../building.md#check-session-and-capture-identities) before attempting repairs.
+
 ## Keyboard reference
 
 Hold **Ctrl+Shift** with the key below. Check your configuration for changes. In M1, only Arm and Panel have configurable function keys. The planned **Options → Key Bindings** page lets you assign, clear, check conflicts, and restore defaults for every shortcut.
