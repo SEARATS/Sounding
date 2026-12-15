@@ -7,14 +7,12 @@ using BepInEx.Configuration;
 using SeapowerUI.ViewModels;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 
 namespace Sounding
 {
-    [BepInPlugin("dev.sewerlabs.sounding", "Sounding", Plugin.Version)]
+    [BepInPlugin("dev.sewerlabs.sounding", "Sounding", ProductVersion.Value)]
     public sealed class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "0.1.0";
         private ConfigEntry<int>? armFunctionKey, panelFunctionKey;
         private CapturePanel? panel;
         private NativeWindows? windows;
@@ -24,15 +22,43 @@ namespace Sounding
         private StartupSession? session;
         private Func<StartupGate>? readKeel;
         private float nextStartupCheck;
-        private bool probedKeel;
-        private bool retryKeelOnPress;
+        private bool bindKeel;
         private Task<MissionBinding>? mission;
         private FrameHeartbeat? heartbeat;
         private Shortcut held;
         private enum Shortcut { None, Panel, Arm, Mark, Stop, Discard, Conflict }
 
-        private void Awake()
+        private void OnEnable()
         {
+            ReleaseSession();
+            // Resolve once on the first LateUpdate, after loader initialization.
+            bindKeel = true;
+            nextStartupCheck = 0;
+            held = Shortcut.None;
+            pending = ViewCommand.None;
+            uiFailed = false;
+        }
+
+        private void Initialize()
+        {
+            bindKeel = false;
+            try
+            {
+                var assembly = AppDomain.CurrentDomain.GetAssemblies()
+                    .FirstOrDefault(candidate => candidate.GetName().Name == "SeaPowerKeel");
+                readKeel = KeelUiProbe.Bind(assembly?.GetType("SeaPowerKeel.Keel"), out string reason);
+                if (readKeel == null)
+                {
+                    Incompatible(reason);
+                    return;
+                }
+            }
+            catch (Exception error)
+            {
+                Incompatible("Keel API lookup failed: " + error.GetBaseException().Message);
+                return;
+            }
+
             armFunctionKey = Config.Bind("Controls", "ArmFunctionKey", 8, new ConfigDescription(
                 "Function key number (1–12) to press with Ctrl+Shift to arm or disarm Sounding.",
                 new AcceptableValueRange<int>(1, 12)));
@@ -41,26 +67,22 @@ namespace Sounding
                     new AcceptableValueRange<int>(1, 12)));
             Logger.LogInfo($"Sounding controls initialized (Ctrl+Shift+F{armFunctionKey.Value}).");
             Logger.LogInfo($"Sounding panel shortcut is Ctrl+Shift+F{PanelKey}.");
-        }
-
-        private int PanelKey => panelFunctionKey!.Value != armFunctionKey!.Value
-            ? panelFunctionKey.Value : armFunctionKey.Value == 9 ? 10 : 9;
-
-        private void OnEnable()
-        {
-            ReleaseSession();
             session = new StartupSession(() =>
             {
                 var scripts = typeof(MenuSystemViewModel).Assembly;
                 mission = Task.Run(() => MissionBinding.Identify(scripts));
                 Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations).");
             }, attach: Attach);
+        }
 
-            nextStartupCheck = 0;
-            probedKeel = false;
-            held = Shortcut.None;
-            pending = ViewCommand.None;
-            uiFailed = false;
+        private int PanelKey => panelFunctionKey!.Value != armFunctionKey!.Value
+            ? panelFunctionKey.Value : armFunctionKey.Value == 9 ? 10 : 9;
+
+        private void Incompatible(string reason)
+        {
+            Logger.LogWarning($"Sounding inactive. {reason}. Install or enable Keel {KeelUiProbe.Minimum} " +
+                "or newer with GetUiState(), StartupComplete, and ReportOpen, then restart Sea Power.");
+            ReleaseSession();
         }
 
         private void Attach(CaptureSampling sampling)
@@ -100,6 +122,7 @@ namespace Sounding
 
         private void LateUpdate()
         {
+            if (bindKeel) Initialize();
             if (session == null || armFunctionKey == null)
                 return;
 
@@ -150,7 +173,7 @@ namespace Sounding
 
         private void HandleInput()
         {
-            if (session == null) return;
+            if (session == null || readKeel == null) return;
             var action = pending;
             pending = ViewCommand.None;
             var command = ReadShortcut();
@@ -161,29 +184,28 @@ namespace Sounding
             if (pressed) action = command == Shortcut.Panel ? ViewCommand.Panel : ViewCommand.None;
             else if (action != ViewCommand.None) pressed = Application.isFocused;
 
-            if (!probedKeel || (pressed && retryKeelOnPress))
-            {
-                var assembly = AppDomain.CurrentDomain.GetAssemblies()
-                    .FirstOrDefault(candidate => candidate.GetName().Name == "SeaPowerKeel");
-                Type? keel = assembly?.GetType("SeaPowerKeel.Keel");
-                readKeel = KeelUiProbe.Bind(keel);
-                // A loaded type cannot gain GetUiState. Retry only if Keel could still arrive.
-                retryKeelOnPress = keel == null;
-                if (!probedKeel && readKeel == null)
-                    Logger.LogInfo("Keel UI state API unavailable. Arm Sounding manually from the main menu.");
-                probedKeel = true;
-            }
-
             // Keel updates its report in Update. Read its state here before handling any Sounding input.
             // GetUiState allocates a snapshot, so poll only while waiting for startup or on an input edge.
-            if (!pressed && (readKeel == null || session.DiscoveryComplete || Time.unscaledTime < nextStartupCheck))
+            if (!pressed && (session.DiscoveryComplete || Time.unscaledTime < nextStartupCheck))
                 return;
 
             nextStartupCheck = Time.unscaledTime + 0.25f;
-            StartupGate gate = readKeel?.Invoke() ?? StartupGate.ManualOnly;
+            StartupGate gate;
+            try { gate = readKeel(); }
+            catch (Exception error)
+            {
+                Incompatible("Keel.GetUiState() failed: " + error.GetBaseException().Message);
+                return;
+            }
+            if (gate == StartupGate.Unreadable)
+            {
+                Incompatible("Keel.GetUiState() returned no state");
+                return;
+            }
+            ArmResult result = session.Advance(gate, armPressed);
             if (pressed && !armPressed)
             {
-                if (gate != StartupGate.Ready && gate != StartupGate.ManualOnly) return;
+                if (gate != StartupGate.Ready) return;
                 var captures = session.Captures;
                 if (action != ViewCommand.None)
                 {
@@ -197,8 +219,7 @@ namespace Sounding
                         }
                         if (windows?.Scenario is string scenario) panel.Scenario = scenario;
                         if (action == ViewCommand.Reset) windows?.Reset();
-                        bool menu = gate == StartupGate.ManualOnly && action == ViewCommand.Arm && AtMainMenu();
-                        panel.Apply(action, pendingTarget, session, gate, menu, Paths.BepInExRootPath);
+                        panel.Apply(action, pendingTarget, session, gate, Paths.BepInExRootPath);
                     }
                     catch (Exception error) { Logger.LogWarning("Sounding control failed. " + error); }
                     return;
@@ -209,12 +230,10 @@ namespace Sounding
                     captures.Discard(frozen.LastSegment.CaptureId)) Logger.LogInfo("Sounding capture discarded.");
                 return;
             }
-            bool atMainMenu = gate == StartupGate.ManualOnly && session.Captures.State == CaptureState.Idle && AtMainMenu();
-            ArmResult result = session.Advance(gate, armPressed, atMainMenu);
             switch (result)
             {
                 case ArmResult.Armed:
-                    Logger.LogInfo(gate == StartupGate.ManualOnly ? "Sounding armed manually at the main menu." : "Sounding armed.");
+                    Logger.LogInfo("Sounding armed.");
                     break;
                 case ArmResult.Disarmed:
                     Logger.LogInfo("Sounding disarmed.");
@@ -231,22 +250,7 @@ namespace Sounding
                 case ArmResult.ReportOwnsInput:
                     Logger.LogInfo("Sounding arm ignored while Keel's report is open.");
                     break;
-                case ArmResult.NeedsMainMenu:
-                    Logger.LogInfo("Sounding manual arming requires the main menu.");
-                    break;
-                case ArmResult.Unreadable:
-                    Logger.LogWarning("Sounding arm ignored because Keel's UI state could not be read.");
-                    break;
             }
-        }
-
-        private static bool AtMainMenu()
-        {
-            if (SceneManager.GetSceneByName("mission").isLoaded || SceneManager.GetSceneByName("linear-campaign").isLoaded)
-                return false;
-
-            var menu = UnityEngine.Object.FindFirstObjectByType<MenuSystemViewModel>();
-            return menu != null && menu.CurrentWindow?.GetType().FullName == "SeapowerUI.MainMenuView";
         }
 
         private void OnDisable() => ReleaseSession();
@@ -262,6 +266,8 @@ namespace Sounding
 
         private void ReleaseSession()
         {
+            bindKeel = false;
+            readKeel = null;
             StartupSession? current = session;
             if (current == null)
                 return;
