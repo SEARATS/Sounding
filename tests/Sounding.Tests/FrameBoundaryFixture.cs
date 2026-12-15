@@ -27,6 +27,7 @@ namespace UnityEngine.LowLevel
 
 internal static class FrameBoundaryFixture
 {
+    public const string Version = "0.9.0";
     public static bool Report;
     public static SnapshotForGate GetUiState() => new(true, Report);
     public sealed record SnapshotForGate(bool StartupComplete, bool ReportOpen);
@@ -143,9 +144,9 @@ internal static class FrameBoundaryFixture
         Sounding.AppDomain.CurrentDomain.KeelType = typeof(FrameBoundaryFixture);
         var plugin = new Plugin();
         Action Bind(string name) => typeof(Plugin).GetMethod(name, flags)!.CreateDelegate<Action>(plugin);
-        Bind("Awake")();
         Bind("OnEnable")();
         var update = Bind("LateUpdate");
+        update();
         var captures = ((StartupSession)typeof(Plugin).GetField("session", flags)!.GetValue(plugin)!).Captures;
         void Press(Key key)
         {

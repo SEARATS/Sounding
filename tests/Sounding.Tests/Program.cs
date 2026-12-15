@@ -138,7 +138,8 @@ try
     string[] descriptor = File.ReadAllLines(Path.Combine(package, "_info.ini"));
     Require(ContainsEntry(descriptor, "[Language_en]", "Name=Sounding"),
         "Missing the English Sounding mod name.");
-    Require(ContainsEntry(descriptor, "[Keel]", "Requires=3835527459, dev.sewerlabs.seapowerkeel, Keel"),
+    Require(ContainsEntry(descriptor, "[Keel]", "Requires=3835527459, dev.sewerlabs.seapowerkeel, Keel") &&
+        descriptor.Count(line => line.TrimStart().StartsWith("Requires=", StringComparison.OrdinalIgnoreCase)) == 1,
         "Missing the Keel Workshop requirement.");
     Require(new FileInfo(Path.Combine(package, "LICENSE.txt")).Length > 0, "The packaged license is empty.");
     Console.WriteLine("PASS Workshop payload, mod metadata, and license");
@@ -148,6 +149,16 @@ try
     MetadataReader metadata = pe.GetMetadataReader();
     AssemblyDefinition assembly = metadata.GetAssemblyDefinition();
     Require(metadata.StringComparer.Equals(assembly.Name, "Sounding"), "Unexpected assembly name.");
+
+    Version expected = typeof(Program).Assembly.GetName().Version!;
+    Require(expected.Major == 0 && expected.Minor > 0 && expected.Build > 0 && expected.Revision > 0 &&
+        assembly.Version == expected, $"Expected development version {expected}, found {assembly.Version}.");
+    foreach (var name in new[] { "AssemblyFileVersionAttribute", "AssemblyInformationalVersionAttribute" })
+    {
+        var attributes = Attributes(assembly.GetCustomAttributes(), "System.Reflection", name);
+        Require(attributes.Length == 1 && AttributeArguments(attributes[0]).ReadSerializedString() == expected.ToString(),
+            $"{name} differs from {expected}.");
+    }
 
     CustomAttribute[] targets = Attributes(assembly.GetCustomAttributes(), "System.Runtime.Versioning", "TargetFrameworkAttribute");
     Require(targets.Length == 1, "Expected one target framework attribute.");
@@ -163,9 +174,9 @@ try
         "Expected one BepInPlugin entry deriving from BaseUnityPlugin.");
     BlobReader entry = AttributeArguments(entries[0].Attribute);
     Require(entry.ReadSerializedString() == "dev.sewerlabs.sounding" &&
-        entry.ReadSerializedString() == "Sounding" && entry.ReadSerializedString() == assembly.Version.ToString(3),
+        entry.ReadSerializedString() == "Sounding" && entry.ReadSerializedString() == expected.ToString(),
         "Sounding's BepInEx identity or version differs from the expected metadata.");
-    Console.WriteLine($"PASS one BepInEx entry for Sounding {assembly.Version.ToString(3)}");
+    Console.WriteLine($"PASS one BepInEx entry for Sounding {expected.ToString()}");
 
     dll.Position = 0;
     Console.WriteLine($"Sounding.dll SHA-256 {Convert.ToHexStringLower(SHA256.HashData(dll))}");

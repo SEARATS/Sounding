@@ -65,9 +65,9 @@ namespace Sounding
             session.Frozen?.LastSegment.CaptureId ?? session.CurrentSegment?.CaptureId ?? Guid.Empty;
 
         internal void Apply(ViewCommand command, Guid target, StartupSession startup, StartupGate gate,
-            bool atMenu, string exportRoot)
+            string exportRoot)
         {
-            if (gate != StartupGate.Ready && gate != StartupGate.ManualOnly) return;
+            if (gate != StartupGate.Ready) return;
             var session = startup.Captures;
             // Title clicks arrive through the same input gate as panel controls. A late
             // close must never toggle a closed window open or affect a new recording.
@@ -113,10 +113,7 @@ namespace Sounding
                 case ViewCommand.Budget: Budget = Budget == 60 ? 120 : Budget == 120 ? 30 : 60; return;
                 case ViewCommand.Arm:
                     if (session.State == CaptureState.Idle || session.State == CaptureState.Closing)
-                    {
-                        var result = startup.Advance(gate, true, atMenu);
-                        if (result == ArmResult.NeedsMainMenu) Message = "Arm at the main menu with this Keel version.";
-                    }
+                        startup.Advance(gate, true);
                     return;
                 case ViewCommand.Mark: session.Mark(); return;
                 case ViewCommand.Freeze: session.Freeze(); return;

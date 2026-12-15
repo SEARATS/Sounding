@@ -7,7 +7,6 @@ namespace Sounding
         WaitingForStartup,
         ReportOwnsInput,
         Ready,
-        ManualOnly,
         Unreadable
     }
 
@@ -18,7 +17,6 @@ namespace Sounding
         Disarmed,
         WaitingForStartup,
         ReportOwnsInput,
-        NeedsMainMenu,
         CaptureRetained,
         CleanupRetried,
         Unreadable
@@ -39,7 +37,7 @@ namespace Sounding
         internal bool DiscoveryComplete { get; private set; }
         internal bool Armed => Captures.IsSampling;
 
-        internal ArmResult Advance(StartupGate gate, bool armPressed, bool atMainMenu = false)
+        internal ArmResult Advance(StartupGate gate, bool armPressed)
         {
             if (disposed)
                 return ArmResult.None;
@@ -50,14 +48,10 @@ namespace Sounding
                     return armPressed ? ArmResult.WaitingForStartup : ArmResult.None;
                 case StartupGate.ReportOwnsInput:
                     return armPressed ? ArmResult.ReportOwnsInput : ArmResult.None;
-                case StartupGate.Unreadable:
-                    return armPressed ? ArmResult.Unreadable : ArmResult.None;
-                case StartupGate.ManualOnly:
-                    if (!armPressed)
-                        return ArmResult.None;
-                    if (Captures.State == CaptureState.Idle && !atMainMenu)
-                        return ArmResult.NeedsMainMenu;
+                case StartupGate.Ready:
                     break;
+                default:
+                    return armPressed ? ArmResult.Unreadable : ArmResult.None;
             }
 
             if (!DiscoveryComplete)

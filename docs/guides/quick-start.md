@@ -4,7 +4,7 @@ Use this walkthrough with the [verified Milestone 1 build](../verification/miles
 
 ## Open the overlay
 
-1. Enable Keel and Sounding in Sea Power’s Mod Manager and restart the game. For a local development build, follow the [installation steps](../building.md#check-keel-startup-and-teardown). The baseline was exercised with Keel 0.9.0.
+1. Enable Keel and Sounding in Sea Power’s Mod Manager and restart the game. For a local development build, follow the [installation steps](../building.md#check-keel-startup-and-teardown). The current development build requires Keel 0.9.0 or newer. If the controls do not respond, check the [startup diagnostics](../building.md#check-keel-startup-and-teardown).
 2. Close Keel’s startup report. With the game focused, press **Ctrl+Shift+F9** to open Sounding. Choose **Show overlay**.
 3. Choose **Move displays**, drag the overlay clear of the game controls, and select **Lock displays**. During play, clicks pass through the compact displays. Use **Reset Sounding layout** to bring back a misplaced native view.
 4. In a mission, choose **Arm** once. Look for the recording indicator and advancing frame numbers. Hide the panel to watch the game. Hiding a display leaves the recorder running.
