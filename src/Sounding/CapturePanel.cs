@@ -62,7 +62,19 @@ namespace Sounding
         }
 
         internal static Guid Identity(CaptureSession session) =>
-            session.Frozen?.LastSegment.CaptureId ?? session.CurrentSegment?.CaptureId ?? Guid.Empty;
+            session.CaptureId ?? Guid.Empty;
+
+        internal static string IdentityLabel(CaptureSession session) =>
+            (session.CaptureRef ?? session.SessionRef ?? "Unassigned") +
+            (session.IdentityWarning == null ? "" : "  ·  " + session.IdentityWarning);
+
+        internal static string IndicatorLabel(CaptureSession session)
+        {
+            bool tail = session.State == CaptureState.Tail;
+            if (session.IsTemporary) return tail ? "Tail · temporary" : "Recording · temporary";
+            if (session.IdentityWarning != null) return tail ? "Tail · check IDs" : "Recording · check IDs";
+            return tail ? "Recording tail" : "Recording";
+        }
 
         internal void Apply(ViewCommand command, Guid target, StartupSession startup, StartupGate gate,
             string exportRoot)

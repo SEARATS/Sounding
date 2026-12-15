@@ -158,6 +158,8 @@ internal static class FrameBoundaryFixture
             update();
         }
         Press(Key.F1 + 7);
+        if (!captures.IsTemporary || !plugin.Logger.Warnings.Any(w => w.Contains("TMP-")))
+            throw new InvalidDataException("Unavailable installation state must warn and keep manual input usable.");
         Report = true;
         Press(Key.S);
         Report = false;

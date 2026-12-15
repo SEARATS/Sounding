@@ -8,10 +8,11 @@ namespace Sounding
     internal sealed class CaptureSegment
     {
         internal CaptureSegment(Guid sessionId, Guid captureId, long generation, long number, long startTicks,
-            FrameBoundary? boundary = null)
+            FrameBoundary? boundary = null, string? captureRef = null)
         {
             SessionId = sessionId;
             CaptureId = captureId;
+            CaptureRef = captureRef;
             Generation = generation;
             Number = number;
             StartTicks = startTicks;
@@ -20,6 +21,7 @@ namespace Sounding
 
         internal Guid SessionId { get; }
         internal Guid CaptureId { get; }
+        internal string? CaptureRef { get; }
         internal long Generation { get; }
         internal long Number { get; }
         internal long StartTicks { get; }
@@ -40,16 +42,30 @@ namespace Sounding
         private bool releasing;
         private long? pendingCutoff;
         private CaptureCompletion completion;
+        private readonly Func<SessionAllocation>? reserve;
+        private readonly Action<string>? warn;
+        private SessionAllocation? allocation;
+        private long captureNumber;
         private long generation;
         private long? lastHeartbeat;
 
-        internal CaptureSession(SessionClock clock, Action<CaptureSampling>? attach = null)
+        internal CaptureSession(SessionClock clock, Action<CaptureSampling>? attach = null,
+            Guid? sessionId = null, Func<SessionAllocation>? reserve = null, Action<string>? warn = null)
         {
             Clock = clock;
             this.attach = attach;
+            Id = sessionId ?? Guid.NewGuid();
+            this.reserve = reserve;
+            this.warn = warn;
         }
 
-        internal Guid Id { get; } = Guid.NewGuid();
+        internal Guid Id { get; }
+        internal string? SessionRef => allocation?.Reference;
+        internal string? IdentityWarning => allocation?.Warning;
+        internal bool IsTemporary => allocation?.Failure != null;
+        private CaptureSegment? Active => phase == CaptureState.Arming ? null : Frozen?.LastSegment ?? CurrentSegment;
+        internal Guid? CaptureId => Active?.CaptureId;
+        internal string? CaptureRef => Active?.CaptureRef;
         internal SessionClock Clock { get; }
         internal CaptureSegment? CurrentSegment { get; private set; }
         internal CaptureHistory? History { get; private set; }
@@ -67,13 +83,39 @@ namespace Sounding
             }
         }
 
-        internal void StartCapture()
+        internal void StartCapture() => StartCapture(automated: false);
+
+        internal void StartAutomatedCapture() => StartCapture(automated: true);
+
+        private SessionAllocation Allocate(bool automated)
+        {
+            if (allocation != null)
+            {
+                if (automated && allocation.Failure != null) throw allocation.Failure;
+                return allocation;
+            }
+            try
+            {
+                if (reserve == null) throw new SessionAllocationException("No installation state is configured.");
+                return reserve();
+            }
+            catch (SessionAllocationException error) when (!automated)
+            {
+                return new SessionAllocation(Id, error);
+            }
+        }
+
+        private void StartCapture(bool automated)
         {
             if (phase != CaptureState.Idle)
                 throw new InvalidOperationException("Arming requires an idle session.");
 
             long nextGeneration = checked(generation + 1);
-            var first = new CaptureSegment(Id, Guid.NewGuid(), nextGeneration, 1, Clock.ReadTicks());
+            long nextCapture = checked(captureNumber + 1);
+            // Finish reservation before reading the recording start tick or attaching any sampling callbacks.
+            var reservation = Allocate(automated);
+            var first = new CaptureSegment(Id, Guid.NewGuid(), nextGeneration, 1, Clock.ReadTicks(),
+                captureRef: reservation.CaptureReference(nextCapture));
             History = new CaptureHistory(first, Clock.Frequency);
             CurrentSegment = first;
             generation = nextGeneration;
@@ -106,7 +148,12 @@ namespace Sounding
                 if (disposed)
                     throw new ObjectDisposedException(nameof(CaptureSession));
             }
+            // Commit only after setup succeeds. A failed first arm leaves its persisted number consumed.
+            allocation = reservation;
+            captureNumber = nextCapture;
             phase = CaptureState.Armed;
+            if (nextCapture == 1 && reservation.Warning != null)
+                warn?.Invoke("Sounding " + reservation.Reference + ". " + reservation.Warning);
         }
 
         internal void StartSegment()
@@ -121,7 +168,7 @@ namespace Sounding
         private void ChangeSegment(long ticks, FrameBoundary? boundary)
         {
             var current = CurrentSegment!;
-            var next = new CaptureSegment(Id, current.CaptureId, current.Generation, checked(current.Number + 1), ticks, boundary);
+            var next = new CaptureSegment(Id, current.CaptureId, current.Generation, checked(current.Number + 1), ticks, boundary, current.CaptureRef);
             lastHeartbeat = null;
             History!.StartSegment(next);
             CurrentSegment = next;
@@ -154,7 +201,7 @@ namespace Sounding
             {
                 // The first observed edge selects the source. Arm-to-edge is not a frame.
                 CurrentSegment = new CaptureSegment(Id, current.CaptureId, current.Generation,
-                    current.Number, current.StartTicks, boundary);
+                    current.Number, current.StartTicks, boundary, current.CaptureRef);
                 History.SetInitialBoundary(CurrentSegment);
             }
             else if (current.Boundary != boundary || skipped)

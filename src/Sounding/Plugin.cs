@@ -19,6 +19,7 @@ namespace Sounding
         private ViewCommand pending;
         private Guid pendingTarget;
         private bool uiFailed;
+        private Guid sessionId;
         private StartupSession? session;
         private Func<StartupGate>? readKeel;
         private float nextStartupCheck;
@@ -31,6 +32,7 @@ namespace Sounding
         private void OnEnable()
         {
             ReleaseSession();
+            sessionId = Guid.NewGuid();
             // Resolve once on the first LateUpdate, after loader initialization.
             bindKeel = true;
             nextStartupCheck = 0;
@@ -72,7 +74,8 @@ namespace Sounding
                 var scripts = typeof(MenuSystemViewModel).Assembly;
                 mission = Task.Run(() => MissionBinding.Identify(scripts));
                 Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations).");
-            }, attach: Attach);
+            }, attach: Attach, sessionId: sessionId, reserve: new SessionAllocator(Paths.BepInExRootPath).Reserve,
+                warn: message => Logger.LogWarning(message));
         }
 
         private int PanelKey => panelFunctionKey!.Value != armFunctionKey!.Value

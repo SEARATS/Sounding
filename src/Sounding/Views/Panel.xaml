@@ -46,6 +46,7 @@
                 <Button x:Name="Panel" Content="Hide"/>
             </StackPanel>
         </Grid>
+        <TextBlock x:Name="Identity" TextWrapping="Wrap" Foreground="#FFD091" Margin="0,4,0,0"/>
         <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
             <Button x:Name="Arm" Content="Arm" Background="#156360" MinWidth="81"/>
             <Button x:Name="Mark" Content="Mark" MinWidth="79"/>
