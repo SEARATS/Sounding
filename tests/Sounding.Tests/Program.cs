@@ -2,6 +2,8 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 
+if (args is ["--reserve-test-session", var installation, "compete" or "interrupt"])
+    return IdentityFixture.Child(installation, args[2]);
 if (args is ["--interrupt-test-writer", var stage, "before" or "after"])
 {
     ReopenFixture.InterruptChild(stage, args[2]);
@@ -14,7 +16,7 @@ if (args is ["--capacity", var scratch, var retry])
 }
 if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
@@ -40,6 +42,12 @@ try
     {
         using var session = WriterFixture.Recording();
         Console.WriteLine(WriterFixture.Save(session, Path.GetFullPath(sampleRoot)));
+        return 0;
+    }
+
+    if (args[0] == "--identity")
+    {
+        IdentityFixture.Run();
         return 0;
     }
 
@@ -115,6 +123,7 @@ try
 
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
+    IdentityFixture.Run();
     CaptureTimelineFixture.Run();
     CaptureHistoryFixture.Run();
     CaptureLifecycleFixture.Run();
@@ -204,9 +213,10 @@ try
         return value;
     }
 }
-catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidDataException)
+catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidDataException or Sounding.SessionAllocationException)
 {
     Console.Error.WriteLine($"FAIL {error.Message}");
+    if (error is Sounding.SessionAllocationException) Console.Error.WriteLine(error);
     return 1;
 }
 

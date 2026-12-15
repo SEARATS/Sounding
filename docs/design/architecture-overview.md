@@ -50,11 +50,13 @@ Arming reserves fixed-size buffers for frame intervals, one-second memory sample
 
 The first interval lasting at least 50 ms sets the trigger at its end. The history protects intervals overlapping the preceding ten seconds and accepts completed frames through the two-second deadline. Further hitches are reported without extending the tail. Rolling overwrites, an incomplete stretch of prehistory, and incoming frames dropped from a full protected buffer have separate accounting. Trend totals still include those dropped raw frames. [Replay bounded history](../building.md#replay-bounded-history)
 
-## Planned session and capture identity
+## Session and capture identity
 
-Keep a fresh session GUID per enable and a capture GUID per arm. Allocate the persistent session number only when recording requires it. Short references and names help people locate files. Automation checks authoritative GUIDs. Use local time for new session folder names, UTC and offsets in metadata, and monotonic time for cutoffs. [Allocation and recovery](recording.md) · [Storage](storage.md)
+**Current recorder.** The plugin assigns a fresh GUID on enable. Before the first arm starts sampling, the recorder reconciles installation state and imported history, reserves a session number under an exclusive lock, and assigns a fresh capture GUID. It exposes the session reference after successful setup. Each later arm uses the same session reference and the next capture number. The recorder preserves the GUIDs and short reference across segments, frozen review, and export retries. Returning to Idle clears the current capture. GUIDs remain authoritative. [Offline checks](../building.md#check-session-and-capture-identities)
 
-Manual Control and External Control share the session recorder. The panel can inspect an externally owned capture. Confirmed takeover transfers it in one direction. The client preserves controller identity and pending mutations outside the game. One request slot and per-request results permit exact replay and read-only recovery. Keep these files outside the capture root. [Protocol](external-control.md) · [Wire format](wire-format.md)
+If persistence is unsafe, manual recording keeps a visible temporary reference for the rest of the session. The automated recorder entry point reports the failure. The current writer still publishes GUID-only identities. [Allocation and recovery](recording.md) · [Storage](storage.md)
+
+**Planned integration.** Manual Control and External Control share the session recorder. The panel can inspect an externally owned capture. Confirmed takeover transfers it in one direction. The client preserves controller identity and pending mutations outside the game. One request slot and per-request results permit exact replay and read-only recovery. Keep these files outside the capture root. [Protocol](external-control.md) · [Wire format](wire-format.md)
 
 ## How Sounding attaches to a running game
 

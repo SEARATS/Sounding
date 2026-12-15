@@ -66,6 +66,8 @@ internal static class PanelFixture
                     "The close button needs a shared row for optional title commands.");
             }
             if (view != "Panel") continue;
+            Check((string?)labels["Identity"].Attribute("TextWrapping") == "Wrap",
+                "The panel needs a wrapping identity and allocation warning.");
             foreach (string key in new[] { "Summary", "Frame", "CpuMain", "Draws", "Managed", "Marker" })
                 CheckColumn(key, "1");
             foreach (string key in new[] { "Peak", "FrameSegment", "CpuRender", "Batches", "TotalUsed", "MarkerAge" })

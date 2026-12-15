@@ -104,7 +104,7 @@ namespace Sounding
             Sync(ref panel, CaptureView.Panel, panelPlacement);
             recover = false;
             if (indicator?.Detached == false)
-                indicator.Label("Recording", session.State == CaptureState.Tail ? "Recording tail" : "Recording");
+                indicator.Label("Recording", CapturePanel.IndicatorLabel(session));
             if (overlay?.Detached == false) ViewContent.Overlay(overlay, model);
             if (panel?.Detached == false)
             {

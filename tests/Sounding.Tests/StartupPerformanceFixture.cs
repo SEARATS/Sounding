@@ -9,6 +9,18 @@ internal static class StartupPerformanceFixture
 {
     internal static void Run()
     {
+        string root = WriterFixture.Scratch();
+        BepInEx.Paths.BepInExRootPath = root;
+        try { Exercise(root); }
+        finally
+        {
+            BepInEx.Paths.BepInExRootPath = "";
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static void Exercise(string root)
+    {
         var plugin = new Plugin();
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         Action Message(string name) => typeof(Plugin).GetMethod(name, flags)!.CreateDelegate<Action>(plugin);
@@ -87,12 +99,18 @@ internal static class StartupPerformanceFixture
         Application.Focused = false;
         Press();
         Require(ModernKeel.Reads == 2, "An unfocused shortcut reached Keel.");
+        var id = Session()!.Captures.Id;
+        Require(id != Guid.Empty && Session()!.Captures.SessionRef == null &&
+            !Directory.EnumerateFileSystemEntries(root).Any(), "Idle or rejected input touched allocation state.");
         Application.Focused = true;
         PlayerLoop.Current = new PlayerLoopSystem { subSystemList = [new() { type = typeof(UnityEngine.PlayerLoop.TimeUpdate) }] };
         Press();
         Frame(true);
         Require(ModernKeel.Reads == 3 && Session()?.Armed == true && PlayerLoop.Sets == sets + 1 &&
                 SceneManager.Subscribed, "Focused shortcut did not arm exactly once.");
+        Require(Session()!.Captures.CaptureRef == "S0001-C0001" &&
+            !Directory.EnumerateDirectories(Path.Combine(root, "Sounding")).Any(),
+            "Manual shortcut failed to reserve independently of control and export storage.");
         ModernKeel.Throw = true;
         Press();
         Press();
@@ -109,6 +127,8 @@ internal static class StartupPerformanceFixture
         enable();
         Frame(false);
         Require(Session()?.DiscoveryComplete == true, "Compatible later Keel failed after re-enable.");
+        Require(Session()!.Captures.Id != id && Session()!.Captures.SessionRef == null,
+            "Re-enable reused the session identity.");
         long now = 0;
         using var startup = new StartupSession(() => { }, new SessionClock(() => now, 1000, DateTimeOffset.UnixEpoch));
         startup.Advance(StartupGate.Ready, true);
