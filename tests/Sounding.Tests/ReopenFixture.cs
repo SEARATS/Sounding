@@ -30,6 +30,14 @@ internal static class ReopenFixture
             var first = CaptureReader.Open(path);
             Compare(frozen, first);
             string manifest = Path.Combine(path, "manifest.json");
+            var bytes = File.ReadAllBytes(manifest);
+            var historical = JsonNode.Parse(bytes)!;
+            historical["sounding_version"] = "0.1.0";
+            File.WriteAllText(manifest, historical.ToJsonString());
+            var previous = File.ReadAllBytes(manifest);
+            Check(CaptureReader.Open(path).Manifest.Version == "0.1.0" &&
+                previous.SequenceEqual(File.ReadAllBytes(manifest)), "Reading an M1 version rewrote its manifest.");
+            File.WriteAllBytes(manifest, bytes);
             if (OperatingSystem.IsWindows())
             {
                 using var locked = File.Open(manifest, FileMode.Open, FileAccess.Read, FileShare.None);

@@ -1,0 +1,14 @@
+<Project>
+  <!-- BepInPlugin requires a compile-time constant. Generate it for the plugin and linked offline sources. -->
+  <Target Name="GenerateSoundingVersion" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_VersionFile>$(IntermediateOutputPath)ProductVersion.g.cs</_VersionFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_VersionFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace Sounding { internal static class ProductVersion { internal const string Value = &quot;$(Version)&quot;%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(_VersionFile)" />
+      <FileWrites Include="$(_VersionFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

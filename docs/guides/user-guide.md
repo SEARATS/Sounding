@@ -6,7 +6,7 @@
 
 ## Set up and find the controls
 
-For a development install, follow [the local installation procedure](../building.md#check-keel-startup-and-teardown). The planned public package includes the plugin and both command-line tools. Keel 0.9.0 or newer will be the sole required mod. Alternative Game Interface and Sea Power Pop-Out are optional. Check your actual desktop and mod versions against the [tested configurations](../building.md#tested-window-configurations).
+For a development install, follow [the local installation procedure](../building.md#check-keel-startup-and-teardown). The planned public package includes the plugin and both command-line tools. Keel 0.9.0 or newer is the sole required mod for current development builds. Alternative Game Interface and Sea Power Pop-Out are optional. Check your actual desktop and mod versions against the [tested configurations](../building.md#tested-window-configurations).
 
 Open the panel with **Ctrl+Shift+F9** while the game has focus and Keel’s report is closed. Show the overlay for graphs. **Move displays** exposes handles and title bars. Lock them again for click-through during play. Drag each view separately. Use a single placement owner per window. Resetting Sounding’s layout leaves positions managed by another mod alone. When available, Pop-Out supplies the title command to transfer a window and bring it back.
 

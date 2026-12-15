@@ -109,6 +109,7 @@ internal static class PanelFixture
             "Custom placement near the old default was lost.");
     }
 
+    public const string Version = "0.9.0";
     public sealed record Report(bool StartupComplete, bool ReportOpen);
     private static bool reportOpen;
     public static Report GetUiState() => new Report(true, reportOpen);
@@ -124,7 +125,6 @@ internal static class PanelFixture
         var previous = domain.KeelType;
         domain.KeelType = typeof(PanelFixture);
         keyboard.HeldKey = Key.F1 + 8;
-        Message("Awake")();
         Message("OnEnable")();
         void Press()
         {
@@ -169,7 +169,7 @@ internal static class PanelFixture
         var session = startup.Captures;
         WaitCallback? work = null;
         var panel = new CapturePanel(new CaptureWriter(enqueue: callback => { work = callback; return true; }));
-        void Click(ViewCommand command) => panel.Apply(command, panel.Target, startup, StartupGate.Ready, false, root);
+        void Click(ViewCommand command) => panel.Apply(command, panel.Target, startup, StartupGate.Ready, root);
         Click(ViewCommand.Panel);
         panel.Refresh(session);
         Click(ViewCommand.Arm);
@@ -237,11 +237,11 @@ internal static class PanelFixture
         now += 250;
         panel.Refresh(session);
         Click(ViewCommand.Arm);
-        panel.Apply(ViewCommand.Cancel, old, startup, StartupGate.Ready, false, root);
+        panel.Apply(ViewCommand.Cancel, old, startup, StartupGate.Ready, root);
         Check(session.IsSampling && Selected() == null, "Stale command reached the new capture.");
         now += 250;
         panel.Refresh(session);
-        panel.Apply(ViewCommand.CloseIndicator, old, startup, StartupGate.Ready, false, root);
+        panel.Apply(ViewCommand.CloseIndicator, old, startup, StartupGate.Ready, root);
         Check(panel.Views.ShowIndicator(session), "Stale close hid a new indicator.");
         Click(ViewCommand.CloseIndicator);
         Click(ViewCommand.Cancel);

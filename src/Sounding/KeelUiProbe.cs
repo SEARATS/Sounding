@@ -5,37 +5,44 @@ namespace Sounding
 {
     internal static class KeelUiProbe
     {
-        internal static Func<StartupGate>? Bind(Type? keel)
+        internal static readonly Version Minimum = new Version(0, 9, 0);
+
+        internal static Func<StartupGate>? Bind(Type? keel, out string reason)
         {
-            MethodInfo? read = keel?.GetMethod("GetUiState", BindingFlags.Public | BindingFlags.Static,
-                binder: null, types: Type.EmptyTypes, modifiers: null);
-            if (read == null)
+            reason = "Keel was not found";
+            if (keel == null) return null;
+
+            const BindingFlags api = BindingFlags.Public | BindingFlags.Static;
+            var version = keel.GetField("Version", api);
+            reason = "Keel.Version is missing or malformed";
+            if (version?.FieldType != typeof(string) || !(version.GetValue(null) is string text) ||
+                !Version.TryParse(text, out var loaded) || loaded.Build < 0 || loaded.ToString() != text)
                 return null;
+            reason = $"Keel {loaded} is too old";
+            if (loaded < Minimum) return null;
 
-            PropertyInfo? startup = read.ReturnType.GetProperty("StartupComplete");
-            PropertyInfo? report = read.ReturnType.GetProperty("ReportOpen");
-            if (startup?.PropertyType != typeof(bool) || report?.PropertyType != typeof(bool) ||
-                startup.GetMethod?.IsStatic != false || report.GetMethod?.IsStatic != false)
-            {
-                return () => StartupGate.Unreadable;
-            }
+            reason = $"Keel {loaded} lacks a compatible public GetUiState() API";
+            MethodInfo? read = keel.GetMethod("GetUiState", api, binder: null, types: Type.EmptyTypes, modifiers: null);
+            if (read == null || read.ContainsGenericParameters) return null;
+            PropertyInfo? startup = Flag(read.ReturnType, "StartupComplete");
+            PropertyInfo? report = Flag(read.ReturnType, "ReportOpen");
+            if (startup == null || report == null) return null;
 
+            reason = "";
             return () =>
             {
-                try
-                {
-                    object? state = read.Invoke(null, null);
-                    if (state == null)
-                        return StartupGate.Unreadable;
-                    if (report.GetValue(state) is true)
-                        return StartupGate.ReportOwnsInput;
-                    return startup.GetValue(state) is true ? StartupGate.Ready : StartupGate.WaitingForStartup;
-                }
-                catch (TargetInvocationException)
-                {
-                    return StartupGate.Unreadable;
-                }
+                object? state = read.Invoke(null, null);
+                if (state == null) return StartupGate.Unreadable;
+                if (report.GetValue(state) is true) return StartupGate.ReportOwnsInput;
+                return startup.GetValue(state) is true ? StartupGate.Ready : StartupGate.WaitingForStartup;
             };
+        }
+
+        private static PropertyInfo? Flag(Type type, string name)
+        {
+            var flag = type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
+            return flag?.PropertyType == typeof(bool) && flag.GetGetMethod() != null &&
+                flag.GetIndexParameters().Length == 0 ? flag : null;
         }
     }
 }
