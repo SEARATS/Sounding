@@ -1,0 +1,16 @@
+# Milestone 2 verification
+
+This summary links the accepted results to the [planned checks](planned-tests.md#recording-and-integration) and the [implementation plan](../implementation-plan.md). Each PR includes reproduction steps and limits on the claims.
+
+## 2.1 prerequisite · Keel compatibility and versioning
+
+[Task #90](https://github.com/SEARATS/Sounding/issues/90) · [PR #132 and evidence](https://github.com/SEARATS/Sounding/pull/132) · Tested [09bce9f](https://github.com/SEARATS/Sounding/commit/09bce9f224a4cfcadbd1dbae821510a3244dfde2) · Build `0.2.1.1`
+
+| Artifact | SHA-256 |
+|---|---|
+| Sounding.dll on the build host and both guests | `7f305ad1bc29266bfd1518419f5cfad7d85350e6f42ba9e1bb79dd5ad126d663` |
+| Seapower-Scripts.dll on both guests | `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44` |
+
+- **Offline.** On Windows 10 Pro 19045 x64 with .NET SDK 10.0.402, the Release build and package completed without warnings or errors. All 17 checks passed twice. Unsupported Keel versions and APIs blocked startup or released active hooks. Pending startup and report ownership blocked input. Compatible 0.9.0 and simulated 0.10.0 passed. The fixture observed no additional searches, snapshots, or focus reads in 10,000 settled idle frames. Metadata and manifests retained all four version components. Isolated version mismatches failed as expected. Both historical 0.1.0 recordings from #89 reopened unchanged.
+- **Retail.** Both rigs ran Sea Power 0.9.3-261116 x64, Unity 6000.0.85f2, BepInEx 5.4.23.2, Keel 0.9.0, and starter 1.0.0 at the native 1920 × 1080 main menu on a partitioned RTX 3090. Windows 11 Pro 26300 used D3D11. Ubuntu 26.04.1 used Wayland, GE-Proton11-16, and WineD3D.
+- **Outcome.** Both rigs showed 0.2.1.1 in the visible and text reports. Discovery ran once. The shortcut was ignored during the report and then armed, disarmed, and re-armed. Exiting armed released the session once. Keel alone reached the menu without Sounding activity. File restoration and Steam Cloud sync passed. These startup checks leave whole-game pacing and startup latency unmeasured.
