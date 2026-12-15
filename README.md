@@ -1,6 +1,6 @@
 # Sea Power: Sounding
 
-Sounding is a planned performance profiler for Sea Power mod authors and testers. When a mission stutters, the aim is to let you pause the capture, inspect the slow frame, and see which measured mod methods took the most time.
+Sounding helps Sea Power mod authors and testers investigate a slow mission. The current build records what happened around a hitch. Planned method timing will help you trace that work to a mod.
 
 | Project | Details |
 |---|---|
@@ -8,9 +8,16 @@ Sounding is a planned performance profiler for Sea Power mod authors and testers
 | Build from source | The [build guide](docs/building.md) covers the SDK, installed references, and offline package checks. Runtime changes also have [performance regression checks](docs/building.md#test-for-performance-regressions). |
 | Build plan | The [implementation plan](docs/implementation-plan.md) lists the build phases, task prerequisites, and evidence required for each milestone. |
 | Contributing | Everyone making a build follows the [contributor guide](AGENTS.md) to check the task list, keep the documentation in sync with the code, and validate the result. |
-| Target | One optional BepInEx plugin for Sea Power and [Keel](https://github.com/SEARATS/RatsSeaPowerKeel). Windows is the reference environment. Linux through Steam Proton is a planned v1 test target. |
+| Target | One optional Sea Power plugin. [Keel](https://github.com/SEARATS/RatsSeaPowerKeel) is the only required mod. The planned minimum is 0.9.0 for every in-game feature. Alternative Game Interface and Sea Power Pop-Out remain optional. |
 | Questions | [R.A.T.S. Discord](https://discord.gg/CzuHd4f8Yf) |
 | License | [R.A.T.S. Source License 1.0](LICENSE) |
+
+## Start here
+
+- [Record your first hitch](docs/guides/quick-start.md) with the overlay and recorder available in the Milestone 1 build.
+- [User guide](docs/guides/user-guide.md) covers the views, keyboard controls, and planned CLI. [Integrator guide](docs/guides/integrators.md) covers automation and third-party analysis.
+- [Preview schedule](docs/preview-schedule.md) and [preview quick start](docs/guides/preview.md) describe a planned invitation-only build after mod attribution is verified. No preview has shipped.
+- [Design contracts](docs/design/README.md) describe the shared recorder, opt-in External Control, and planned complete package with Windows and Linux command-line tools. Manual use needs no CLI.
 
 ## Playing on Linux
 
