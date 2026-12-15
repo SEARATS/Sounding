@@ -61,10 +61,6 @@ namespace UnityEngine
         }
     }
 
-    internal static class Object
-    {
-        public static T FindFirstObjectByType<T>() where T : new() => new();
-    }
 }
 
 namespace UnityEngine.InputSystem
@@ -107,17 +103,9 @@ namespace UnityEngine.SceneManagement
     internal readonly struct Scene { public bool isLoaded => SceneManager.InMission; }
 }
 
-namespace SeapowerUI
-{
-    internal sealed class MainMenuView { }
-}
-
 namespace SeapowerUI.ViewModels
 {
-    internal sealed class MenuSystemViewModel
-    {
-        public object CurrentWindow { get; } = new MainMenuView();
-    }
+    internal sealed class MenuSystemViewModel { }
 }
 
 namespace BepInEx
@@ -138,8 +126,9 @@ namespace BepInEx
 
     internal sealed class TestLogger
     {
+        internal readonly List<string> Warnings = new();
         public void LogInfo(string message) { }
-        public void LogWarning(string message) { }
+        public void LogWarning(string message) => Warnings.Add(message);
     }
 }
 

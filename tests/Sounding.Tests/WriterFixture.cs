@@ -148,7 +148,7 @@ internal static class WriterFixture
             var manifest = json.RootElement;
             Check(manifest.GetProperty("schema_major").GetInt32() == 1 &&
                 manifest.GetProperty("capture_id").GetString() == id.ToString("N") &&
-                manifest.GetProperty("sounding_version").GetString() == "0.1.0" &&
+                manifest.GetProperty("sounding_version").GetString() == typeof(WriterFixture).Assembly.GetName().Version!.ToString() &&
                 manifest.GetProperty("writer_assembly").GetString() == "Sounding.Tests" &&
                 manifest.GetProperty("scenario").GetString() == Label &&
                 manifest.GetProperty("segments")[1].GetProperty("frame_boundary").GetString() == "update_fallback" &&

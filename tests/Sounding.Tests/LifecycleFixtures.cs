@@ -6,7 +6,7 @@ internal static class LifecycleFixtures
     {
         int discoveries = 0;
         using var modern = new StartupSession(() => discoveries++);
-        var read = KeelUiProbe.Bind(typeof(ModernKeel)) ?? throw new InvalidDataException("Missing Keel UI state binding.");
+        var read = KeelUiProbe.Bind(typeof(ModernKeel), out _) ?? throw new InvalidDataException("Missing Keel UI state binding.");
 
         ModernKeel.State = new(false, false);
         Check(modern.Advance(read(), true) == ArmResult.WaitingForStartup && discoveries == 0, "Startup blocks input and discovery");
@@ -27,20 +27,16 @@ internal static class LifecycleFixtures
         using var reloaded = new StartupSession(() => discoveries++);
         Check(reloaded.Advance(read(), true) == ArmResult.Armed && discoveries == 2, "Reload starts a fresh session");
 
-        Check(KeelUiProbe.Bind(typeof(LegacyKeel)) == null, "Older Keel selects manual arming");
-        using var legacy = new StartupSession(() => discoveries++);
-        Check(legacy.Advance(StartupGate.ManualOnly, false, atMainMenu: true) == ArmResult.None && discoveries == 2,
-            "Older Keel waits for explicit input even at the menu");
-        Check(legacy.Advance(StartupGate.ManualOnly, true) == ArmResult.NeedsMainMenu && discoveries == 2,
-            "Older Keel blocks arming outside the menu");
-        Check(legacy.Advance(StartupGate.ManualOnly, true, atMainMenu: true) == ArmResult.Armed && discoveries == 3,
-            "Older Keel discovers and arms on menu input");
-        Check(legacy.Advance(StartupGate.ManualOnly, true) == ArmResult.Disarmed, "An armed session can disarm outside the menu");
-
-        var broken = KeelUiProbe.Bind(typeof(BrokenKeel));
-        Check(broken?.Invoke() == StartupGate.Unreadable && legacy.Advance(StartupGate.Unreadable, true) == ArmResult.Unreadable,
-            "An unreadable modern API blocks input");
-        Console.WriteLine("PASS startup, report input, legacy manual arm, and repeated teardown");
+        foreach (string version in new[] { "", "0.9", "0.9.", "0.9.0-beta", "0.9.0.0.1", " 0.9.0", "0.8.99" })
+        {
+            ModernKeel.Version = version;
+            Check(KeelUiProbe.Bind(typeof(ModernKeel), out _) == null, $"Accepted invalid or old Keel '{version}'.");
+        }
+        ModernKeel.Version = "0.10.0";
+        Check(KeelUiProbe.Bind(typeof(ModernKeel), out _)?.Invoke() == StartupGate.Ready, "Later compatible Keel rejected.");
+        ModernKeel.Version = "0.9.0";
+        Check(KeelUiProbe.Bind(typeof(BrokenKeel), out _) == null, "Accepted an unreadable public input flag.");
+        Console.WriteLine("PASS Keel version, public API, startup, report input, and repeated teardown");
     }
 
     private static void Check(bool pass, string scenario)
@@ -53,14 +49,16 @@ internal static class LifecycleFixtures
 
     private static class ModernKeel
     {
+        public static string Version = "0.9.0";
         internal static UiState State { get; set; } = new(false, false);
         public static UiState GetUiState() => State;
     }
 
-    private static class LegacyKeel { }
-
-    private static class BrokenKeel
+    private sealed class BrokenKeel
     {
-        public static UiState GetUiState() => throw new InvalidOperationException();
+        public const string Version = "1.0.0";
+        public static BrokenKeel GetUiState() => new();
+        public bool StartupComplete => true;
+        public bool ReportOpen { private get; set; }
     }
 }

@@ -2,14 +2,17 @@ using System.Reflection;
 using Sounding;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.LowLevel;
+using UnityEngine.SceneManagement;
 
 internal static class StartupPerformanceFixture
 {
     internal static void Run()
     {
         var plugin = new Plugin();
-        Action Message(string name) => typeof(Plugin)
-            .GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.CreateDelegate<Action>(plugin);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        Action Message(string name) => typeof(Plugin).GetMethod(name, flags)!.CreateDelegate<Action>(plugin);
+        StartupSession? Session() => (StartupSession?)typeof(Plugin).GetField("session", flags)!.GetValue(plugin);
         var enable = Message("OnEnable");
         var disable = Message("OnDisable");
         var tick = Message("LateUpdate");
@@ -28,78 +31,117 @@ internal static class StartupPerformanceFixture
         }
 
         var domain = Sounding.AppDomain.CurrentDomain;
-        Message("Awake")();
-        enable();
-        for (int i = 0; i < 10_000; i++)
-            Frame(false);
-        Require(domain.Searches == 1 && Application.FocusReads == 0, "Idle searched again for absent Keel or queried focus.");
-
-        Press();
-        Require(domain.Searches == 2, "An explicit shortcut did not retry missing Keel.");
-        domain.KeelType = typeof(LegacyKeel);
-        Press();
-        for (int i = 0; i < 12; i++)
-            Press();
-        Require(domain.Searches == 3, "Legacy Keel was missed or searched for again after binding.");
-
-        disable();
-        domain.KeelType = typeof(ModernKeel);
-        enable();
-        Frame(false);
-        Require(domain.Searches == 4 && ModernKeel.Reads == 1, "Re-enable did not bind and poll the new loader once.");
-        ModernKeel.Ready = true;
-        for (int i = 0; i < 15; i++)
-            Frame(false);
-        Require(ModernKeel.Reads == 1, "Startup was polled again before 250 ms elapsed.");
-        Frame(false);
-        Require(ModernKeel.Reads == 2, "Startup readiness was not checked at the next poll.");
+        var warnings = plugin.Logger.Warnings;
+        int searches = domain.Searches;
+        int sets = PlayerLoop.Sets;
+        var originalLoop = PlayerLoop.Current;
         int focusReads = Application.FocusReads;
-        for (int i = 0; i < 10_000; i++)
-            Frame(false);
-        Require(domain.Searches == 4 && ModernKeel.Reads == 2 && Application.FocusReads == focusReads,
+        enable();
+        disable();
+        Frame(true);
+        Require(domain.Searches == searches, "Disabled plugin resolved Keel.");
+
+        void Reject(Type? type, string diagnostic)
+        {
+            domain.KeelType = type;
+            int before = warnings.Count;
+            enable();
+            for (int i = 0; i < 10_000; i++) Frame(false);
+            Press();
+            Keyboard.current.HeldKey = Key.F1 + 8;
+            Press();
+            Keyboard.current.HeldKey = Key.F1 + 7;
+            Require(domain.Searches == ++searches && Application.FocusReads == focusReads &&
+                PlayerLoop.Sets == sets && !SceneManager.Subscribed && NativeWindows.Last == null && Session() == null,
+                $"Unsupported Keel {type} searched again, activated, or retained a hook.");
+            Require(warnings.Count == before + 1 && warnings[^1].Contains(diagnostic) && warnings[^1].Contains("0.9.0"),
+                $"Missing or repeated diagnostic for {type}.");
+            disable();
+            disable();
+        }
+
+        Reject(null, "not found");
+        Reject(typeof(LegacyKeel), "GetUiState");
+        ModernKeel.Version = "0.8.9";
+        Reject(typeof(ModernKeel), "too old");
+        ModernKeel.Version = "invalid";
+        Reject(typeof(ModernKeel), "malformed");
+        Require(ModernKeel.Reads == 0, "Old or malformed Keel was polled.");
+        ModernKeel.Version = "0.9.0";
+        ModernKeel.Missing = true;
+        Reject(typeof(ModernKeel), "no state");
+        ModernKeel.Missing = false;
+        ModernKeel.Reads = 0;
+        enable();
+        Frame(false);
+        Require(domain.Searches == ++searches && ModernKeel.Reads == 1, "Re-enable did not bind and poll once.");
+        ModernKeel.Ready = true;
+        for (int i = 0; i < 15; i++) Frame(false);
+        Require(ModernKeel.Reads == 1 && Session()?.DiscoveryComplete == false, "Polled before 250 ms elapsed.");
+        Frame(false);
+        Require(ModernKeel.Reads == 2 && Session()?.DiscoveryComplete == true, "Missed readiness at the next poll.");
+        for (int i = 0; i < 10_000; i++) Frame(false);
+        Require(domain.Searches == searches && ModernKeel.Reads == 2 && Application.FocusReads == focusReads,
             "A settled idle frame performed assembly lookup, snapshot, or focus work.");
 
         Application.Focused = false;
         Press();
         Require(ModernKeel.Reads == 2, "An unfocused shortcut reached Keel.");
         Application.Focused = true;
+        PlayerLoop.Current = new PlayerLoopSystem { subSystemList = [new() { type = typeof(UnityEngine.PlayerLoop.TimeUpdate) }] };
         Press();
         Frame(true);
-        Require(ModernKeel.Reads == 3, "A focused shortcut must read exactly one fresh snapshot until released.");
+        Require(ModernKeel.Reads == 3 && Session()?.Armed == true && PlayerLoop.Sets == sets + 1 &&
+                SceneManager.Subscribed, "Focused shortcut did not arm exactly once.");
+        ModernKeel.Throw = true;
+        Press();
+        Press();
+        Require(ModernKeel.Reads == 4 && Session() == null && !SceneManager.Subscribed && NativeWindows.Last == null &&
+            PlayerLoop.Sets == sets + 2 && PlayerLoop.Current.subSystemList!.Length == 1 &&
+            warnings[^1].Contains("fixture failure"), "Failing live API left a hook or kept polling.");
         disable();
+        Message("OnDestroy")();
+        PlayerLoop.Current = originalLoop;
 
         // A settled Keel gate returns early on ordinary frames. Tail cleanup must still run.
+        ModernKeel.Throw = false;
+        ModernKeel.Version = "0.10.0";
+        enable();
+        Frame(false);
+        Require(Session()?.DiscoveryComplete == true, "Compatible later Keel failed after re-enable.");
         long now = 0;
         using var startup = new StartupSession(() => { }, new SessionClock(() => now, 1000, DateTimeOffset.UnixEpoch));
         startup.Advance(StartupGate.Ready, true);
         startup.Captures.Freeze();
-        typeof(Plugin).GetField("session", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(plugin, startup);
+        Session()!.Dispose();
+        typeof(Plugin).GetField("session", flags)!.SetValue(plugin, startup);
         now = 2001;
         Frame(false);
-        Require(startup.Captures.Frozen?.CutoffTicks == 2000 && ModernKeel.Reads == 3,
+        Require(startup.Captures.Frozen?.CutoffTicks == 2000 && ModernKeel.Reads == 5,
             "A quiet plugin frame missed the cutoff or polled Keel again.");
         disable();
-        Console.WriteLine("PASS startup polling, idle work counts, legacy lookup reuse, and shortcut edges");
+        Console.WriteLine("PASS inactive and settled idle work (10,000 frames each), startup polling, input edges, and hook cleanup");
     }
 
     private static void Require(bool condition, string message)
     {
-        if (!condition)
-            throw new InvalidDataException(message);
+        if (!condition) throw new InvalidDataException(message);
     }
 
-    private sealed class LegacyKeel { }
+    private static class LegacyKeel { public const string Version = "0.10.0"; }
     private sealed record UiState(bool StartupComplete, bool ReportOpen);
 
     private static class ModernKeel
     {
+        public static string Version = "0.9.0";
         internal static int Reads;
-        internal static bool Ready;
+        internal static bool Ready, Missing, Throw;
 
-        public static UiState GetUiState()
+        public static UiState? GetUiState()
         {
             Reads++;
-            return new UiState(Ready, false);
+            if (Throw) throw new InvalidOperationException("fixture failure");
+            return Missing ? null : new UiState(Ready, false);
         }
     }
 }

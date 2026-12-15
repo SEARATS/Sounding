@@ -35,7 +35,7 @@ namespace Sounding
         [DataMember(Name = "tail_frame_drops")] internal long TailFrameDrops;
         [DataMember(Name = "selected_frame")] internal long? SelectedFrame;
         [DataMember(Name = "scenario")] internal string Scenario = "";
-        [DataMember(Name = "sounding_version")] internal string Version = Plugin.Version;
+        [DataMember(Name = "sounding_version")] internal string Version = ProductVersion.Value;
         [DataMember(Name = "writer_assembly")] internal string? WriterAssembly;
         [DataMember(Name = "scripts_sha256")] internal string? Hash;
         [DataMember(Name = "game_version")] internal string? GameVersion;
