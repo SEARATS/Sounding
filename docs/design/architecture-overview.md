@@ -11,7 +11,10 @@ flowchart LR
     Game["Sea Power, Unity, and host counters"] --> Providers["Measurement providers"]
     Loader["Keel, BepInEx, and Harmony registrations"] --> Catalog["Mod and method catalog"]
     UI["In-game controls"] --> Control["Capture controller"]
-    Rig["Local rig commands"] --> Control
+    Rig["Automation or CLI"] --> Client["Sounding.Client"]
+    Client --> Filesystem["Opt-in External Control"]
+    Filesystem --> Control
+    Control --> Snapshot["Session and request-specific results"]
     Control -->|arm| Providers
     Control -->|enable detail| Probes["Selected method probes"]
     Catalog -->|method keys| Probes
@@ -23,8 +26,10 @@ flowchart LR
     Control -->|freeze| Frozen["Sealed capture"]
     Accounting -->|records and catalog revision| Frozen
     Frozen --> Review["Review and comparison"]
-    Frozen --> Writer["Background writer"]
-    Writer --> Files["Local capture files"]
+    Frozen --> Writer["Paced background writer"]
+    Accounting -->|sealed checkpoint| Writer
+    Writer --> Files["Published ZIP, directory, or checkpoint"]
+    Review --> Notes["Optional shared annotations"]
     Files -->|reopen| Review
 ```
 
@@ -39,11 +44,17 @@ flowchart LR
 
 The capture model depends on ordinary .NET values. Unity, Noesis, Keel, and HarmonyX enter through the components that use them. This permits a test assembly to replay a known sequence of frames and calls through the same accounting used in the game. It also lets someone open a capture without installing the mods that produced it.
 
-Enabling Sounding creates a session GUID and pairs a UTC anchor with a monotonic `Stopwatch` origin and frequency. Each accepted arm creates a capture GUID, advances the session’s generation, and starts segment 1. A new segment retains the capture and generation. Its start tick and identity stay valid after disarm or re-arm. The current shortcut reads the capture clock on arm, and idle frames leave it untouched. The export conversion rounds elapsed time down to whole microseconds from the session origin across all captures and segments. [Replay the capture timeline](../building.md#replay-the-capture-timeline)
+**Milestone 1.** Enabling Sounding creates a session GUID and pairs a UTC anchor with a monotonic `Stopwatch` origin and frequency. Each accepted arm creates a capture GUID, advances the session’s generation, and starts segment 1. A new segment retains the capture and generation. Its start tick and identity stay valid after disarm or re-arm. The current shortcut reads the capture clock on arm, and idle frames leave it untouched. The export conversion rounds elapsed time down to whole microseconds from the session origin across all captures and segments. [Replay the capture timeline](../building.md#replay-the-capture-timeline)
 
 Arming reserves fixed-size buffers for frame intervals, one-second memory samples, one-minute trends, GPU observations, and markers. Providers submit observations in timestamp order on the main thread. Frames belong to the minute in which they end, and a new segment starts a fresh series of minute buckets. Memory samples hold managed, engine, and process readings along with collection counts. Each nonnegative measurement or missing reason occupies one 64-bit slot. A capture owns one-sample Unity recorders. The reader drains each recorder into a reusable list and checks that it is still running. This distinguishes a missing update from an unchanged reading. For floating-point nanosecond sources, the reader checks the range before rounding to whole nanoseconds. The GPU history holds up to 4,096 observations by receipt time, independent of frame IDs. [Counter checks](../building.md#check-counter-availability) The heartbeat installs after Unity’s TimeUpdate and uses the plugin’s Update if the node fails to run. The first edge seeds the interval. A switch or missing frame starts a new segment, marks the gap, and seeds again. A 512-entry ring retains the latest bookmarks and gap markers and counts overwrites.
 
 The first interval lasting at least 50 ms sets the trigger at its end. The history protects intervals overlapping the preceding ten seconds and accepts completed frames through the two-second deadline. Further hitches are reported without extending the tail. Rolling overwrites, an incomplete stretch of prehistory, and incoming frames dropped from a full protected buffer have separate accounting. Trend totals still include those dropped raw frames. [Replay bounded history](../building.md#replay-bounded-history)
+
+## Planned session and capture identity
+
+Keep a fresh session GUID per enable and a capture GUID per arm. Allocate the persistent session number only when recording requires it. Short references and names help people locate files. Automation checks authoritative GUIDs. Use local time for new session folder names, UTC and offsets in metadata, and monotonic time for cutoffs. [Allocation and recovery](recording.md) · [Storage](storage.md)
+
+Manual Control and External Control share the session recorder. The panel can inspect an externally owned capture. Confirmed takeover transfers it in one direction. The client preserves controller identity and pending mutations outside the game. One request slot and per-request results permit exact replay and read-only recovery. Keep these files outside the capture root. [Protocol](external-control.md) · [Wire format](wire-format.md)
 
 ## How Sounding attaches to a running game
 
@@ -53,9 +64,11 @@ Windows and Linux through Proton use the same plugin. The Sea Power adapter bind
 
 ### Cost of leaving Sounding installed
 
-After startup discovery, an ordinary idle frame checks the arm shortcut. Sounding checks focus when all shortcut keys are down. On the press edge it reads the available Keel report state in `LateUpdate`, after Keel handles input. A known legacy Keel binding lasts for the enabled session. If Keel has yet to load, the next shortcut retries the lookup. While modern startup is pending, automatic readiness checks are spaced at least 250 ms apart. A shortcut can request a fresh check immediately.
+**Historical startup path.** After startup discovery, an ordinary idle frame checks the arm shortcut. Sounding checks focus when all shortcut keys are down. On the press edge it reads the available Keel report state in `LateUpdate`, after Keel handles input. A known legacy Keel binding lasts for the enabled session. If Keel has yet to load, the next shortcut retries the lookup. While modern startup is pending, automatic readiness checks are spaced at least 250 ms apart. A shortcut can request a fresh check immediately.
 
 In the phase 1.1 retail test with Keel 0.8.0, a single loaded-assembly search on the main thread took a median 0.545 ms on Windows and 0.547 ms on Ubuntu with GE-Proton11-16. Both players had 234 loaded assemblies. Caching the result removes this search from subsequent legacy shortcuts. With Keel 0.9.0, the revised focused idle callback took about 51 ns per call on each rig, measured in 120 warmed batches of 1,024 calls at the main menu. Whole-game pacing and unfocused callback cost remain unmeasured. [Performance regression checks](../building.md#test-for-performance-regressions)
+
+**Planned startup.** Require Keel 0.9.0 and the public startup and input APIs in every in-game path. Eliminate legacy discovery. Disabled External Control incurs no recurring control filesystem work. [Startup acceptance](recording-tasks.md)
 
 The capture owns its heartbeat, counter handles, and sample buffers. Idle and Frozen still need controls. Exercise a long idle interval and a re-arm to check that capture work stops and registrations do not accumulate. Later, let hidden views skip content refresh, hand sealed data to the writer, and resolve method identities when the catalog changes. Each of these choices keeps work off the frame or probe that supplied the data. [Capture cleanup and budgets](performance-analyzer-design.md#probe-and-recorder-cleanup)
 
@@ -79,7 +92,7 @@ Each independent view has a stable identity and can bind its content to a native
 
 ## Who owns a frozen capture
 
-The frozen capture carries the session clock’s origin, tick frequency, and UTC anchor. The writer combines that anchor with the capture start offset for the [UTC directory prefix](../building.md#publish-a-baseline-capture). A reader checks the prefix when present and can translate recorded ticks after unload without holding the live clock provider.
+**M1 writer.** The frozen capture carries the session clock’s origin, tick frequency, and UTC anchor. The writer combines that anchor with the capture start offset for the [UTC directory prefix](../building.md#publish-a-baseline-capture). A reader checks the prefix when present and can translate recorded ticks after unload without holding the live clock provider.
 
 The current controller owns sampling registrations for one generation. A provider registers each acquisition during arm. Cancel and failed setup unwind the acquisitions in reverse order. At a cutoff the controller seals the history and detaches registrations before publishing Frozen. A failed detachment stays pending for retry, and callbacks from that generation can no longer record. On cleanup, Sounding removes only its own callback node from the current loop. If another mod added children beneath it, they take its place in their original order. The arm shortcut preserves a retained capture. Separate [keyboard controls](../building.md#check-the-frame-heartbeat-and-controls) mark, stop, or explicitly discard it.
 
@@ -87,6 +100,8 @@ Manual freeze and freeze-on-hitch share the two-second tail. A heartbeat at the 
 
 Continuous-mode hitch markers and periodic summaries are planned for phase 2.2. When detailed probes land, they must drain in-flight calls within a bounded wait, mark unfinished calls as truncated, and retire their capture-owned registrations at cutoff. [Probe and recorder cleanup](performance-analyzer-design.md#probe-and-recorder-cleanup)
 
-**Only an explicit Finish or Discard releases a frozen capture during a running session.** Export returns the writer’s reference on success or failure. Closing Review also leaves the data available. The rig’s `finish` command uses the same controller action as the panel’s Finish. The session stays alive to arm a fresh capture, and published files remain available. Plugin teardown releases any remaining in-memory capture after its users relinquish it. [Frozen capture lifetime](performance-analyzer-design.md#frozen-capture-lifetime) · [Rig command protocol](performance-analyzer-design.md#headless-capture-and-periodic-exports)
+**Planned release rules.** Closing Review preserves the capture. Finish requires a published final recording and resolved edits. Confirm Discard to abandon unsaved frozen data. Block both during final writing. A failed publication keeps the data and its owner available for retry. Teardown waits for remaining readers. [Frozen lifetime](performance-analyzer-design.md#frozen-capture-lifetime) · [Controls](controls.md)
 
 The [baseline writer](../building.md#publish-a-baseline-capture) borrows the frozen history, writes to a fresh sibling staging directory, closes each stream, and publishes by directory rename. The worker releases its reference before signaling completion. Canceling a wait cannot release the worker’s data. A failed attempt keeps the original recording available for retry, even when cleanup also fails. The [offline reader](../building.md#reopen-a-capture-offline) opens completed capture directories by ID. It reads schema 1 by column name, tolerates additive fields, verifies timestamps and retained counts, and checks the summary against the exact tick durations. The manifest can preserve a selected frame by ID across ring wrap. Comparison can then match methods across runs and check whether the workloads, environments, and metric definitions support a meaningful difference. The same boundary gives offline tests a route from a synthetic event through accounting and export to a reopened frame. [Capture format](performance-analyzer-design.md#capture-format-and-external-tools) · [Comparison and acceptance](performance-analyzer-design.md#comparison-and-acceptance)
+
+For v1, pace aggregate writes across recording, control, and diagnostics. The default final ZIP and the equivalent directory use schema 2.0. Review annotations stay beside the original recording. Checkpoints have independent cutoffs and integrity checks. [Capture format](performance-analyzer-design.md#capture-format-and-external-tools) · [Writer limits](cli.md#31--exported-capability-reports-and-v1-io-acceptance)

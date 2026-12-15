@@ -2,7 +2,7 @@
 
 **Proposed Keel companion · Windows and Linux through Steam Proton · December 2026**
 
-Sounding records frame pacing, simulation progress, memory use, and time spent in measured mod methods. This specification defines what a retail capture must measure, how to interpret missing evidence, and how to qualify the release. Numeric budgets are proposed acceptance targets. The architecture overview describes component ownership and follows a frame from collection through review. [Architecture overview](architecture-overview.md)
+This is the **planned v1 specification**. See the [M1 verification record](../verification/milestone-1.md) for available functionality and the [numbered contracts](README.md) for detailed acceptance criteria. Method timing, External Control, and the CLI are planned. Numeric budgets require measured evidence. [Architecture overview](architecture-overview.md)
 
 ## What the first release delivers
 
@@ -14,7 +14,7 @@ Sounding records frame pacing, simulation progress, memory use, and time spent i
 | Expensive plugin | Rank measured mods, inspect coverage, and select a whole mod for a repeat run. | Startup cost, calls per frame, inclusive and observed self time, worst call. |
 | Growing memory | Compare equivalent load/unload checkpoints and look for steadily increasing component calls. | Growth by memory domain, collection activity, and named methods worth investigating. |
 | Regression | Compare captures of the same workload and display configuration differences. | Per-run percentiles, hitch counts, memory changes, and shareable evidence. |
-| Unattended VM run | Record, export, and finish successive captures in one game process with the panel closed. Optionally export periodic summaries. | A distinct capture ID, checkpoints, and final output for each recording. |
+| Unattended VM run | Record, export, and finish successive captures in one game process with the panel closed. Optionally publish cumulative checkpoints. | A distinct capture ID, checkpoints, and final output for each recording. |
 
 Milestones 1–4 deliver these workflows. Author scopes and resource gauges follow. Use dedicated tools for engine call trees, GPU-pass analysis, and heap reference graphs. [Release milestones](#performance-analyzer-development-roadmap)
 
@@ -22,7 +22,7 @@ Milestones 1–4 deliver these workflows. Author scopes and resource gauges foll
 
 The inspected Windows x64 player uses Unity `6000.0.85f2`, a non-development build with Mono/Boehm, BepInEx `5.4.23.2`, and HarmonyX `2.9.0`. Its `Seapower-Scripts.dll` matches Keel's `0.9.3-261116` snapshot (SHA-256 prefix `5e9d1a19fb48`). Key game adapters by scripts SHA-256 and engine capabilities by Unity version and renderer. [Game method history](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/method-history.md)
 
-Ship one optional BepInEx DLL in its own Workshop item, with Keel as a required item. Baseline profiling must work with existing BepInEx and Anchor Chain mods without changes to their code. An installation that omits Sounding incurs no profiler hooks or sampling cost. The initial scaffold has a .NET Standard 2.1 project containing one `BaseUnityPlugin`, a separate offline test assembly, and a package target. The plugin project references the installed game, Unity, BepInEx, and HarmonyX assemblies. In task 1.1b, let Keel handle dependency order, duplicates, and the globe startup gate. Initialize controls in `Awake` and defer discovery until startup completes. [Sounding build guide](../building.md) · [Keel mod packaging](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
+Ship [one complete mod](client-tasks.md) with one BepInEx plugin and both standalone CLIs. Require Keel 0.9.0 or newer as the only required mod. Baseline profiling must work with existing BepInEx and Anchor Chain mods without changes to their code. An installation that omits Sounding incurs no profiler hooks or sampling cost. The initial scaffold has a .NET Standard 2.1 project containing one `BaseUnityPlugin`, a separate offline test assembly, and a package target. The plugin project references the installed game, Unity, BepInEx, and HarmonyX assemblies. In task 1.1b, let Keel handle dependency order, duplicates, and the globe startup gate. Initialize controls in `Awake` and defer discovery until startup completes. [Sounding build guide](../building.md) · [Keel mod packaging](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
 
 ### Windows and Linux through Proton
 
@@ -32,7 +32,7 @@ Keep frame accounting, managed probes, mission-clock bindings, UI commands, and 
 
 ## Keel interoperability
 
-**Available today.** Sounding reads `Keel.GetUiState()` on the main thread after Keel processes its report input. It defers the startup registration check and arm shortcut during startup or while Keel's report owns input. Versions without this API require the first arm at the main menu. The registration check counts BepInEx entries. Method discovery and ownership attribution arrive in milestone 3. Keel's `GetReport()` returns human-readable startup results, `IsRunning(guid)` checks a known entry, and `SourceOf(assembly)` identifies a published file behind a compat-pack image when available. The runner accumulates preparation and startup wall time in `StartMs`, including loader work. This covers plugins started before the companion. [Lifecycle fixture](../building.md#check-keel-startup-and-teardown) · [Public API](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/src/SeaPowerKeel/Keel.cs) · [Runner](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/src/SeaPowerKeel/Running/Runner.cs)
+**Milestone 1.** Sounding reads `Keel.GetUiState()` on the main thread after Keel processes its report input. It defers the startup registration check and arm shortcut during startup or while Keel's report owns input. The baseline supports legacy first-arm discovery. [#90](https://github.com/SEARATS/Sounding/issues/90) removes this path. The registration check counts BepInEx entries. Method discovery and ownership attribution arrive in milestone 3. Keel's `GetReport()` returns human-readable startup results, `IsRunning(guid)` checks a known entry, and `SourceOf(assembly)` identifies a published file behind a compat-pack image when available. The runner accumulates preparation and startup wall time in `StartMs`, including loader work. This covers plugins started before the companion. [Lifecycle fixture](../building.md#check-keel-startup-and-teardown) · [Public API](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/src/SeaPowerKeel/Keel.cs) · [Runner](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/src/SeaPowerKeel/Running/Runner.cs)
 
 **Proposed contract.** Prototype against public APIs, assembly metadata, and `Chainloader.PluginInfos`. That registry covers BepInEx entries. Complete Anchor Chain and prepared-image attribution warrants an optional main-thread `Keel.GetDiagnosticsSnapshotV1()` returning detached JSON. Discover the method once by capability. The sole dependency points from analyzer to Keel.
 
@@ -45,26 +45,28 @@ Keep frame accounting, managed probes, mission-clock bindings, UI commands, and 
 
 Snapshot after startup, on rescan, and at a known mod-list change. A new revision starts a catalog segment. Assembly-load callbacks only set a dirty flag. A patch can arrive without an assembly load, so record the last scan time. An absent or incompatible contract falls back to BepInEx entries and partial ownership. Keep report text for people and use only public APIs for data. [Plugin model](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/src/SeaPowerKeel/Model.cs)
 
-Workshop activation requires Keel. A companion started directly by BepInEx without Keel can offer verified process and Unity counters. Reserve Keel's `BeginActivity` for rare operations. Its crash journal flushes and rate-limits entries. [Keel diagnostic scopes](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md#errors)
+For v1, check the loaded Keel version and public startup and input APIs before any in-game activation, including direct loading and Manual Control. [Compatibility and version acceptance](recording-tasks.md#120--versioning-requirements-for-the-keel-prerequisite) Reserve Keel's `BeginActivity` for rare operations. Its crash journal flushes and rate-limits entries. [Keel diagnostic scopes](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md#errors)
 
 ## Capture controls and failure behavior
 
-Task 1.3a provides [Mark, Stop, and Discard shortcuts](../building.md#check-the-frame-heartbeat-and-controls) alongside the [panel controls and frozen review](../building.md#check-the-in-game-views) in 1.5a. Discard requires Frozen and uses the retained capture’s ID. The arm shortcut never discards frozen data. Continuous recording remains planned for 2.2a.
+**Milestone 1** provides [shortcuts](../building.md#check-the-frame-heartbeat-and-controls), [panel controls, and frozen review](../building.md#check-the-in-game-views). Repeated Arm can cancel sampling in this build. **Planned controls** reserve Arm for starting a recording. Require confirmation for Cancel and Discard. Add [configurable defaults](controls.md#28--configurable-key-bindings-before-v1) before 4.3.
 
-Give the panel a configurable shortcut distinct from Keel's Ctrl+Shift+K. **Arm** starts global metrics. **Detail** adds selected probes after calibration. **Mark** adds a bookmark. **Freeze** retains history and a short tail. **Review** exposes the frame table, thread lanes, plugin/method tree, and memory checkpoints. Closing the UI leaves capture active. Show the indicator at the start of every recording. Its **X** hides it only for that recording. **Show indicator** in the panel restores it immediately. Record panel and overlay visibility changes.
+Give the panel a configurable shortcut distinct from Keel's Ctrl+Shift+K. **Arm** starts global metrics. The discovery and focused presets add selected probes after calibration. **Mark** adds a bookmark. **Freeze** retains history and a short tail. **Review** exposes the frame table, thread lanes, plugin/method tree, and memory checkpoints. Closing the UI leaves capture active. Show the indicator at the start of every recording. Its **X** hides it only for that recording. **Show indicator** in the panel restores it immediately. Record panel and overlay visibility changes.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
-    Idle --> Armed: Arm
-    Armed --> Armed: Periodic checkpoint or continuous-mode hitch
-    Armed --> Tail: Manual freeze or freeze-on-hitch
-    Tail --> Frozen: Tail elapsed or stop
-    Armed --> Frozen: Stop now
-    Frozen --> Writing: Export
-    Writing --> Frozen: Saved or retryable error
-    Frozen --> Idle: Finish (UI or rig) or Discard (UI)
-    Armed --> Idle: Cancel
+    Idle --> Armed: Arm or Start succeeds
+    Armed --> Armed: Checkpoint or continuous hitch
+    Armed --> Tail: Freeze or automatic trigger
+    Armed --> Closing: Immediate stop or timed cutoff
+    Tail --> Closing: Tail elapsed or immediate stop
+    Armed --> Idle: Confirmed Cancel after cleanup
+    Tail --> Idle: Confirmed Cancel before deadline after cleanup
+    Closing --> Frozen: Sampling and resources retired
+    Frozen --> Writing: Publish final capture
+    Writing --> Frozen: Published or retryable failure
+    Frozen --> Idle: Eligible Finish or confirmed Discard
 ```
 
 ### Probe and recorder cleanup
@@ -82,10 +84,11 @@ If provider detachment throws, retain the failed registrations for retry. A pend
 | Action on a frozen capture | Required result |
 |---|---|
 | Open, close, or reopen Review | Keep the same capture ID, frames, spans, and catalog available in memory. |
-| Export, including a rig’s final export on stop | Enter **Writing**. On success, return to **Frozen** with a published path. On failure, return to **Frozen** with a retryable error. Both outcomes retain the same sealed data. |
-| Finish (UI or rig) or Discard (UI) | Accept the explicit action in **Frozen**. Release the in-memory capture and return to **Idle**, where another capture can be armed. Files already published remain available. |
+| Export or publish after an external Stop | Enter **Writing**. Return to **Frozen** with the validated path or a retryable error. Reuse a matching publication. |
+| Finish | Require successful final publication and resolved edits. Release only the named capture. Return to unowned Idle. |
+| Discard | Require deliberate confirmation. Release even unpublished frozen data and unsaved edits. Preserve published files. |
 
-The writer borrows the sealed data read-only. A finish or discard attempted during **Writing** leaves the capture intact. A failed export keeps the data available for another attempt until an explicit release or plugin teardown. [Rig commands and checkpoints](#headless-capture-and-periodic-exports)
+Reject release while a final writer borrows the sealed data. Keep the original owner, destination, and in-memory data after failure. Resolve edits manually before external release. [Release rules](controls.md#25--recording-command-5-of-7--finish) · [Rig commands and checkpoints](#headless-capture-and-periodic-exports)
 
 ### Capture budgets and hot-path requirements
 
@@ -96,6 +99,7 @@ The writer borrows the sealed data read-only. A finish or discard attempted duri
 | Memory and long-run history | Keep up to 7,200 one-second memory samples per armed period and 120 one-minute summaries of frame count, summed frame time, maximum, hitch count, and memory range. Compute exact percentiles from retained raw frames. |
 | Detail storage | Preallocate one 16 MiB detail-record pool for the active or frozen capture. Select at most 256 method bodies, reserve at most 32 thread slots, and retain up to 64 measured stack levels per thread. Bound the catalog as well. |
 | Display updates | Use a shared content refresh rate of at most four times per second for all Sounding UI, including the overlay, recording indicator, main panel, settings, frozen review, and comparison views. Native input, dragging, and painting use the host’s event loop. |
+| Combined writes | Zero recording writes while idle. Sustain below 0.1 MB/s normal and below 1 MB/s detailed. Allow at most 5 MB in any rolling second and 30 MB in any rolling ten seconds, including publication. [Measurement protocol](cli.md#31--exported-capability-reports-and-v1-io-acceptance) |
 
 Unity access, discovery, UI, and hook changes run on the main thread. A probe appends numeric data to its own thread’s buffer and publishes the sequence after the fields are complete. Each published catalog revision is immutable. On rescan, publish a new revision and retain earlier revisions for as long as buffered or sealed records reference them. Reduction, review, and export resolve a span against its original revision. Keep reflection, formatted strings, file I/O, and contended locks off the callback path. A single background writer receives sealed plain data.
 
@@ -177,7 +181,7 @@ Read the full panel’s frame history at the shared UI refresh rate. Toggling ei
 
 ### Window placement and UI mod compatibility
 
-Use the game’s Noesis window host for in-game placement on both operating systems. On Linux, qualify cross-monitor placement, focus, input, and click-through in the actual Proton and desktop combination. Record the session type (X11 or Wayland) and windowing backend if known. Pop-Out owns its commands for eligible windows. If a monitor disappears or a transfer fails, recover the view in-game with its selection and recording intact.
+Keep Sounding and Keel present for [every UI configuration](later-milestones.md). Neither UI mod is required. Apply the same compatibility criteria to whichever styling route is selected. Use the game’s Noesis window host for in-game placement on both operating systems. On Linux, qualify cross-monitor placement, focus, input, and click-through in the actual Proton and desktop combination. Record the session type (X11 or Wayland) and windowing backend if known. Pop-Out owns its commands for eligible windows. If a monitor disappears or a transfer fails, recover the view in-game with its selection and recording intact.
 
 Every Sounding window must be freely repositionable within its game display with either, both, or neither UI mod installed. This applies to the compact overlay, recording indicator, main panel, and any separate settings, detail, review, or comparison windows added in any release. Tabs, menus, and dialogs hosted inside a window travel with their parent. Let players drag each independent window by its title bar or a small move handle. Make the passive overlay and indicator click-through during play, with a placement mode accessible from the main panel. Remember each window’s position across sessions and provide a **Reset Sounding layout** action reachable even if a saved window is off-screen. Keep handles reachable after resolution, UI scale, or monitor changes.
 
@@ -193,46 +197,38 @@ Use one placement owner per window at a time. Apply Sounding’s saved coordinat
 
 ## Headless capture and periodic exports
 
-Resolve the control and capture directories from BepInEx’s active installation paths. Use platform path operations and the same exact casing in the plugin, reader, and rig. The Linux runner opens the corresponding directory in the actual Steam library visible to the game, including custom libraries and Flatpak layouts. A Proton drive letter, prefix location, or user home directory is unsuitable as a shared identifier. Return capture paths relative to the agreed root. Publish requests and results by renaming within their destination filesystem.
+**External Control** drives the ordinary recorder with the panel closed and the game rendering. It defaults off. Resolve the active BepInEx root, including custom Steam libraries under Proton. Exchange exact-case relative paths with `/` and perform native filesystem operations. See [storage, configuration, and identity](recording.md).
 
-When local control is enabled, publish a fresh process session ID in `BepInEx/PerformanceAnalyzer/Control/`. The rig drives the ordinary recorder with the game rendering and the panel closed. Submit one request at a time by atomic rename and poll outside timed callbacks. Every request carries the session ID and an increasing sequence number. The sequence continues across captures in that session. Commands targeting an existing capture also require its ID.
+With control enabled, one installation owner publishes `Sounding/Control/session.json`. Acquire the shared `request.json` slot and publish by atomic rename. Consume responses from `Responses/<request_guid>.json`. Pin the session GUID, request, controller, sequence, and applicable capture. Only one owner mutates a capture. A confirmed manual takeover preserves samples and excludes further external mutation. Use the [protocol](external-control.md) and [file and CLI contracts](wire-format.md) for exact replay, revision checks, timeouts, stale sessions, quarantine, and recovery.
 
-| Command | Accepted state for a new request | Effect and acknowledgement |
-|---|---|---|
-| `start` | Idle | Arm the named preset in a fresh generation. Acknowledge readiness with a new capture ID, coverage, and any probe failures once initialization completes. The rig then begins the workload. |
-| `mark` | Armed or Tail | Add one marker to the named capture and acknowledge it. |
-| `stop` | Armed, Tail, or Frozen | Freeze the named capture if still recording and request its final export. This also works after an automatic freeze. Report the published path on success or the error on failure. From Frozen, a new request retries a failed export or returns the path of an already published final capture. Both outcomes leave the capture Frozen. |
-| `finish` | Frozen | Apply the same Finish action as the panel to the named capture. Release its sealed data and acknowledge its capture ID and the resulting Idle state. Finish initiates no export and preserves published files. The next `start` in this process gets a different capture ID. |
+| Operation | Planned behavior |
+|---|---|
+| Start or Arm | Wait for readiness and Idle. Acknowledge a new capture after initialization. Default to continuous under External Control and freeze-on-hitch for manual use. |
+| Mark | Record a bookmark or begin or end a nested investigation phase. Account for gaps, truncated phases, and coverage. |
+| Freeze | Request the two-second tail. Wait for Frozen without exporting or extending an existing deadline. |
+| Stop | Stop sampling immediately. External Stop publishes the final result and retains Frozen. Manual Stop now permits review before export. |
+| Export | Publish only an owned Frozen recording. Preserve the original destination and validate any existing publication. |
+| Finish | Release only after successful publication and resolution of edits. Confirm Idle before starting B. |
+| Cancel or Discard | Confirm loss before abandoning active or frozen data, respectively. Retain published output. |
+| Run | Schedule a continuous recording on the recorder clock, verify publication, and release when eligible. |
 
-Validate the session and sequence before dispatch. Replay the last acknowledgement for an exact duplicate, including a duplicate `finish` after release. Retain that acknowledgement with the session. An identical request seen while the original is in progress receives the original result when ready. Reject a stale session, an older sequence, a reused sequence with different contents, or a mismatched capture ID without changing capture state. Reject commands in the wrong state, including `start` while a capture is Frozen and `finish` during recording or final writing. A rejected finish is never queued for later release.
+Use [all 20 commands](controls.md#14--approved-v1-command-inventory) through the standalone client. For an uncertain outcome, recover the original request before considering another mutation. A known publication failure permits an explicit retry against the same frozen capture. [Automation walkthrough](../guides/integrators.md)
 
-For consecutive runs, wait for `stop(A)` to acknowledge publication before sending `finish(A)`. Wait for the Idle acknowledgement before starting B. If publication fails and the rig still needs the file, retry `stop(A)` with a new sequence. An explicit `finish(A)` after that failure relinquishes the in-memory copy.
-
-Allow the rig to choose the usual freeze-on-hitch behavior or a continuous run. In continuous mode a hitch adds a marker and capture continues until stop. In either mode, keep the interval's top measured main-thread contributors and each contributor's costliest measured method by observed self time, with coverage and boundary source. Leave an unexplained hitch visible when no measured method accounts for it. Show collection activity at the resolution of its provider. A 1 Hz collection-count change can mark the corresponding sample interval. Assigning it to one frame requires frame-level evidence.
-
-Periodic export is opt-in and uses measured time. At a configured interval, seal a bounded summary for the background writer while frame and memory sampling continue. Keep the detailed event pool with the active recorder. If the writer is busy, count the skipped checkpoint. Set a checkpoint limit per capture. When it is reached, report it, preserve the files already written, and continue sampling until stop. [SPT unattended capture](https://github.com/maschine34675/ModProfiler/blob/v1.4.0/README.md#headless-capture)
+Checkpoints are optional. Seal bounded, cumulative summaries at a consistent cutoff while recording continues. Count skipped, failed, and completed writes separately. Recover completed checkpoints after interruption and report the missing tail. Use [phase accounting](investigation-tasks.md) and [publication rules](storage.md). A measured hitch retains its coverage, heartbeat source, measured contributors, and unexplained interval. Attribute a collection to a frame only with frame-level evidence.
 
 ## Capture format and external tools
 
-Write the final capture under `BepInEx/PerformanceAnalyzer/Captures/<session-id>/<start-utc>_<capture-id>/`. Use ISO 8601 basic UTC with six fractional digits, calculated from the original recording start. Keep the same prefix on retries. Put planned periodic summaries beside it under `<start-utc>_<capture-id>.checkpoints/<sequence>/` in the same session directory. For each export, build a sibling `.partial` directory, close its streams, and rename on the same volume. Readers list only completed directories. Retry under a fresh temporary name. Record the schema major/minor, clock frequency, session origin, and capture mode. Readers tolerate additive fields and explain incompatible major versions.
+**Historical M1.** Preserve numeric schemas 1.0 and 1.1, GUID-only and UTC-prefixed directories, and the original [PerformanceAnalyzer layout](../building.md#publish-a-baseline-capture). Leave historical data intact.
 
-Label each export `checkpoint` or `final` with its session and capture IDs, covered interval, segment and coverage IDs, and number of skipped checkpoints. A checkpoint has an increasing sequence number and bounded cumulative summaries for the current segment. Subtract additive totals only between checkpoints with matching segment and coverage IDs. Maxima and percentiles describe their own windows. The final export includes the retained frames and detailed spans. After an interruption the rig can recover the latest completed checkpoint and identify the missing tail.
+**Planned schema 2.0.** Write under `BepInEx/Sounding/Captures/` by default. Use sequential references and a local session timestamp in names. Preserve authoritative GUIDs, UTC, offsets, and monotonic timing in the data. Check casing, path limits, and staging on the destination filesystem. [Naming](recording.md#05--descriptions-naming-and-path-budget) · [Selection and packaging](cli.md#35--capture-packaging-and-shared-annotations)
 
-| File | Minimum contents |
+| Publication | Contents |
 |---|---|
-| `manifest.json` | IDs, export kind and interval, versions/hashes, host OS, player OS/architecture, compatibility layer/version, graphics API, translation backend, driver, and hardware class where known. Record resolution, cap/VSync, scenario, mod inventory, each segment’s boundary, preset and method keys, coverage counts, thread keys, counter definitions and sources, trigger, calibration, drops, and completion reason. An optional digest identifies mod settings. |
-| `frames.csv` | Segment, frame ID, `start_us`, `end_us`, optional main/render/GPU durations, mission seconds, requested speed, unit count and quality flags. |
-| `memory.csv` | Timestamp, qualified process metrics with distinct identities for Windows private bytes, Windows working set, and Linux RSS, managed used/reserved bytes, collection count, and optional gauges. The manifest identifies each provider and its units. |
-| `trends.csv` | Segment, bucket start/end, frame count, summed and worst interval, hitch count and memory range. Split buckets at segment changes. |
-| `spans.csv` | Invocation, parent, thread and method keys, start/end times and completion status within the detail window. |
-| `methods.csv` and `markers.csv` | Calls, inclusive and observed self totals, worst call, covered frames, installation status and observation window. Markers include phase, speed, coverage changes, bookmarks, hitches and their measured contributors, and callback-growth flags with the rates and denominators that triggered them. |
+| Final ZIP by default or equivalent directory | One named recording with `manifest.json` including the summary, `capabilities.json`, `checksums.sha256`, and applicable frame, memory, trend, marker, phase, GPU, method, and span CSVs. |
+| Completed checkpoint directory | Self-contained manifest, markers, phases, and checksums at a single cutoff. No recovery of unsaved detailed events. |
+| Supplementary files | One optional shared annotations file per capture outside the export. Preserve separate terminal evidence when needed. Never rewrite measured data for edits. |
 
-Use UTF-8, invariant decimals, and standard CSV quoting. Empty numeric fields carry a missing reason in the row or capability map. This synthetic excerpt shows a 53 ms interval. Join spans by segment and timestamp.
-
-```csv
-segment,frame_id,start_us,end_us,gpu_us,flags
-2,841,12000000,12053000,,gpu_unavailable
-```
+Apply [schema and integrity checks](recording-tasks.md#131--task-22d--uncompressed-final-capture-verification). Use UTF-8, invariant numbers, standard CSV quoting, explicit missing reasons, and compatible minor-version reads. [Storage and recovery](storage.md)
 
 Keep manual and headless exports local. Use an editable scenario label and module identities. Omit usernames, absolute paths, save contents, and raw logs. Escape control characters and neutralize spreadsheet formula prefixes in CSV text fields. A shareable summary includes the mod set, capture differences, and coverage.
 
@@ -251,7 +247,7 @@ Show per-run p95/p99 and hitch counts with both absolute and percentage changes.
 | Acceptance check | Evidence required |
 |---|---|
 | Accounting, offline | Fake-clock fixtures for an 8 ms parent with a 3 ms child, recursion, exceptions, a call crossing a frame, two concurrent threads, and a dropped event. Verify counts, 5 ms observed self time for the parent, independent thread lanes, and missing-data flags. Run reduction and serialization without Unity. Publish a changed catalog during a fixture capture. Verify earlier spans keep their original method and owner in live accounting, frozen review, and a reopened export. |
-| Integration, VM | Run BepInEx and Anchor Chain fixtures, two plugins in one DLL, two patches on one target, a late patch, a transpiler, and a coroutine that yields. Check ownership, skipped originals, results, and exceptions before/during/after capture. Confirm Keel report input, older API fallback, and idempotent teardown. |
+| Integration, VM | Run BepInEx and Anchor Chain fixtures, two plugins in one DLL, two patches on one target, a late patch, a transpiler, and a coroutine that yields. Check ownership, skipped originals, results, and exceptions before/during/after capture. Confirm Keel report input, rejection of unsupported versions or APIs, and idempotent teardown. |
 | Probe and recorder cleanup, VM | Exercise manual freeze through its tail, immediate stop (also during Tail), cancel, and aborted arm after partial installation. Count heartbeats and provider reads through the cutoff and over additional frames in Frozen and Idle. Require zero new capture samples after cutoff and release all capture-owned sampling hooks, handles, and subscriptions before reporting Frozen or Idle. Re-arm in the same process and verify one probe entry per instrumented fixture call and one heartbeat per active frame. Unload during capture and after freeze, and verify other mods’ hooks and nodes still work. [Lifecycle regression scenarios](../building.md#test-for-performance-regressions) |
 | Late exits, offline | Hold two invocations open past capture A’s freeze drain deadline. Verify both are marked truncated. Deliver one exit while A is Frozen and verify A’s records and export remain identical. Finish A, arm capture B, reuse the thread slot, and deliver the other exit while B has a live invocation. Verify B’s stack, calls, timings, and drops are unaffected. |
 | Whole-mod batching | Select a fixture mod with exactly 300 distinct eligible methods and the full 256-probe budget. Require two reproducible, disjoint batches of **256 and 44**, covering all 300 methods exactly once. Verify each capture manifest identifies its actual subset and repeat the selection to check membership and order. |
@@ -262,9 +258,10 @@ Show per-run p95/p99 and hitch counts with both absolute and percentage changes.
 | Overhead, per environment | Take 120-second frame-time traces after warm-up on an uncapped, CPU-limited workload. Use PresentMon on the reference Windows rig and a qualified per-frame logger on the Linux rig. Keep the observer and settings fixed within each pair. Proposed limits are a median paired p95 increase of 0.5 ms in global mode and 1.0 ms for 32 detailed methods at 1,000 total calls/frame. Report results separately with p99, actual calls, and empty-probe cost. Mark an unmeasured budget as pending. |
 | Linux/Proton qualification | Boot the same Workshop DLL through Keel on the Ubuntu Test Rig with a recorded Proton build. Verify startup, heartbeat and mission clock, a known mod-method cost, freeze/review, and continued baseline capture with a provider unavailable. Run the consecutive-capture protocol check, interrupt and retry an export, and open its files on Windows and Linux. Exercise the placement matrix on the claimed desktop configurations, including fallback after a failed pop-out. Record GPU, driver, rendering backend, display session, and any VM GPU sharing so results can be reproduced. [Ubuntu Test Rig](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/linux-vm.md) |
 | Bounded operation and export | Run beyond both ring capacities, try overlapping exports, and deny a write. Verify bounds and drop counts. Retry and reopen the published data offline. Check schema compatibility, quoted text, and preservation of previous exports. |
-| Frozen capture lifetime | Freeze a known event, close and reopen Review, and verify the capture ID and frame data. Exercise a failed final export, retry successfully, and verify the same data is still reviewable after both attempts. Hold a writer open and verify its pool cannot be recycled. Exercise Finish and Discard on separate frozen captures. Each returns the controller to Idle, allows a new capture, and preserves any published files. |
-| Automated capture, VM | With the panel closed, start A, mark it, and trigger a continuous-mode hitch. Delay a checkpoint write and verify ongoing frame sampling and counted skips. Stop A, retry a failed final export, verify its path, finish A, and replay the identical finish after losing its acknowledgement. Start B in the same session. Require a new capture ID, clean history, and independent files. Replay A’s old finish and send a new-sequence finish naming A. Both must leave B intact. Mark, stop, and finish B. Verify both files reopen and the rig ends Idle. |
-| Rig state errors and recovery | Attempt finish while recording and while a panel-initiated final export is Writing. Require an immediate wrong-state result and verify the subsequent Frozen capture remains reviewable. Attempt start while Frozen. Exercise duplicate, conflicting-sequence, and previous-session requests. Interrupt a separate process during export and verify its last completed checkpoint and the next process’s new session ID. |
+| Frozen capture lifetime | Verify selection across close and reopen, failed publication, blocked Finish, successful retry, edit resolution, held writer leases, and deliberate Discard. Preserve published output and allow a fresh arm after release. |
+| Automated capture, VM | Complete A and B in one session on each rig. Exercise delayed checkpoints, lost replies, final export retry, replay, and stale Finish. Require independent reopened files, distinct identities, and unowned Idle. |
+| Rig state errors and recovery | Check wrong state, takeover, duplicate and conflicting requests, publication failure, previous sessions, and separate process and guest interruptions. [Unattended qualification](qualification.md) |
+| Application I/O | Verify the combined limits during normal, detailed, and maximum-load publication on both platforms. Include slow storage, the default 120-second export wait, concurrent UI, and zero file I/O in measured callbacks. Keep the [blind fixture and stress results](later-milestones.md#166--task-34c--io-qualification-at-maximum-instrumentation) distinct. |
 | Frame and callback attribution, VM | Place a known expensive callback before the companion’s `Update`, replace the active player loop, and exercise both heartbeat sources. Check segment flags and hitch contributors. Sustained fixture growth must raise the callback warning. A fixed population under changing physics speed must stay clear, and a single-window spike followed by recovery must produce no sustained warning. Restore the growing fixture to baseline and verify the live warning clears while its historical marker survives export. |
 
 ## Performance analyzer development roadmap
@@ -279,21 +276,21 @@ Deliver capability reporting, frame and memory histories, the mission clock on r
 
 ### Milestone 2 · Run repeatable captures without opening the panel
 
-Deliver local `start`, `mark`, `stop`, and `finish` commands, readiness reporting, continuous capture, and optional periodic exports. The runner must be able to release a completed capture, arm the next one in the same process, and identify the correct output after an interruption.
+Complete the [31 tasks](../implementation-plan.md) for compatibility, identity, External Control, continuous recording, recovery, investigation phases, annotations, the reusable client, all 20 CLI commands, and unattended qualification. Preserve M1 readers and deliver both CLIs in the complete mod.
 
 **Ready when** the runner completes two marked captures in one process and passes the automated capture, bounded storage, and export recovery checks on the target rigs. After an interrupted run, reopen its last completed checkpoint and verify that a request from the previous session cannot affect the new one. [Control protocol](#headless-capture-and-periodic-exports) · [Acceptance checks](#comparison-and-acceptance)
 
 ### Milestone 3 · Find a costly mod and trace its methods
 
-Deliver the mod ranking, method drill-down, thread lanes, hitch contributors, coverage counts, and ownership confidence. Use Keel’s public loader facts first. If the fixture exposes missing Anchor Chain or prepared-image identity, submit the optional diagnostics snapshot through Keel’s `#proposals` process. Partial ownership can ship with the gap labeled. [Keel interoperability](#keel-interoperability) · [Community proposals](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/community/how-we-work.md)
+Deliver the mod ranking, method drill-down, thread lanes, hitch contributors, coverage counts, and ownership confidence. Use Keel’s public loader facts first. If the fixture exposes missing Anchor Chain or prepared-image identity, document the case for an optional diagnostics snapshot through Keel’s `#proposals` process. Partial ownership can ship with the gap labeled. [Keel interoperability](#keel-interoperability) · [Community proposals](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/community/how-we-work.md)
 
-**Ready when** a tester can find an intentionally expensive callback without a prior suspect, select its mod, and identify the method in a fresh hitch capture. Verify nested self time, independent worker lanes, and the counted coverage for a shared DLL, a failed probe, a never-called body, and one body registered on two targets. Pass the exact whole-mod batching fixture. [Selection rules](#finding-a-suspect-within-the-256-probe-budget) · [Acceptance checks](#comparison-and-acceptance)
+**Ready when** a tester can find an intentionally expensive callback without a prior suspect, select its mod, and identify the method in a fresh hitch capture. Verify nested self time, independent worker lanes, and the counted coverage for a shared DLL, a failed probe, a never-called body, and one body registered on two targets. Pass the exact whole-mod batching fixture. [Selection rules](#finding-a-suspect-within-the-256-probe-budget) · [Acceptance checks](#comparison-and-acceptance) Record the styling and compatibility matrix, separate maximum-instrumentation write results, percentile feasibility decision, and Sea Power CLI interoperability decision. After the blind investigation and stress results, qualify the [first-preview PDF](../guides/pdf-editions.md#first-preview) in 3.5. [Later milestone requirements](later-milestones.md)
 
 ### Milestone 4 · Qualify memory investigations and release v1
 
-Deliver callback-growth indicators, repeatable post-unload checkpoints, and side-by-side regression reports. Pass the positive, negative, and recovery cases in the frame and callback attribution check. Compare a bounded pool with deliberately retained objects at equivalent post-unload checkpoints. [Memory investigation](#memory-trends-and-leak-investigation) · [Callback-growth rule](#sustained-growth-in-component-callbacks) · [Acceptance checks](#comparison-and-acceptance)
+Deliver callback-growth indicators, repeatable post-unload checkpoints, and side-by-side regression reports. Pass the positive, negative, and recovery cases in the frame and callback attribution check. Compare a bounded pool with deliberately retained objects at equivalent post-unload checkpoints. [Memory investigation](#memory-trends-and-leak-investigation) · [Callback-growth rule](#sustained-growth-in-component-callbacks) · [Acceptance checks](#comparison-and-acceptance) Include retrospective phase analysis, Options, capture storage, history reconciliation, configurable key bindings, and any feasible, coordinated CLI integration before 4.3.
 
-**Ready to release when** the required acceptance checks pass for all v1 views and claimed environments. Publish supported game hashes, UI mod versions, placement capabilities by view, available counters, measured overhead, and known gaps with the Workshop item. Repeat placement checks for each new window or change in host window handling. [Acceptance checks](#comparison-and-acceptance) · [Release procedure](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/community/releases.md)
+**Ready to release when** the required acceptance checks pass for all v1 views and claimed environments. Publish supported game hashes, UI mod versions, placement capabilities by view, available counters, measured overhead, and known gaps with the Workshop item. Repeat placement checks for each new window or change in host window handling. [Acceptance checks](#comparison-and-acceptance) · [Release procedure](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/community/releases.md) Verify the [three illustrated PDF editions](../guides/pdf-editions.md#full-release) in phase 4.3.1 before tagging. Check the [guide and preview schedule](../preview-schedule.md), [full package](client-tasks.md#152--combined-sounding-distribution), and [version policy](recording-tasks.md#118--product-versions-and-stable-releases).
 
 ### Development after v1
 
