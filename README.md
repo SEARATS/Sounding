@@ -16,7 +16,7 @@ Sounding helps Sea Power mod authors and testers investigate a slow mission. The
 
 - [Record your first hitch](docs/guides/quick-start.md) with the overlay and recorder available in the Milestone 1 build.
 - [User guide](docs/guides/user-guide.md) covers the views, keyboard controls, and planned CLI. [Integrator guide](docs/guides/integrators.md) covers automation and third-party analysis.
-- [Preview schedule](docs/preview-schedule.md) and [preview quick start](docs/guides/preview.md) describe a planned invitation-only build after mod attribution is verified. No preview has shipped.
+- [Preview schedule](docs/preview-schedule.md) and [preview quick start](docs/guides/preview.md) describe a planned invitation-only build after mod attribution is verified. The [illustrated PDF plan](docs/guides/pdf-editions.md) covers one preview guide and three guides for v1.0.0. No preview has shipped.
 - [Design contracts](docs/design/README.md) describe the shared recorder, opt-in External Control, and planned complete package with Windows and Linux command-line tools. Manual use needs no CLI.
 
 ## Playing on Linux
