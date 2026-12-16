@@ -13,11 +13,15 @@ namespace Sounding
         internal SessionAllocationException(string message, Exception? cause = null, string reason = "session_allocation_unavailable")
             : base(message, cause)
         {
-            if (cause == null) Reason = reason;
-            else if (cause is UnauthorizedAccessException) Reason = "permission_denied";
-            else if (cause is PathTooLongException) Reason = "path_too_long";
-            else if (cause is FileNotFoundException || cause is DirectoryNotFoundException) Reason = "path_not_found";
-            else Reason = (cause.HResult & 0xffff) switch
+            Reason = cause == null ? reason : StorageReason(cause);
+        }
+
+        internal static string StorageReason(Exception cause)
+        {
+            if (cause is UnauthorizedAccessException) return "permission_denied";
+            if (cause is PathTooLongException) return "path_too_long";
+            if (cause is FileNotFoundException || cause is DirectoryNotFoundException) return "path_not_found";
+            return (cause.HResult & 0xffff) switch
             {
                 32 => "file_in_use",
                 33 => "file_in_use",

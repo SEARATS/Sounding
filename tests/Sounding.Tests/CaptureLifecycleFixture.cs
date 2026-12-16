@@ -79,7 +79,7 @@ internal static class CaptureLifecycleFixture
         failed.Dispose();
         Check(session.State == CaptureState.Writing && retry.Data == reopened, "A late writer return released a retry.");
         Task.Run(retry.Dispose).GetAwaiter().GetResult();
-        Check(session.State == CaptureState.Frozen && !session.Finish(Guid.NewGuid()) && session.Finish(id) &&
+        Check(session.State == CaptureState.Frozen && !session.Finish(Guid.NewGuid()) && !session.Finish(id) && session.Discard(id) &&
             !session.Finish(id) && session.Frozen == null && session.State == CaptureState.Idle, "Finish did not release only the named capture.");
 
         session.StartCapture();
@@ -117,7 +117,7 @@ internal static class CaptureLifecycleFixture
                 rig.Active == 0, "Stop did not set an immediate cutoff.");
             int reads = rig.MemoryReads;
             rig.Frame(3000);
-            Check(rig.MemoryReads == reads && session.Finish(session.Frozen!.LastSegment.CaptureId), "Stop kept sampling.");
+            Check(rig.MemoryReads == reads && session.Discard(session.Frozen!.LastSegment.CaptureId), "Stop kept sampling.");
             session.StartCapture();
             if (inTail) session.Freeze();
             var stale = rig.Callback!;
@@ -134,7 +134,7 @@ internal static class CaptureLifecycleFixture
         Check(!session.Cancel(), "Cancel discarded a capture whose cutoff elapsed before the next heartbeat.");
         Check(session.Frozen!.CutoffTicks == trigger + 2000 && session.Frozen.ShortPrehistory && rig.Active == 0,
             "A silent source prevented cutoff or fabricated history.");
-        session.Finish(session.Frozen.LastSegment.CaptureId);
+        session.Discard(session.Frozen.LastSegment.CaptureId);
         session.StartCapture();
         session.Freeze();
         rig.Now += 3000;
@@ -346,7 +346,7 @@ internal static class CaptureLifecycleFixture
         var snapshot = session.Frozen!;
         Check(session.State == CaptureState.Frozen && snapshot.Frames.Count == 1 &&
             snapshot.Frames == buffers[0].Target && snapshot.Memory == buffers[1].Target &&
-            snapshot.Trends == buffers[2].Target && session.Finish(snapshot.LastSegment.CaptureId),
+            snapshot.Trends == buffers[2].Target && session.Discard(snapshot.LastSegment.CaptureId),
             "Successful detachment failed to publish and release the original sealed buffers.");
     }
 

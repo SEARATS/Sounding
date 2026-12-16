@@ -61,7 +61,7 @@ namespace Sounding
                 DiscoveryComplete = true;
             }
 
-            if (!armPressed)
+            if (!armPressed || Captures.External)
                 return ArmResult.None;
 
             if (Captures.State == CaptureState.Closing)

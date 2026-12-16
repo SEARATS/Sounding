@@ -68,6 +68,7 @@ namespace Sounding
         {
             path = Resolve(root, "Sounding/Control/session.json");
             Resolve(root, "Sounding/Control/" + new string('0', 32) + ".tmp");
+            Resolve(root, "Sounding/Control/Responses/" + Guid.Empty.ToString("D") + ".json");
             CheckFolders(true);
             string file = Resolve(root, "Sounding/Control/session.lock");
             Entry(file);
@@ -89,14 +90,70 @@ namespace Sounding
             return true;
         }
 
-        private byte[]? Read()
+        private byte[]? Read() => Read(path);
+
+        private static byte[]? Read(string path)
         {
             if (!Entry(path)) return null;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             if (stream.Length > 1024 * 1024) throw new InvalidDataException("Oversized handshake.");
-            using var buffer = new MemoryStream();
-            stream.CopyTo(buffer);
-            return buffer.ToArray();
+            byte[] bytes = new byte[stream.Length];
+            for (int i = 0; i < bytes.Length;)
+            {
+                int read = stream.Read(bytes, i, bytes.Length - i);
+                if (read == 0) throw new EndOfStreamException();
+                i += read;
+            }
+            if (stream.ReadByte() >= 0) throw new IOException();
+            return bytes;
+        }
+
+        private string Slot => Resolve(root, "Sounding/Control/request.json");
+        private string Responses => Resolve(root, "Sounding/Control/Responses");
+        private string Response(Guid id) => Resolve(root, "Sounding/Control/Responses/" + id.ToString("D") + ".json");
+
+        internal ControlRequest? Poll()
+        {
+            if (!Owned || !File.Exists(Slot)) return null;
+            CheckFolders(false);
+            var bytes = Read(Slot);
+            if (bytes == null) return null;
+            var request = ControlRequest.Parse(bytes, DateTimeOffset.Now);
+            if (request == null || Entry(Responses, true) && Entry(Response(request.Request))) return null;
+            return request;
+        }
+
+        internal void Release(ControlRequest request)
+        {
+            CheckFolders(false);
+            var current = Read(Slot);
+            if (current == null || !current.SequenceEqual(request.Bytes)) throw new InvalidDataException();
+            File.Delete(Slot);
+        }
+
+        internal void Reply(Guid id, byte[] bytes)
+        {
+            CheckFolders(false);
+            if (!Entry(Responses, true)) Directory.CreateDirectory(Responses);
+            if (!Entry(Responses, true)) throw new DirectoryNotFoundException();
+            string destination = Response(id);
+            if (Entry(destination)) throw new InvalidDataException();
+            string temp = Resolve(root, "Sounding/Control/Responses/" + Guid.NewGuid().ToString("N") + ".tmp");
+            var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                using (file)
+                {
+                    file.Write(bytes, 0, bytes.Length);
+                    file.Flush(true);
+                }
+                File.Move(temp, destination);
+            }
+            catch
+            {
+                File.Delete(temp);
+                throw;
+            }
         }
 
         internal ControlResult Publish(byte[] bytes)
@@ -120,13 +177,27 @@ namespace Sounding
                         file.Flush(true);
                     }
                     // Recheck protection after flushing. Never claim a file solely because its name matches.
-                    var existing = Read();
-                    if (existing == null) File.Move(temp, path);
-                    else
+                    for (int retry = 0; ; retry++)
                     {
+                        var existing = Read();
+                        if (existing == null)
+                        {
+                            File.Move(temp, path);
+                            break;
+                        }
                         if (published != null ? !published.SequenceEqual(existing) : !ControlSnapshot.CanReplace(existing))
                             return ControlResult.Protected;
-                        File.Replace(temp, path, null);
+                        try
+                        {
+                            File.Replace(temp, path, null);
+                            break;
+                        }
+                        catch (IOException error) when ((error.HResult & 0xffff) == 1175 && retry < 2)
+                        {
+                            // Windows ERROR_UNABLE_TO_REMOVE_REPLACED can clear within milliseconds.
+                            // Revalidate the destination each time. Longer outages use the five-second retry.
+                            System.Threading.Thread.Sleep(500 << retry);
+                        }
                     }
                     moved = true;
                     published = bytes;
