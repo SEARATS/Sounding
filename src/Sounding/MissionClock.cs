@@ -11,14 +11,17 @@ namespace Sounding
 
     internal readonly struct MissionReading
     {
-        internal MissionReading(MissionStatus status, double? seconds = null, float? requested = null, double? achieved = null)
+        internal MissionReading(MissionStatus status, double? seconds = null, float? requested = null, double? achieved = null,
+            bool awaitingClock = false)
         {
             Status = status;
             Seconds = seconds;
             Requested = requested;
             Achieved = achieved;
+            AwaitingClock = awaitingClock;
         }
 
+        internal bool AwaitingClock { get; }
         internal MissionStatus Status { get; }
         internal double? Seconds { get; }
         internal float? Requested { get; }
@@ -96,7 +99,8 @@ namespace Sounding
         private MissionStatus previousStatus;
         private float? previousRequested;
         private double? lastValidSeconds;
-        private bool inMission, sceneChanged;
+        private bool inMission, sceneChanged, awaitingClock;
+        private double? lastMissionTime;
         private long start;
         private double baseline;
         private bool playing;
@@ -118,6 +122,7 @@ namespace Sounding
         private void SceneChanged()
         {
             sceneChanged = true;
+            awaitingClock = true;
             inMission = SceneManager.GetSceneByName("mission").isLoaded;
         }
 
@@ -141,6 +146,17 @@ namespace Sounding
             previousStatus = reading.Status;
             previousRequested = reading.Requested;
             if (gap || change.HasValue) playing = false;
+            // The game can carry the previous paused time into the next briefing.
+            // Keep its raw value for evidence. Until it changes or play starts, the
+            // panel cannot attribute the reading to the newly loaded mission.
+            if (reading.Seconds.HasValue)
+            {
+                if (reading.Status == MissionStatus.Playing || reading.Seconds != lastMissionTime)
+                    awaitingClock = false;
+                lastMissionTime = reading.Seconds;
+                if (awaitingClock) return new MissionReading(reading.Status, reading.Seconds, reading.Requested,
+                    awaitingClock: true);
+            }
             if (reading.Status != MissionStatus.Playing) return reading;
             if (!playing)
             {

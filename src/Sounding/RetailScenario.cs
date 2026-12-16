@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using SeaPower;
+using SeapowerUI;
 using UnityEngine.SceneManagement;
 
 namespace Sounding
@@ -28,7 +29,11 @@ namespace Sounding
                 return new ScenarioContext(campaign ? ScenarioKind.CampaignMission : ScenarioKind.Scenario,
                     creator.CurrentMissionName);
             }
-            if (Loaded(SceneIndex.ScenarioEditor)) return new ScenarioContext(ScenarioKind.MissionEditor);
+            // On the qualified build the editor can be a live page of the
+            // main menu. Its own scene need not be loaded.
+            if (Loaded(SceneIndex.ScenarioEditor) || WindowHostManager.InstanceExists(false) &&
+                WindowHostManager.Instance.CurrentHost?.AssociatedObject is MissionEditorView { IsLoaded: true })
+                return new ScenarioContext(ScenarioKind.MissionEditor);
             if (Loaded(SceneIndex.MainMenu)) return new ScenarioContext(ScenarioKind.MainMenu);
             return default;
         }

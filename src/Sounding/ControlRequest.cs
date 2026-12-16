@@ -154,15 +154,8 @@ namespace Sounding
                 var field = parameters.GetProperty(key);
                 if (field.ValueKind != JsonValueKind.String) throw new FormatException();
                 string value = field.GetString()!;
-                if (empty && value == "") return value;
-                if (string.IsNullOrWhiteSpace(value) || value.Length > limit * 8 ||
-                    StringInfo.ParseCombiningCharacters(value).Length > limit ||
-                    value.Contains('\\') || value.StartsWith("/", StringComparison.Ordinal) ||
-                    value.Contains(":/") || value.Contains(" /") || Identifies(Environment.UserName) ||
-                    Identifies(Environment.MachineName)) throw new FormatException();
-                foreach (char c in value) if (char.IsControl(c)) throw new FormatException();
+                if (!RecordingText.Valid(value, limit, empty)) throw new FormatException();
                 return value;
-                bool Identifies(string name) => name.Length > 0 && value.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0;
             }
 
             try

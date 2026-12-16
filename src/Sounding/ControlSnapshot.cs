@@ -157,7 +157,8 @@ namespace Sounding
         internal bool SameDescription(CaptureSession session) =>
             OutcomeWarning == session.Outcomes.Warning &&
             checkpointVersion == (session.Checkpoints?.Version ?? 0) &&
-            manualMode == session.ManualMode &&
+            manualMode == session.ManualMode && sessionName == session.SessionName &&
+            captureName == session.CaptureName && scenario == session.Scenario &&
             transitions == (session.Frozen?.Transitions ?? session.History?.Transitions ?? 0) &&
             latest?.Kind == (session.Frozen?.LatestContext ?? session.History?.LatestContext)?.Kind &&
             latest?.Title == (session.Frozen?.LatestContext ?? session.History?.LatestContext)?.Title;
