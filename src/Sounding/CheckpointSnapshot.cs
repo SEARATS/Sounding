@@ -8,12 +8,17 @@ using System.Text.Json;
 
 namespace Sounding
 {
-    // Only allocated for captures with checkpoints. Sampling updates fixed-size totals
-    // using the existing observations, even after those rows leave the history rings.
+    // Sampling updates fixed-size totals using existing observations. Keep the detailed
+    // history separate so checkpoint copies of Provider never borrow the live arrays.
     internal sealed class CheckpointMeasurements
     {
+        internal const int TransitionCapacity = 8;
+        private const int Metrics = (int)Metric.WorkingSet + 1;
+        private const int Reasons = (int)Missing.UnverifiedPlatform + 1;
+        private readonly Transition[] transitions = new Transition[Metrics * TransitionCapacity];
+        private readonly Failure[] failures = new Failure[Metrics * Reasons];
         internal readonly CaptureSegment?[] Segments = new CaptureSegment?[512];
-        internal readonly Provider[] Providers = new Provider[(int)Metric.WorkingSet + 1];
+        internal readonly Provider[] Providers = new Provider[Metrics];
         internal long Valid, Above30, Above120, Discontinuities;
         internal ulong Minimum;
 
@@ -29,29 +34,28 @@ namespace Sounding
             if (duration > frequency / 120) Above120++;
         }
 
-        internal void Gpu(long ticks, CounterValue sample) =>
-            Providers[(int)Metric.Gpu].Observe(ticks, sample, false);
+        internal void Gpu(long ticks, CounterValue sample) => Observe(Metric.Gpu, ticks, sample);
 
         internal void Counters(long ticks, FrameCounters frame)
         {
-            Providers[(int)Metric.MainThread].Observe(ticks, frame.MainThread, false);
-            Providers[(int)Metric.RenderThread].Observe(ticks, frame.RenderThread, false);
-            Providers[(int)Metric.DrawCalls].Observe(ticks, frame.DrawCalls, false);
-            Providers[(int)Metric.Batches].Observe(ticks, frame.Batches, false);
-            Providers[(int)Metric.Triangles].Observe(ticks, frame.Triangles, false);
+            Observe(Metric.MainThread, ticks, frame.MainThread);
+            Observe(Metric.RenderThread, ticks, frame.RenderThread);
+            Observe(Metric.DrawCalls, ticks, frame.DrawCalls);
+            Observe(Metric.Batches, ticks, frame.Batches);
+            Observe(Metric.Triangles, ticks, frame.Triangles);
         }
 
         internal void Memory(long ticks, MemoryCounters memory)
         {
-            Providers[(int)Metric.GcUsed].Observe(ticks, memory.GcUsed);
-            Providers[(int)Metric.GcReserved].Observe(ticks, memory.GcReserved);
-            Providers[(int)Metric.TotalUsed].Observe(ticks, memory.TotalUsed);
-            Providers[(int)Metric.TotalReserved].Observe(ticks, memory.TotalReserved);
-            Providers[(int)Metric.Graphics].Observe(ticks, memory.Graphics);
-            Providers[(int)Metric.Audio].Observe(ticks, memory.Audio);
-            Providers[(int)Metric.Collections].Observe(ticks, memory.Collections);
-            Providers[(int)Metric.PrivateBytes].Observe(ticks, memory.PrivateBytes);
-            Providers[(int)Metric.WorkingSet].Observe(ticks, memory.WorkingSet);
+            Observe(Metric.GcUsed, ticks, memory.GcUsed);
+            Observe(Metric.GcReserved, ticks, memory.GcReserved);
+            Observe(Metric.TotalUsed, ticks, memory.TotalUsed);
+            Observe(Metric.TotalReserved, ticks, memory.TotalReserved);
+            Observe(Metric.Graphics, ticks, memory.Graphics);
+            Observe(Metric.Audio, ticks, memory.Audio);
+            Observe(Metric.Collections, ticks, memory.Collections);
+            Observe(Metric.PrivateBytes, ticks, memory.PrivateBytes);
+            Observe(Metric.WorkingSet, ticks, memory.WorkingSet);
         }
 
         internal struct Provider
@@ -59,37 +63,60 @@ namespace Sounding
             internal long Valid, Unavailable, Changes, Started, Observed, Changed;
             internal Missing Initial, Latest, Failure;
             internal long First, Last, Minimum, Maximum, FirstAt, LastAt, MinimumAt, MaximumAt;
+        }
 
-            internal void Observe(long ticks, CounterValue sample, bool summarize = true)
+        internal struct Transition
+        {
+            internal long Ticks, Observation;
+            internal Missing Reason;
+        }
+
+        internal struct Failure
+        {
+            internal long Count, First, Last;
+        }
+
+        private static int Slot(Metric metric, long index) =>
+            (int)metric * TransitionCapacity + (int)(index % TransitionCapacity);
+
+        internal Transition Change(Metric metric, long index) => transitions[Slot(metric, index)];
+        internal Failure Failures(Metric metric, Missing reason) => failures[(int)metric * Reasons + (int)reason];
+
+        private void Observe(Metric metric, long ticks, CounterValue sample)
+        {
+            ref var p = ref Providers[(int)metric];
+            var status = sample.Reason;
+            if (p.Valid == 0 && p.Unavailable == 0)
             {
-                var status = sample.Reason;
-                if (Valid == 0 && Unavailable == 0)
-                {
-                    Started = ticks;
-                    Initial = status;
-                }
-                else if (Latest != status)
-                {
-                    Changes++;
-                    Changed = ticks;
-                }
-                Latest = status;
-                Observed = ticks;
-                if (status != Missing.None)
-                {
-                    Unavailable++;
-                    Failure = status;
-                    return;
-                }
-                Valid++;
-                if (!summarize) return;
-                long value = sample.Value!.Value;
-                if (Valid == 1) { First = value; FirstAt = ticks; }
-                if (Valid == 1 || value < Minimum) { Minimum = value; MinimumAt = ticks; }
-                if (Valid == 1 || value > Maximum) { Maximum = value; MaximumAt = ticks; }
-                Last = value;
-                LastAt = ticks;
+                p.Started = ticks;
+                p.Initial = status;
             }
+            else if (p.Latest != status)
+            {
+                // The observation number resolves ties and makes repeated samples countable.
+                transitions[Slot(metric, p.Changes++)] = new Transition
+                    { Ticks = ticks, Observation = p.Valid + p.Unavailable + 1, Reason = status };
+                p.Changed = ticks;
+            }
+            p.Latest = status;
+            p.Observed = ticks;
+            if (status != Missing.None)
+            {
+                p.Unavailable++;
+                p.Failure = status;
+                ref var failure = ref failures[(int)metric * Reasons + (int)status];
+                if (failure.Count++ == 0) failure.First = ticks;
+                failure.Last = ticks;
+                return;
+            }
+            p.Valid++;
+            if (metric < Metric.GcUsed) return;
+            long value = sample.Value!.Value;
+            if (p.Valid == 1) { p.First = value; p.FirstAt = ticks; }
+            if (p.Valid == 1 || value < p.Minimum) { p.Minimum = value; p.MinimumAt = ticks; }
+            if (p.Valid == 1 || value > p.Maximum) { p.Maximum = value; p.MaximumAt = ticks; }
+            p.Last = value;
+            p.LastAt = ticks;
         }
     }
 
@@ -129,32 +156,59 @@ namespace Sounding
         private readonly int memory, gpu, trends, retainedValid;
         private readonly long memoryLoss, gpuLoss, trendLoss;
         private readonly ulong[] durations;
+        private readonly ulong retainedTotal;
+        private readonly int retainedAbove, retainedHitches;
         private readonly CaptureMarker[] automatic, user;
         private readonly Bookmark[] bookmarks;
 
         internal CheckpointSnapshot(CaptureSession session, long sequence, long scheduledTicks, long cutoffTicks,
             long intervalSeconds, int limit, int completed, long skipped, long failed)
+            : this(session.History ?? throw new InvalidOperationException(),
+                session.CurrentSegment ?? throw new InvalidOperationException(), session.Clock.Timebase, cutoffTicks)
         {
-            var history = session.History ?? throw new InvalidOperationException();
-            var totals = history.Measurements ?? throw new InvalidOperationException();
-            last = session.CurrentSegment ?? throw new InvalidOperationException();
-            clock = session.Clock.Timebase;
             this.sequence = sequence;
             scheduled = scheduledTicks;
-            cutoff = cutoffTicks;
             interval = intervalSeconds;
             this.limit = limit;
             this.completed = completed;
             this.skipped = skipped;
             this.failed = failed;
-            sessionRef = session.SessionRef;
-            temporary = session.IsTemporary;
-            sessionName = session.SessionName;
-            captureName = session.CaptureName;
             controller = session.Controller;
             controllerName = session.ControllerName;
             takeover = session.Takeover;
             state = session.State;
+            if (scenario == null && !session.External && session.ReadManualScenario?.Invoke() is string title &&
+                !string.IsNullOrWhiteSpace(title) && ScenarioContext.SafeTitle(title))
+                scenario = title;
+        }
+
+        // A final is sealed on the worker from the immutable recording. The sampling
+        // thread never copies tables or serializes the final manifest.
+        private readonly CaptureManifest? final;
+        internal CheckpointSnapshot(FrozenCapture capture, CaptureManifest manifest)
+            : this(capture.History, capture.LastSegment, capture.Timebase, capture.CutoffTicks)
+        {
+            final = manifest;
+            state = CaptureState.Frozen;
+            controller = capture.Controller;
+            controllerName = capture.ControllerName;
+            takeover = capture.Takeover;
+            scenario = manifest.ScenarioOverride;
+            completed = manifest.CompletedCheckpoints;
+            skipped = manifest.SkippedCheckpoints;
+            failed = manifest.FailedCheckpoints;
+        }
+
+        private CheckpointSnapshot(CaptureHistory history, CaptureSegment current, CaptureTimebase timebase, long cutoffTicks)
+        {
+            var totals = history.Measurements;
+            last = current;
+            clock = timebase;
+            cutoff = cutoffTicks;
+            sessionRef = last.CaptureRef!.Substring(0, last.CaptureRef.LastIndexOf("-C", StringComparison.Ordinal));
+            temporary = sessionRef.StartsWith("TMP-", StringComparison.Ordinal);
+            sessionName = history.SessionName;
+            captureName = history.CaptureName;
             mode = history.Mode;
             start = history.StartTicks;
             trigger = history.Trigger;
@@ -162,9 +216,6 @@ namespace Sounding
             tailEnd = history.TailEndTicks;
             shortPrehistory = history.ShortPrehistory;
             scenario = history.Scenario;
-            if (scenario == null && !session.External && session.ReadManualScenario?.Invoke() is string title &&
-                !string.IsNullOrWhiteSpace(title) && ScenarioContext.SafeTitle(title))
-                scenario = title;
             initial = history.InitialContext;
             latest = history.LatestContext;
             transitions = history.Transitions;
@@ -196,7 +247,11 @@ namespace Sounding
                 if (frame.EndTicks <= frame.StartTicks) continue;
                 firstRetained ??= frame.Number;
                 lastRetained = frame.Number;
-                durations[retainedValid++] = unchecked((ulong)(frame.EndTicks - frame.StartTicks));
+                ulong duration = unchecked((ulong)(frame.EndTicks - frame.StartTicks));
+                durations[retainedValid++] = duration;
+                retainedTotal += duration;
+                if (duration > (ulong)clock.Frequency / 60) retainedAbove++;
+                if (frame.IsHitch) retainedHitches++;
             }
             automatic = Copy(history.Automatic);
             user = Copy(history.User);
@@ -239,7 +294,7 @@ namespace Sounding
             var json = new Utf8JsonWriter(stream);
             json.WriteStartObject();
             json.WriteString("schema_version", "2.0");
-            json.WriteString("kind", "checkpoint");
+            json.WriteString("kind", final == null ? "checkpoint" : "final");
             json.WriteString("sounding_version", ProductVersion.Value);
             json.WriteString("session_ref", sessionRef);
             json.WriteString("session_guid", last.SessionId);
@@ -268,9 +323,15 @@ namespace Sounding
             Context(json, "initial_context", initial);
             Context(json, "latest_context", latest);
             json.WriteNumber("scenario_transitions", transitions);
-            json.WriteNumber("checkpoint_interval", interval);
-            json.WriteNumber("checkpoint_limit", limit);
-            json.WriteNumber("checkpoint_sequence", sequence);
+            if (final == null)
+            {
+                json.WriteNumber("checkpoint_interval", interval);
+                json.WriteNumber("checkpoint_limit", limit);
+                json.WriteNumber("checkpoint_sequence", sequence);
+                json.WriteNumber("scheduled_ticks", scheduled);
+                json.WriteNumber("delay_ticks", Distance(scheduled, cutoff));
+            }
+            else FinalFormat.Metadata(json, final);
             json.WriteNumber("completed_checkpoints", completed);
             json.WriteNumber("skipped_checkpoints", skipped);
             json.WriteNumber("failed_checkpoints", failed);
@@ -278,9 +339,7 @@ namespace Sounding
             json.WriteNumber("origin_ticks", clock.OriginTicks);
             json.WriteString("utc_anchor", clock.UtcAnchor);
             json.WriteNumber("start_ticks", start);
-            json.WriteNumber("scheduled_ticks", scheduled);
             json.WriteNumber("cutoff_ticks", cutoff);
-            json.WriteNumber("delay_ticks", Distance(scheduled, cutoff));
             json.WriteNumber("elapsed_seconds", Elapsed(cutoff));
             json.WriteString("trigger", trigger?.ToString());
             Optional(json, "trigger_ticks", triggerTicks);
@@ -367,6 +426,19 @@ namespace Sounding
                 else json.WriteNumber(key, durations[(percent * retainedValid - 1) / 100]);
             }
 
+            if (final != null)
+            {
+                json.WriteStartObject("summary");
+                json.WriteString("scope", "retained_frames");
+                json.WriteNumber("frames", retainedValid);
+                json.WriteNumber("total_ticks", retainedTotal);
+                if (retainedValid == 0) json.WriteNull("max_ticks");
+                else json.WriteNumber("max_ticks", durations[retainedValid - 1]);
+                json.WriteNumber("over_60fps_budget", retainedAbove);
+                json.WriteNumber("hitches", retainedHitches);
+                json.WriteString("rank_reason", retainedValid == 0 ? "NoSample" : null);
+                json.WriteEndObject();
+            }
             json.WriteNumber("automatic_events", automatic.Length);
             json.WriteNumber("automatic_events_overwritten", eventLoss);
             json.WriteNumber("bookmarks", bookmarks.Length);
@@ -389,22 +461,34 @@ namespace Sounding
                 if (segment.Boundary.HasValue || !retained.ContainsKey(segment.Number))
                     retained[segment.Number] = segment;
             }
+            if (final != null)
+            {
+                json.WriteNumber("segment_count", last.Number);
+                json.WriteNumber("segments_omitted", last.Number - final.Segments.Length);
+                WriteSegments(json, final.Segments);
+                return;
+            }
             foreach (var item in automatic) Include(item.Segment);
             foreach (var item in user) Include(item.Segment);
             foreach (var segment in segments) if (segment != null) Include(segment);
             Include(last);
             json.WriteNumber("segment_count", last.Number);
             json.WriteNumber("segments_omitted", last.Number - retained.Count);
+            WriteSegments(json, retained.Values.Select(item => new SegmentInfo(item, clock)));
+        }
+
+        private static void WriteSegments(Utf8JsonWriter json, IEnumerable<SegmentInfo> items)
+        {
             json.WriteStartArray("segments");
             int written = 0;
-            foreach (var segment in retained.Values)
+            foreach (var segment in items)
             {
                 json.WriteStartObject();
                 json.WriteNumber("segment", segment.Number);
-                json.WriteNumber("start_ticks", segment.StartTicks);
-                json.WriteNumber("start_us", clock.ToMicroseconds(segment.StartTicks));
-                json.WriteString("frame_boundary", segment.BoundaryLabel);
-                json.WriteBoolean("possible_misalignment", segment.PossibleFrameMisalignment);
+                json.WriteNumber("start_ticks", segment.Start);
+                json.WriteNumber("start_us", segment.StartUs);
+                json.WriteString("frame_boundary", segment.Boundary);
+                json.WriteBoolean("possible_misalignment", segment.Misaligned);
                 json.WriteEndObject();
                 if (++written % 128 == 0) json.Flush();
             }

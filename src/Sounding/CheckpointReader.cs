@@ -30,7 +30,7 @@ namespace Sounding
             StartTicks = root.GetProperty("start_ticks").GetInt64();
             CutoffTicks = root.GetProperty("cutoff_ticks").GetInt64();
             Frequency = root.GetProperty("frequency_hz").GetInt64();
-            Sequence = root.GetProperty("checkpoint_sequence").GetInt64();
+            Sequence = root.GetProperty("kind").GetString() == "final" ? 0 : root.GetProperty("checkpoint_sequence").GetInt64();
             Scenario = root.GetProperty("scenario").GetString()!;
             Transitions = root.GetProperty("scenario_transitions").GetInt64();
             InitialContext = initial;
@@ -79,25 +79,7 @@ namespace Sounding
                 Require(Text(root, "kind") == "checkpoint" && Count(root, "checkpoint_sequence") == sequence,
                     "Wrong checkpoint kind or sequence.");
 
-                using var phases = new StringReader(Utf8.GetString(Verified("phases.csv", 64 * 1024)));
-                _ = new CaptureCsv(phases.ReadLine(), CheckpointSnapshot.PhaseHeader);
-                Require(phases.ReadLine() == null, "Unexpected investigation phase rows.");
-                using var markers = new StringReader(Utf8.GetString(Verified("markers.csv", 8 * 1024 * 1024)));
-                string header = markers.ReadLine() ?? throw new InvalidDataException("Missing marker header.");
-                var rows = new List<string>();
-                while (markers.ReadLine() is string row)
-                {
-                    Require(rows.Count < 2 * MarkerHistory.Capacity && row.Length <= 16 * 1024, "Oversized marker table.");
-                    rows.Add(row);
-                }
-                var initial = Context(root.GetProperty("initial_context"));
-                var latest = Context(root.GetProperty("latest_context"));
-                var data = new CheckpointData(root, initial, latest, header, rows.ToArray());
-                var clock = IdentityAndTiming(data);
-                Measurements(data);
-                Capabilities(data);
-                Timeline(data, clock);
-                return data;
+                return ReadEvidence(root, Verified);
 
                 // Hash precisely the bounded bytes parsed below. Never open a name supplied by the list.
                 byte[] Verified(string name, int limit)
@@ -135,12 +117,36 @@ namespace Sounding
             }
         }
 
+        // The directory reader has already verified the inventory for a final.
+        // Both kinds use the same bounded tables and cumulative accounting.
+        internal static CheckpointData ReadEvidence(JsonElement root, Func<string, int, byte[]> read)
+        {
+            using var phases = new StringReader(Utf8.GetString(read("phases.csv", 64 * 1024)));
+            _ = new CaptureCsv(phases.ReadLine(), CheckpointSnapshot.PhaseHeader);
+            Require(phases.ReadLine() == null, "Unexpected investigation phase rows.");
+            using var markers = new StringReader(Utf8.GetString(read("markers.csv", 8 * 1024 * 1024)));
+            string header = markers.ReadLine() ?? throw new InvalidDataException("Missing marker header.");
+            var rows = new List<string>();
+            while (markers.ReadLine() is string row)
+            {
+                Require(rows.Count < 2 * MarkerHistory.Capacity && row.Length <= 16 * 1024, "Oversized marker table.");
+                rows.Add(row);
+            }
+            var data = new CheckpointData(root, Context(root.GetProperty("initial_context")),
+                Context(root.GetProperty("latest_context")), header, rows.ToArray());
+            var clock = IdentityAndTiming(data);
+            Measurements(data);
+            Capabilities(data);
+            Timeline(data, clock);
+            return data;
+        }
+
         private static void Require(bool valid, string message)
         {
             if (!valid) throw new InvalidDataException(message);
         }
 
-        private static void Unique(JsonElement value)
+        internal static void Unique(JsonElement value)
         {
             if (value.ValueKind == JsonValueKind.Object)
             {
@@ -188,7 +194,7 @@ namespace Sounding
         private static ScenarioContext Context(JsonElement context) => Context(Text(context, "context"),
             Text(context, "detection"), context.GetProperty("title").GetString());
 
-        private static ScenarioContext Context(string kind, string detection, string? title) =>
+        internal static ScenarioContext Context(string kind, string detection, string? title) =>
             new ContextInfo(default) { Context = kind, Status = detection, Title = title }.Read();
 
         private static void Description(string? value, int limit)
@@ -233,13 +239,43 @@ namespace Sounding
                     string state = Text(transfer, "recorder_state");
                     Require(transfer.GetProperty("previous_controller_guid").GetGuid() != Guid.Empty &&
                         transfer.GetProperty("transferred_at").TryGetDateTimeOffset(out _) &&
-                        (state == "armed" || state == "tail" && Text(root, "recorder_state") == "tail"),
+                        (state == "armed" || state == "tail" && (data.Sequence == 0 || Text(root, "recorder_state") == "tail") ||
+                            state == "frozen" && data.Sequence == 0),
                         "Invalid manual transfer.");
                 }
             }
-            Absent(root, "completion", "outcome");
             var clock = new CaptureTimebase(root.GetProperty("origin_ticks").GetInt64(), data.Frequency,
                 root.GetProperty("utc_anchor").GetDateTimeOffset());
+            if (data.Sequence == 0)
+            {
+                Null(root, "checkpoint_sequence");
+                Absent(root, "scheduled_ticks", "delay_ticks");
+                Require(Text(root, "kind") == "final" && Text(root, "outcome") == "completed" &&
+                    Text(root, "recorder_state") == "frozen" && clock.UtcAnchor.Offset == TimeSpan.Zero &&
+                    clock.OriginTicks <= data.StartTicks && data.StartTicks <= data.CutoffTicks && clock.Frequency > 0 &&
+                    Near(root.GetProperty("elapsed_seconds").GetDouble(), Elapsed(data, data.CutoffTicks)),
+                    "Inconsistent final outcome or timebase.");
+                long saves = Count(root, "completed_checkpoints"), failures = Count(root, "failed_checkpoints");
+                decimal attempts = (decimal)saves + Count(root, "skipped_checkpoints") + failures;
+                bool full = root.GetProperty("checkpoint_limit_reached").GetBoolean();
+                Require((root.GetProperty("last_checkpoint_error").GetString() == null) == (failures == 0),
+                    "Inconsistent checkpoint failures.");
+                if (root.GetProperty("checkpoint_interval").ValueKind == JsonValueKind.Null)
+                {
+                    Null(root, "checkpoint_limit");
+                    Require(attempts == 0 && !full, "Unexpected checkpoint attempts.");
+                }
+                else
+                {
+                    long seconds = Count(root, "checkpoint_interval"), max = Count(root, "checkpoint_limit");
+                    Require(seconds >= 30 && seconds <= long.MaxValue / clock.Frequency && max >= 1 && max <= 480 &&
+                        saves <= max && full == (saves == max) &&
+                        attempts * seconds * clock.Frequency <= (decimal)data.CutoffTicks - data.StartTicks,
+                        "Inconsistent final checkpoint accounting.");
+                }
+                return clock;
+            }
+            Absent(root, "completion", "outcome");
             long scheduled = root.GetProperty("scheduled_ticks").GetInt64();
             long interval = Count(root, "checkpoint_interval"), limit = Count(root, "checkpoint_limit");
             long completed = Count(root, "completed_checkpoints");
@@ -283,7 +319,7 @@ namespace Sounding
                 "Inconsistent frame coverage.");
             string state = Text(r, "recorder_state"), mode = Text(r, "mode");
             Require(mode == "continuous" || mode == "freeze-on-hitch", "Unknown recording mode.");
-            if (state == "armed")
+            if (state == "armed" || data.Sequence == 0 && r.GetProperty("trigger").ValueKind == JsonValueKind.Null)
             {
                 Null(r, "trigger", "trigger_ticks", "tail_end_ticks");
                 Require(!r.GetProperty("short_prehistory").GetBoolean() && drops == 0 && trimmed == 0 &&
@@ -294,8 +330,10 @@ namespace Sounding
                 string reason = Text(r, "trigger");
                 long trigger = r.GetProperty("trigger_ticks").GetInt64(), end = r.GetProperty("tail_end_ticks").GetInt64();
                 _ = r.GetProperty("short_prehistory").GetBoolean();
-                Require(state == "tail" && (reason == "Manual" || reason == "Hitch" && mode == "freeze-on-hitch" && hitches > 0) &&
-                    trigger >= data.StartTicks && trigger <= data.CutoffTicks && data.CutoffTicks < end &&
+                Require((state == "tail" || data.Sequence == 0) && (reason == "Manual" || reason == "Hitch" && mode == "freeze-on-hitch" && hitches > 0) &&
+                    trigger >= data.StartTicks && trigger <= data.CutoffTicks &&
+                    (data.Sequence == 0 ? data.CutoffTicks <= end &&
+                        (Text(r, "completion") != "TailElapsed" || data.CutoffTicks == end) : data.CutoffTicks < end) &&
                     end == Math.Min(long.MaxValue, trigger + 2m * data.Frequency), "Invalid protected Tail.");
             }
 
@@ -471,7 +509,8 @@ namespace Sounding
             long total = Count(root, "segment_count");
             var list = root.GetProperty("segments");
             int length = list.GetArrayLength();
-            Require(total > 0 && length >= Math.Min(512, total) && length <= 512 + 2 * MarkerHistory.Capacity &&
+            Require(total > 0 && length >= Math.Min(512, total) && length <= 512 + 2 * MarkerHistory.Capacity +
+                (data.Sequence == 0 ? CaptureHistory.FrameCapacity + 7200 + 120 : 0) &&
                 total - length == Count(root, "segments_omitted"), "Invalid segment coverage.");
             var segments = list.EnumerateArray().ToArray();
             var older = new HashSet<long>();
@@ -496,7 +535,8 @@ namespace Sounding
             long bookmarks = Ring(root, "bookmarks", "bookmarks_overwritten", MarkerHistory.Capacity);
             long lost = Count(root, "automatic_events_overwritten"), ordinal = Count(root, "bookmarks_overwritten");
             long missingHitches = Count(root, "hitches"), missingChanges = data.Transitions;
-            int missingTransfers = root.TryGetProperty("manual_takeover", out _) ? 1 : 0;
+            int missingTransfers = root.TryGetProperty("manual_takeover", out var transfer) &&
+                Text(transfer, "recorder_state") != "frozen" ? 1 : 0;
             long frames = Count(root, "total_frames"), previousHitch = 0;
             var csv = new CaptureCsv(data.MarkerHeader, CheckpointSnapshot.MarkerHeader);
             int index = 0, seen = 0;
@@ -557,7 +597,7 @@ namespace Sounding
                 previousHitch = frame;
                 missingHitches--;
             }
-            Require(older.Count == 0 && ordinal == bookmarks && seen == events - lost &&
+            Require((data.Sequence == 0 || older.Count == 0) && ordinal == bookmarks && seen == events - lost &&
                 missingChanges >= 0 && missingHitches >= 0 && missingTransfers >= 0 &&
                 (decimal)missingChanges + missingHitches + missingTransfers <= lost,
                 "Missing or duplicated retained markers.");
@@ -577,7 +617,7 @@ namespace Sounding
             foreach (string key in keys) Require(csv[key].Length == 0, "Unexpected marker " + key);
         }
 
-        private static string? Label(string cell)
+        internal static string? Label(string cell)
         {
             if (cell.Length == 0) return null;
             bool escaped = cell[0] == '\'';

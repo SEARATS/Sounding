@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
 
 namespace Sounding
 {
@@ -72,6 +70,7 @@ namespace Sounding
         [DataMember(Name = "sounding_version")] internal string Version = ProductVersion.Value;
         [DataMember(Name = "writer_assembly")] internal string? WriterAssembly;
         [DataMember(Name = "scripts_sha256")] internal string? Hash;
+        internal string? KeelVersion, BepInExVersion;
         [DataMember(Name = "game_version")] internal string? GameVersion;
         [DataMember(Name = "width_px")] internal int? Width;
         [DataMember(Name = "height_px")] internal int? Height;
@@ -94,8 +93,6 @@ namespace Sounding
         [DataMember(Name = "segments")] internal SegmentInfo[] Segments = Array.Empty<SegmentInfo>();
         [DataMember(Name = "counters")] internal CounterDefinition[] Counters = Array.Empty<CounterDefinition>();
         [DataMember(Name = "tables")] internal TableInfo[] Tables = Array.Empty<TableInfo>();
-
-        internal void Write(Stream stream) => new DataContractJsonSerializer(typeof(CaptureManifest)).WriteObject(stream, this);
 
         internal static CaptureManifest Create(FrozenCapture data, string scenario, long? selection)
         {
@@ -120,6 +117,7 @@ namespace Sounding
             for (int i = 0; i < data.Memory.Count; i++) Add(data.Memory[i].Segment);
             for (int i = 0; i < data.Markers.Count; i++) Add(data.Markers[i].Segment);
             for (int i = 0; i < data.Trends.Count; i++) Add(data.Trends[i].Segment);
+            foreach (var segment in data.Measurements.Segments) if (segment != null) Add(segment);
             Add(last);
 
             var definitions = new List<CounterDefinition>();
@@ -131,6 +129,7 @@ namespace Sounding
             var checkpoints = data.Checkpoints;
             return new CaptureManifest
             {
+                Major = 2, Minor = 0,
                 SessionRef = last.CaptureRef is string reference ? reference.Substring(0, reference.LastIndexOf("-C", StringComparison.Ordinal)) : null, CaptureRef = last.CaptureRef,
                 CheckpointInterval = checkpoints?.Options.Interval, CheckpointLimit = checkpoints?.Options.Limit,
                 CheckpointLimitReached = checkpoints?.AtLimit ?? false, CompletedCheckpoints = checkpoints?.Completed ?? 0,
@@ -147,11 +146,12 @@ namespace Sounding
                 ShortPrehistory = data.ShortPrehistory, TailFrameDrops = data.TailFrameDrops,
                 SelectedFrame = selection, Recording = new RecordingInfo(data),
                 Scenario = description ?? (string.IsNullOrWhiteSpace(scenario) ? data.LatestContext.Display : "Unspecified"),
-                ScenarioOverride = description, SessionName = data.SessionName, CaptureName = data.CaptureName,
+                ScenarioOverride = description ?? (string.IsNullOrWhiteSpace(scenario) ? null : "Unspecified"), SessionName = data.SessionName, CaptureName = data.CaptureName,
                 Bookmarks = Enumerable.Range(0, data.Bookmarks.Count).Select(i => data.Bookmarks[i]).ToArray(),
                 BookmarksOverwritten = data.Bookmarks.Overwritten,
                 WriterAssembly = typeof(CaptureManifest).Assembly.GetName().Name,
                 Hash = data.ScriptsHash is string hash && hash.Length == 64 && hash.All(Uri.IsHexDigit) ? hash : null,
+                KeelVersion = Label(catalog?.KeelVersion), BepInExVersion = Label(catalog?.BepInExVersion),
                 GameVersion = Label(catalog?.GameVersion), Width = catalog?.Width, Height = catalog?.Height,
                 FrameCap = catalog?.FrameCap, VSync = catalog?.VSync,
                 PluginIds = catalog?.PluginIds?.Select(Label).OfType<string>().OrderBy(id => id, StringComparer.Ordinal).ToArray(),
@@ -172,6 +172,8 @@ namespace Sounding
             if (string.IsNullOrWhiteSpace(text) || text!.Length > 96) return null;
             string user = Environment.UserName;
             if (user.Length > 0 && text.IndexOf(user, StringComparison.OrdinalIgnoreCase) >= 0) return null;
+            string machine = Environment.MachineName;
+            if (machine.Length > 0 && text.IndexOf(machine, StringComparison.OrdinalIgnoreCase) >= 0) return null;
             foreach (char c in text)
                 if (!char.IsLetterOrDigit(c) && " .,()_+@=-\"'".IndexOf(c) < 0) return null;
             return text;

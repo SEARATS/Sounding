@@ -89,7 +89,7 @@ namespace Sounding
 
         private readonly MarkerHistory markers = new MarkerHistory();
         internal IHistoryView<CaptureMarker> User => markers.User;
-        internal readonly CheckpointMeasurements? Measurements;
+        internal readonly CheckpointMeasurements Measurements = new CheckpointMeasurements();
         internal IHistoryView<CaptureMarker> Automatic => markers.Automatic;
         internal readonly RecordingMode Mode;
         internal readonly ScenarioContext InitialContext;
@@ -159,7 +159,7 @@ namespace Sounding
         internal void Seal() => sealedForWrites = true;
 
         internal CaptureHistory(CaptureSegment segment, long frequency,
-            RecordingMode mode = RecordingMode.FreezeOnHitch, ScenarioContext context = default, bool checkpoints = false)
+            RecordingMode mode = RecordingMode.FreezeOnHitch, ScenarioContext context = default)
         {
             Mode = mode;
             InitialContext = LatestContext = context;
@@ -168,18 +168,14 @@ namespace Sounding
             // One twentieth of a second, rounded up to the first qualifying tick.
             hitchTicks = this.frequency / 20 + (frequency % 20 == 0 ? 0UL : 1UL);
             this.segment = segment;
-            if (checkpoints)
-            {
-                Measurements = new CheckpointMeasurements();
-                Measurements.Segment(segment);
-            }
+            Measurements.Segment(segment);
             lastObservation = lastFrameEnd = continuousSince = segment.StartTicks;
         }
 
         internal void SetInitialBoundary(CaptureSegment first)
         {
             segment = first;
-            Measurements?.Segment(first);
+            Measurements.Segment(first);
         }
 
         internal void StartSegment(CaptureSegment next)
@@ -188,7 +184,7 @@ namespace Sounding
                 return;
             CheckTime(next.StartTicks);
             segment = next;
-            Measurements?.Segment(next);
+            Measurements.Segment(next);
             lastObservation = lastFrameEnd = continuousSince = next.StartTicks;
         }
 
@@ -207,11 +203,11 @@ namespace Sounding
             {
                 Catalog = counters.Catalog;
                 gpu.Append(new GpuObservation(end, counters.Read(Metric.Gpu)));
-                Measurements?.Gpu(end, gpu.Newest.Duration);
+                Measurements.Gpu(end, gpu.Newest.Duration);
             }
             ulong duration = Distance(start, end);
             bool hitch = duration >= hitchTicks;
-            Measurements?.Frame(duration, frequency, start != lastFrameEnd);
+            Measurements.Frame(duration, frequency, start != lastFrameEnd);
             if (start != lastFrameEnd)
                 continuousSince = start;
             lastFrameEnd = lastObservation = end;
@@ -242,7 +238,7 @@ namespace Sounding
             }
             frames.Append(new FrameRecord(segment, frameNumber, start, end, hitch, mission,
                 counters == null ? default : new FrameCounters(counters)));
-            Measurements?.Counters(end, frames.Newest.Counters);
+            Measurements.Counters(end, frames.Newest.Counters);
             if (firstHitch)
                 SetTrigger(end, CaptureTrigger.Hitch);
             else if (awaitingTriggerFrame)
@@ -314,7 +310,7 @@ namespace Sounding
             if (!MemorySampleDue(ticks))
                 return;
             lastMemoryTick = lastObservation = ticks;
-            Measurements?.Memory(ticks, counters);
+            Measurements.Memory(ticks, counters);
             memory.Append(new MemorySample(segment, ticks, counters));
             long? managedUsedBytes = counters.GcUsed.Value;
             ref TrendBucket bucket = ref BucketAt(ticks);
