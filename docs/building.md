@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-On Windows, expect 35 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, continuous recording and scenario tracking, checkpoint scheduling, atomic checkpoint publication, snapshot integrity, checkpoint reading, outcome storage, interrupted recording recovery, final integrity, historical capabilities, final schema, ZIP publication, direct ZIP reading, mixed libraries, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+On Windows, expect 37 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, continuous recording and scenario tracking, phase targeting, phase lifecycle, checkpoint scheduling, atomic checkpoint publication, snapshot integrity, checkpoint reading, outcome storage, interrupted recording recovery, final integrity, historical capabilities, final schema, ZIP publication, direct ZIP reading, mixed libraries, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Check the External Control handshake
 
@@ -109,6 +109,16 @@ On a disposable installation on each rig, use the [file protocol](guides/integra
 3. Cancel a third recording after its first successful seal. Repeat with [manual settings](guides/user-guide.md#periodic-checkpoints), Stop now, and Discard. Confirm the locks, counts, retained checkpoints, and absence of extra finals.
 
 The shared writer charges logical bytes for numbering, control, checkpoints, and final data before each write. The [shared limiter](../src/Sounding/WriteBudget.cs) bounds bursts and sustained output. Check loader diagnostics and reads separately during [full I/O qualification](design/cli.md#31--exported-capability-reports-and-v1-io-acceptance). Physical disk traffic can differ.
+
+## Check investigation phase boundaries
+
+Build `0.2.12.1` adds live phases to [Mark](guides/integrators.md#controlled-command-verification). Use the [offline harness](#reopen-a-capture-offline) and run `dotnet $tests --phases`. Expect two passes on Windows. The file exchange fixture requires Windows. The lifecycle fixture also runs on Linux.
+
+- [Control](../tests/Sounding.Tests/PhaseControlFixture.cs) exercises repeated labels, pinned targets, lost replies, stale revisions, both limits, and takeover while End is pending. Expect one revision advance per accepted boundary. The ninth nested Begin fails. The 257th Begin fails even after End. Capacity wins when both limits apply. Bookmarks and End still work.
+- [Lifecycle](../tests/Sounding.Tests/PhaseLifecycleFixture.cs) checks a phase spanning five scenario changes, segment changes, and gaps. It verifies completed children, early Stop, and manual and automatic Freeze. Open phases truncate at the cutoff without extra markers. After warmup, 100,000 samples with eight open phases must cause zero managed allocations and zero new control snapshots.
+- On each rig, use the same package and [controlled requests](guides/integrators.md#controlled-command-verification). Leave the panel closed. Replay Begin and End after consuming their replies. Check that an old ID cannot close a replacement with the same label. Keep a root open while switching away from the game, loading an Intro scenario, pausing, returning to the menu, and loading a second scenario. Open and close children in the background and while paused. Verify the root remains first in `active_phases`. Begin another child in Tail. Check that Frozen shows an empty stack and rejects End. Export, Finish, start another recording, verify numbering restarts at `P0001`, and Cancel.
+
+[Task #98](https://github.com/SEARATS/Sounding/issues/98) covers live boundaries. Phase statistics, saved phase rows, and manual controls follow in [#99](https://github.com/SEARATS/Sounding/issues/99), [#100](https://github.com/SEARATS/Sounding/issues/100), and [#101](https://github.com/SEARATS/Sounding/issues/101).
 
 ## Check continuous recording
 
