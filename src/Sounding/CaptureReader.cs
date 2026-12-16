@@ -33,9 +33,9 @@ namespace Sounding
                     yield return path;
         }
 
-        internal static CaptureReader Open(string path)
+        internal static CaptureReader Open(string path, bool distinguishSchema = false)
         {
-            try { return new CaptureReader(new DirectoryInfo(path)); }
+            try { return new CaptureReader(new DirectoryInfo(path), distinguishSchema); }
             catch (Exception error) when (error is SerializationException || error is FormatException ||
                 error is OverflowException || error is DecoderFallbackException)
             {
@@ -50,7 +50,7 @@ namespace Sounding
             [DataMember(Name = "schema_major", IsRequired = true)] internal int Major = 0;
         }
 
-        private CaptureReader(DirectoryInfo folder)
+        private CaptureReader(DirectoryInfo folder, bool distinguishSchema)
         {
             directory = folder.FullName;
             bool named = CheckpointDestination.TryParseFinal(folder.Name, out var reference);
@@ -59,6 +59,8 @@ namespace Sounding
             {
                 Require(file.Length <= 8 * 1024 * 1024, "Oversized manifest.");
                 var schema = (Schema?)new DataContractJsonSerializer(typeof(Schema)).ReadObject(file);
+                if (distinguishSchema && schema != null && schema.Major > 1)
+                    throw new NotSupportedException("Unsupported final recording schema.");
                 Require(schema?.Major == 1, $"Unsupported capture schema major {schema?.Major}. This reader supports 1.");
                 file.Position = 0;
                 var serializer = new DataContractJsonSerializer(typeof(CaptureManifest),

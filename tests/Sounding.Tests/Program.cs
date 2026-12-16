@@ -8,6 +8,11 @@ if (args is ["--test-control-owner", var controlRoot])
     return ControlFixture.Child(controlRoot);
 if (args is ["--reserve-test-session", var installation, "compete" or "interrupt"])
     return IdentityFixture.Child(installation, args[2]);
+if (args is ["--interrupt-checkpoint", var location, var moment])
+{
+    RecoveryFixture.Interrupt(location, moment);
+    return 1;
+}
 if (args is ["--interrupt-test-writer", var stage, "before" or "after"])
 {
     ReopenFixture.InterruptChild(stage, args[2]);
@@ -18,14 +23,28 @@ if (args is ["--capacity", var scratch, var retry])
     ReopenFixture.Capacity(scratch, retry);
     return 0;
 }
-if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _])
+if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _] && args is not ["--recover", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --checkpoints | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
 try
 {
+    if (args is ["--recover", var path])
+    {
+        var result = Sounding.RecordingRecovery.Open(path);
+        Console.WriteLine($"Outcome {result.Outcome}, availability {result.Availability}, publication {result.Publication}, " +
+            $"failure {result.Failure ?? "none"}, outcome issue {result.OutcomeProblem ?? "none"}");
+        if (result.Checkpoint is { } saved)
+            Console.WriteLine($"{saved.CaptureRef}/{saved.Sequence:D4}, {saved.Scenario}, {saved.Transitions} transitions, " +
+                $"{saved.Manifest.GetProperty("total_frames")} frames, {saved.MarkerRows.Length} markers");
+        else if (result.Final == null) Console.WriteLine("No recoverable checkpoint data.");
+        Console.WriteLine($"Measurement cutoff {result.RecoverableTicks?.ToString() ?? "unknown"}, " +
+            $"end {result.EndTicks?.ToString() ?? "unknown"}, missing seconds {result.MissingSeconds?.ToString("F6") ?? "unknown"}");
+        return result.RecoverableTicks.HasValue && result.OutcomeProblem == null &&
+            result.FinalProblem == null && result.CheckpointProblem == null ? 0 : 1;
+    }
     if (args is ["--open", var directory])
     {
         var capture = Sounding.CaptureReader.Open(directory);
@@ -52,6 +71,13 @@ try
         return 0;
     }
 
+    if (args[0] == "--recovery")
+    {
+        CheckpointReaderFixture.Run();
+        RecordingOutcomeFixture.Run();
+        RecoveryFixture.Run();
+        return 0;
+    }
     if (args[0] == "--checkpoints")
     {
         CheckpointFixture.Run();
@@ -171,6 +197,9 @@ try
     ControlFixture.Run();
     CommandFixture.Run();
     ContinuousFixture.Run();
+    CheckpointReaderFixture.Run();
+    RecordingOutcomeFixture.Run();
+    RecoveryFixture.Run();
     CheckpointFixture.Run();
     CheckpointFilesFixture.Run();
     CheckpointSnapshotFixture.Run();
@@ -266,7 +295,7 @@ try
         return value;
     }
 }
-catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidDataException or Sounding.SessionAllocationException)
+catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or BadImageFormatException or InvalidDataException or Sounding.SessionAllocationException)
 {
     Console.Error.WriteLine($"FAIL {error.Message}");
     if (error is Sounding.SessionAllocationException) Console.Error.WriteLine(error);

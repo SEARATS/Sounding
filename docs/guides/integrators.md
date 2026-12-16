@@ -56,7 +56,7 @@ Use the GUIDs to identify the enabled session and its current capture. Returning
 
 ## Controlled command verification
 
-Build `0.2.8.1` accepts the ten commands below and [read-only recovery](#recover-a-mutation) for controlled tests on a disposable installation. Leave External Control off for ordinary use. No client or CLI ships in this build.
+Build `0.2.9.2` accepts the ten commands below and [read-only recovery](#recover-a-mutation) for controlled tests on a disposable installation. Leave External Control off for ordinary use. No client or CLI ships in this build.
 
 1. [Opt in](user-guide.md#publish-recorder-state) before launching. Wait for a fresh session and a successful live `status` or `capabilities` reply. Both are read-only. When reading `session.json` on Windows, allow replacement while the handle is open (`FileShare.ReadWrite | FileShare.Delete`). Retry transient sharing errors within the original deadline. Use null capture and revision fields, an observer GUID, and empty parameters. The returned snapshot includes provider evidence from the latest retained observations in the current capture.
 2. Send one [request](../design/wire-format.md#73--external-control--common-request-structure) at a time. Keep a stable controller GUID for the recording. Take the current session GUID, sequence, and revision from the snapshot. Use a fresh request GUID, an offset timestamp, and an admission deadline ten seconds later. Close a unique temporary sibling, then rename it to `request.json` without replacement. Wait for the [response](../design/wire-format.md#74--external-control--common-response-structure) under `Responses/<request_guid>.json`. Check all six matching fields before consuming your reply. Stop the test on uncertainty and preserve the evidence.
@@ -69,6 +69,14 @@ Build `0.2.8.1` accepts the ten commands below and [read-only recovery](#recover
 For periodic summaries, include `{"checkpoint_interval":30,"checkpoint_limit":2}` in Start parameters. Omit both for no checkpoints. Supply integer seconds of at least 30. The optional limit defaults to 30 successful saves and accepts 1 through 480. A limit alone is invalid. Manual settings apply only to manual starts.
 
 Check `session_name_locked`, `capture_name_locked`, `checkpoint_in_progress`, `completed_checkpoints`, `skipped_checkpoints`, `failed_checkpoints`, `last_checkpoint_error`, and `checkpoint_limit_reached` with live Status. Keep the GUIDs for targeting. A skipped interval leaves existing locks unchanged. The recorder continues sampling after failure or limit. Use the [checkpoint procedure](../building.md#check-periodic-checkpoints) to verify outputs.
+
+### Recording evidence after release
+
+The [offline reader](../building.md#check-recording-recovery) checks the selected checkpoint without contacting the game. Never add consecutive cumulative snapshots together. A matching `<capture_ref>.outcome.json` may establish a later cutoff or explain a missing final. Compare both GUIDs. An existing final supersedes an earlier export failure. Discard can leave that final available.
+
+If the recorder cannot update this supplementary file, keep the primary result and check `warnings` for `outcome_write_failed`. The details include the affected capture reference, the underlying reason, and the native error. A Freeze reply acknowledges initiation. For failures after that reply, check subsequent live Status and the panel. Use an exact replay to recover the result of an uncertain command. Use a **new** Stop or Export request only to retry a confirmed failed publication while the original capture is still Frozen.
+
+### Scenario and command examples
 
 Read `mode` and `scenario` from the session or live Status. The effective scenario prefers the explicit `scenario_override`. The separate `initial_context` and `latest_context` objects report `context`, `detection`, and the localized `title` when available. A null title can accompany a confirmed context. `scenario_transitions` counts confirmed changes even after events roll out of memory. Get live Status for current totals. A new context can refresh the snapshot without changing the mutation revision.
 
