@@ -84,9 +84,12 @@ namespace Sounding
             return Find(frozen, selectedNumber.Value);
         }
 
-        private static FrameRecord? Find(FrozenCapture frozen, long number)
+        internal void ClearSelection() => selectedNumber = null;
+
+        private static FrameRecord? Find(FrozenCapture frozen, long number) => Find(frozen.Frames, number);
+
+        internal static FrameRecord? Find(IHistoryView<FrameRecord> rows, long number)
         {
-            var rows = frozen.Frames;
             int left = 0, right = rows.Count - 1;
             while (left <= right)
             {

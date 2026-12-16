@@ -89,6 +89,9 @@ internal static class PhaseRecoveryFixture
             saved.PhaseStatus(2) == "Truncated" && saved.Final!.Phases[0] is
                 { End: null, Cutoff: CaptureCompletion.Stopped, ThroughTicks: Stop, Inclusive.Frames: 10 },
             "The final failed to establish the truncation or preserve its completed child.");
+        var display = OfflineReview.Open(saved);
+        Check(display.Inspect(ViewCommand.SelectPhase, "P0001") && display.Current?.State == "Truncated" &&
+            display.Statistics?.Frames == 10 && display.Inspect(ViewCommand.Worst), "Truncated review lost its evidence.");
         CheckLatest(RecordingRecovery.Open(latest), "Active");
 
         string isolated = Copy(latest, Path.Combine(root, "isolated"));
@@ -132,6 +135,15 @@ internal static class PhaseRecoveryFixture
         Check(recovery is { Outcome: "interrupted", EndTicks: null, MissingSeconds: null },
             "Reliable interruption evidence with an unknown end acquired an invented tail.");
         CheckLatest(recovery, "Interrupted");
+        var review = OfflineReview.Open(recovery);
+        Check(review.Inspect(ViewCommand.SelectPhase, "P0001") && review.CheckpointOnly &&
+            review.Current?.State == "Interrupted" && review.Statistics.HasValue &&
+            ReviewText.Measurements(review, 60).Contains("No raw frames in checkpoint") &&
+            review.BookmarkId != null && !review.CanJump && !review.CanPrevious && !review.CanNext &&
+            !review.Inspect(ViewCommand.Worst) && !review.Inspect(ViewCommand.Latest) &&
+            !review.Inspect(ViewCommand.JumpBookmark), "Interrupted review borrowed unavailable frames.");
+        Check(review.Inspect(ViewCommand.SelectPhase, "P0002") && review.Current?.State == "Completed",
+            "Interrupted checkpoint changed the completed child.");
         CheckLatest(RecordingRecovery.Open(latest), "Interrupted");
         var earlier = RecordingRecovery.Open(first);
         Check(earlier.Checkpoint is { Sequence: 1, Phases.Count: 2 } && earlier.PhaseStatus(0) == "Active" &&
@@ -227,6 +239,12 @@ internal static class PhaseRecoveryFixture
         var broken = RecordingRecovery.Open(parent);
         Check(broken is { CheckpointProblem: "damaged", Checkpoint: null } && broken.PhaseStatus(2) == "Incomplete",
             "Recovery assigned a lifecycle to an unreconstructable hierarchy.");
+        try
+        {
+            OfflineReview.Open(broken);
+            throw new Exception("Incomplete phase evidence allowed navigation.");
+        }
+        catch (InvalidDataException error) when (error.Message.Contains("Incomplete")) { }
         Change(2, ("depth", "1"));
         Change(1, ("state", "Interrupted"));
         Change(1, ("end_ticks", "1080000"));

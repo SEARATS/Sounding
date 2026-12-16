@@ -9,6 +9,7 @@ namespace Sounding
         internal Action<ViewCommand, Guid> Click => queue;
         internal bool Editing { get; set; }
         internal string? PaintedPhase => null;
+        internal string? ReviewTarget(ViewCommand action) => null;
         internal void ReadEdits(CapturePanel model, CaptureSession session) { }
         internal void Paint(CapturePanel model, CaptureSession session, CaptureView due) { _ = config; Last = this; }
         internal void Reset() { }

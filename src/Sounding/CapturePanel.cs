@@ -7,8 +7,11 @@ namespace Sounding
     {
         None, Panel, Overlay, Indicator, Place, Reset, Budget, Arm, Mark, Freeze, Stop, Cancel,
         Previous, Next, Worst, Latest, Export, Finish, Takeover, Dismiss, Confirm, Retry, Mode,
-        CaptureTab, PhasesTab, BeginPhase, EndPhase, Detection, Discard,
-        ClosePanel, CloseOverlay, CloseIndicator
+        CaptureTab, PhasesTab, BeginPhase, EndPhase, Detection,
+        ReviewPage, ShowActive, Scope, WholeCapture, EarlierPhases, LaterPhases,
+        Branch1, Branch2, Branch3, Branch4, Branch5, Row1, Row2, Row3, Row4, Row5,
+        EarlierBookmark, LaterBookmark, JumpBookmark, Discard,
+        ClosePanel, CloseOverlay, CloseIndicator, SelectPhase, Expand, SelectBookmark
     }
 
     // A visible control names the recording it was painted for. Apply its command in LateUpdate,
@@ -16,6 +19,12 @@ namespace Sounding
     internal sealed partial class CapturePanel
     {
         internal readonly CaptureViews Views = new CaptureViews(256);
+        internal readonly PhaseReview Review = new PhaseReview();
+        internal bool Reviewing { get; private set; }
+        internal bool ShowActive { get; private set; }
+        internal PhaseStart? OverlayPhase { get; private set; }
+        internal double PhaseSeconds { get; private set; }
+        private bool wasFrozen;
         private readonly CaptureWriter writer;
         private Task<string>? export;
         private Guid exportId;
@@ -83,6 +92,12 @@ namespace Sounding
         {
             if (Confirmation != ViewCommand.None && confirming != Context(session)) Dismiss();
             CaptureView due = Views.Refresh(session);
+            if ((due & CaptureView.Overlay) != 0)
+            {
+                OverlayPhase = ShowActive && session.IsSampling ? session.History?.Phases.Active?.Start : null;
+                if (OverlayPhase is PhaseStart phase)
+                    PhaseSeconds = (session.Clock.ReadTicks() - phase.Marker.Ticks) / (double)session.Clock.Frequency;
+            }
             if ((due & CaptureView.Panel) == 0) return due;
             var frozen = session.Frozen;
             Guid id = Identity(session);
@@ -90,10 +105,12 @@ namespace Sounding
             {
                 SyncDescriptions(session);
                 Target = id;
+                Reviewing = wasFrozen = false;
                 Message = "";
             }
-            if (frozen != null && frozen.Frames.Count != 0 && Views.Selected(session) == null)
-                Views.Select(session, id, frozen.Frames[frozen.Frames.Count - 1].Number);
+            if (frozen != null && !wasFrozen) Reviewing = true;
+            wasFrozen = frozen != null;
+            Review.Refresh(session, Views, PhasesTab && Reviewing);
             if (export != null && export.IsCompleted)
             {
                 if (exportId == Target)
@@ -201,8 +218,33 @@ namespace Sounding
             }
             if (target != Identity(session)) return;
 
+            if (command >= ViewCommand.Row1 && command <= ViewCommand.Row5) command = ViewCommand.SelectPhase;
+            if (command >= ViewCommand.Branch1 && command <= ViewCommand.Branch5) command = ViewCommand.Expand;
+            if (command == ViewCommand.EarlierBookmark || command == ViewCommand.LaterBookmark)
+                command = ViewCommand.SelectBookmark;
             switch (command)
             {
+                case ViewCommand.ReviewPage: Reviewing = !Reviewing; return;
+                case ViewCommand.ShowActive: ShowActive = !ShowActive; return;
+                case ViewCommand.Scope:
+                case ViewCommand.WholeCapture:
+                case ViewCommand.SelectPhase:
+                case ViewCommand.Expand:
+                case ViewCommand.EarlierPhases:
+                case ViewCommand.LaterPhases:
+                case ViewCommand.SelectBookmark:
+                case ViewCommand.JumpBookmark:
+                case ViewCommand.Previous:
+                case ViewCommand.Next:
+                case ViewCommand.Latest:
+                case ViewCommand.Worst:
+                    if (target == Target && Review.Choose(command, pinnedEnd))
+                    {
+                        // A second input (including Export) may arrive before the next paint.
+                        if (session.Frozen != null) Review.Refresh(session, Views, false);
+                        if (command == ViewCommand.JumpBookmark) PhasesTab = false;
+                    }
+                    return;
                 case ViewCommand.Overlay:
                     Views.OverlayVisible = !Views.OverlayVisible;
                     session.Mark(Views.OverlayVisible ? MarkerKind.OverlayShown : MarkerKind.OverlayHidden);
@@ -261,27 +303,6 @@ namespace Sounding
                     Message = "Writing capture...";
                     return;
             }
-
-            var frames = frozen.Frames;
-            if (frames.Count == 0) return;
-            long selected = Views.Selected(session)?.Number ?? frames[frames.Count - 1].Number;
-            long number = selected;
-            switch (command)
-            {
-                case ViewCommand.Previous: number = selected - 1; break;
-                case ViewCommand.Next: number = selected + 1; break;
-                case ViewCommand.Latest: number = frames[frames.Count - 1].Number; break;
-                case ViewCommand.Worst:
-                    ulong worst = 0;
-                    for (int i = 0; i < frames.Count; i++)
-                    {
-                        var row = frames[i];
-                        ulong length = unchecked((ulong)(row.EndTicks - row.StartTicks));
-                        if (length > worst) { worst = length; number = row.Number; }
-                    }
-                    break;
-            }
-            Views.Select(session, target, number);
         }
     }
 }
