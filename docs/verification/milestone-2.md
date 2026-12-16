@@ -182,3 +182,13 @@ Sounding.dll SHA-256 was `4113889962af048c2e2ff223aff7239109ce4f5267f3d6b043d46e
 Windows x64 with SDK 10.0.402 built both projects without warnings, generated two well-formed XML files, and passed all 49 offline checks. The isolated fixture reported CS1570, CS1572, CS1573, and CS1574. The shared settings retained the SDK exclusions and added only CS1591. [Five project and build files](../implementation-plan.md#milestone-2-code-documentation) received headers and review.
 
 The three Workshop files matched a fresh build of [a8e36cb](https://github.com/SEARATS/Sounding/commit/a8e36cbcc59f3fd495861f3f1b1f472a8486da5d). Sounding.dll SHA-256 was `69c0263475f378bed80185289546265379507220f2a9c4a7e6063b36f13d4a00`. Restoring only the earlier line endings in the embedded Panel.xaml reproduced the retail hash from #103. This offline task introduced no runtime change.
+
+## Independent client and External Control communication
+
+[Task #104](https://github.com/SEARATS/Sounding/issues/104) · [PR #155 and evidence](https://github.com/SEARATS/Sounding/pull/155) · Tested [81c046e](https://github.com/SEARATS/Sounding/commit/81c046e5f474b11f5fd8fe56bd80254edc9a0a7c) · Build `0.2.18.2`
+
+Sounding.dll SHA-256 was `42a63becf327d6aebe5f5af43048e7d2c0282f9642b0583908f260eb6fdf3f60`. Sounding.Client.dll SHA-256 was `d9bbea01827bb413a831b52da80723bcedd213164e490c1593b817b58c8207f2` at the tested output path.
+
+- **Offline.** Windows x64 with SDK 10.0.402 passed 49 existing checks and five independent client groups. Native .NET 10.0.13 on Ubuntu under WSL and in the guest passed all five groups. The Windows guest read 249 complete generations during 250 overlapping reads, reported one bounded failure, and obtained final revision 256 without submitting a mutation. The corrected build checked native and player paths separately at 239, 240, and 241 UTF-16 units.
+- **Retail.** Sea Power 0.9.3-261116 x64, Unity 6000.0.85f2, BepInEx 5.4.23.2, Keel 0.9.0, 1920 × 1080, and 100 ms polling. Windows 11 Pro 26300 with D3D11 and Ubuntu 26.04.1 on Wayland with GE-Proton11-16 and WineD3D matched the active installation, including a custom Steam library under Proton. Status 43 and Capabilities 44 completed during Export 42. Finish 45 was rejected, lookup 46 retrieved the retained result, and Finish 47 alone released ownership. One worker produced one strictly valid ZIP per run. Both builds passed on both rigs.
+- **Follow-up.** [#105](https://github.com/SEARATS/Sounding/issues/105) owns durable recovery after a lost acknowledgement. [#34](https://github.com/SEARATS/Sounding/issues/34) retains matched pacing and integrated contention checks.

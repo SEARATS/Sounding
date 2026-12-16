@@ -11,6 +11,30 @@ namespace Sounding.Client.Tests;
 
 internal static class Fixture
 {
+    /// <summary>Publishes a peer file without replacing another request, or swaps a session snapshot atomically.</summary>
+    internal static void PublishPeer(string path, JsonObject json, bool replace = false)
+    {
+        string stage = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(stage, json.ToJsonString());
+            if (!replace || !File.Exists(path)) File.Move(stage, path);
+            else
+            {
+                // Match the recorder when Windows cannot retire a generation under concurrent reads.
+                for (int retry = 0; ; retry++)
+                {
+                    try { File.Replace(stage, path, null); break; }
+                    catch (IOException e) when ((e.HResult & 0xffff) == 1175 && retry < 2)
+                    {
+                        Thread.Sleep(500 << retry);
+                    }
+                }
+            }
+        }
+        finally { File.Delete(stage); }
+    }
+
     /// <summary>Creates only the path markers needed for discovery and protocol I/O.</summary>
     internal static Installation Game(string root)
     {
