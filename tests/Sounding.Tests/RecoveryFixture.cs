@@ -31,7 +31,7 @@ internal static class RecoveryFixture
 
     private static CaptureSession Session(string root, Func<long> time, Action<string>? warn = null) =>
         new(new SessionClock(time, 1000, Epoch), reserve: () => new SessionAllocation(21, null),
-            warn: warn, detect: () => new ScenarioContext(ScenarioKind.MainMenu)) { InstallationRoot = root };
+            warn: warn, detect: () => new ScenarioContext(ScenarioKind.MainMenu)) { InstallationRoot = root, Format = CaptureFormat.Uncompressed };
 
     private static void Drain(CaptureSession session)
     {

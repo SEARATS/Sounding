@@ -25,6 +25,7 @@ namespace Sounding
         internal CaptureSession.Transfer? Takeover { get; set; }
         internal CheckpointSchedule? Checkpoints { get; set; }
         internal CheckpointDestination? Destination { get; set; }
+        internal CaptureFormat Format { get; set; }
         internal volatile string? PublishedPath;
         internal volatile string? ExportError;
         internal int? ExportNative;

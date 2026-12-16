@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-On Windows, expect 32 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, continuous recording and scenario tracking, checkpoint scheduling, atomic checkpoint publication, snapshot integrity, checkpoint reading, outcome storage, interrupted recording recovery, final integrity, historical capabilities, final schema, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+On Windows, expect 35 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, continuous recording and scenario tracking, checkpoint scheduling, atomic checkpoint publication, snapshot integrity, checkpoint reading, outcome storage, interrupted recording recovery, final integrity, historical capabilities, final schema, ZIP publication, direct ZIP reading, mixed libraries, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Check the External Control handshake
 
@@ -67,7 +67,7 @@ Use the file commands from [#26](https://github.com/SEARATS/Sounding/issues/26),
 dotnet run --project tests/Sounding.Tests -c Release -- --commands
 ```
 
-The [fixture](../tests/Sounding.Tests/CommandFixture.cs) sends files through the actual request slot. Expect 0, 100, and 50 empty polls over 1,001 simulated ticks for disabled control, 100 ms, and 200 ms. It holds Stop in Writing, checks two live observers, rejects premature Finish, blocks the export directory, retries explicitly, and checks for missing or replaced output. A manual takeover must preserve the original cutoff and writer lease.
+The [fixture](../tests/Sounding.Tests/CommandFixture.cs) sends files through the actual request slot. Expect 0, 100, and 50 empty polls over 1,001 simulated ticks for disabled control, 100 ms, and 200 ms. It holds Stop in Writing, checks two live observers, rejects premature Finish, blocks the export destination, retries explicitly, and checks for missing or replaced output. A manual takeover must preserve the original cutoff and writer lease.
 
 On each retail rig, use three starts with the same package. Compare a manual capture at the same settled menu with control off, then with `PollIntervalMs` set to 100 and 200 in `[ExternalControl]`. Record frame intervals separately from request, receipt, and application times. Follow the [controlled protocol](guides/integrators.md#controlled-command-verification) with the panel closed. Exercise the unfocused, paused player while its game loop runs. Try conflicting shortcuts, cancel the takeover prompt, confirm takeover, and verify the previous controller can inspect the capture but cannot mark it.
 
@@ -79,7 +79,7 @@ Build `0.2.9.1` adds a read-only [recovery reader](../src/Sounding/RecordingReco
 dotnet run --project tests/Sounding.Tests -c Release -- --recovery
 dotnet run --project tests/Sounding.Tests -c Release -- --recover $checkpointsDirectory
 dotnet run --project tests/Sounding.Tests -c Release -- --recover $numberedCheckpoint
-dotnet run --project tests/Sounding.Tests -c Release -- --recover $numberedFinalDirectory
+dotnet run --project tests/Sounding.Tests -c Release -- --recover $numberedFinalZipOrDirectory
 ```
 
 Use the actual `S0001-C0001.checkpoints` folder to select its latest numeric sequence. For an isolated copy, point to the numbered folder itself, keeping its name, such as `0003`. The reader validates the manifest, coverage, markers, phase header, and three digests. It ignores staging names and preserves gaps. A damaged latest checkpoint needs explicit selection of a surviving earlier one. A damaged final remains visible as a separate problem. Use [the final reader](#reopen-a-capture-offline) for raw frames and older schema 1 recordings.
@@ -105,7 +105,7 @@ With a 60-second interval and a stall through second 375, expect a gap at `0005`
 On a disposable installation on each rig, use the [file protocol](guides/integrators.md#controlled-command-verification). Match two main-menu runs with one bookmark each. Omit both settings on the first. Set `checkpoint_interval` to 30 and `checkpoint_limit` to 2 on the second. Compare frame intervals through the first seal. Check sustained and rolling writes including Stop separately from pacing.
 
 1. Check that the first published folder has exactly four files. Verify the three SHA-256 entries against the closed files. Inspect the cumulative cutoff, scenario, marker rows, capability summary, and header-only `phases.csv`.
-2. Occupy the second destination with a disposable test file before its deadline. Verify that the file and first checkpoint stay intact. Remove only the test file. Expect `0003` on schedule, one failure, two completions, and continued sampling at the limit. Stop, Finish, and reopen the final directory with `--open`.
+2. Occupy the second destination with a disposable test file before its deadline. Verify that the file and first checkpoint stay intact. Remove only the test file. Expect `0003` on schedule, one failure, two completions, and continued sampling at the limit. Stop, Finish, and reopen the final ZIP or directory with `--open`.
 3. Cancel a third recording after its first successful seal. Repeat with [manual settings](guides/user-guide.md#periodic-checkpoints), Stop now, and Discard. Confirm the locks, counts, retained checkpoints, and absence of extra finals.
 
 The shared writer charges logical bytes for numbering, control, checkpoints, and final data before each write. The [shared limiter](../src/Sounding/WriteBudget.cs) bounds bursts and sustained output. Check loader diagnostics and reads separately during [full I/O qualification](design/cli.md#31--exported-capability-reports-and-v1-io-acceptance). Physical disk traffic can differ.
@@ -271,11 +271,11 @@ The [reducer](../src/Sounding/CaptureReducer.cs) uses positive-duration retained
 
 ## Publish a baseline capture
 
-Run `dotnet run --project tests/Sounding.Tests -c Release -- --writer`. This offline test drives the [background writer](../src/Sounding/CaptureWriter.cs) through the recording controller. Expect nine streams closed before one rename. The fixture checks a French decimal culture, Unicode, quotes, four spreadsheet formula prefixes, and rejection of paths, account names, and control characters in labels. [Task 1.4b](https://github.com/SEARATS/Sounding/issues/17) · [Writer fixture](../tests/Sounding.Tests/WriterFixture.cs)
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --writer`. This offline test drives the [background writer](../src/Sounding/CaptureWriter.cs) through the recording controller. For the explicit directory option, expect nine streams closed before one rename. The fixture checks a French decimal culture, Unicode, quotes, four spreadsheet formula prefixes, and rejection of paths, account names, and control characters in labels. [Task 1.4b](https://github.com/SEARATS/Sounding/issues/17) · [Writer fixture](../tests/Sounding.Tests/WriterFixture.cs)
 
 The fixture rejects and throws during queue submission, cancels before the worker starts, and cancels a wait while the worker still owns the data. It injects errors after a short write, at flush, and at close. During one failure it also locks the staging file on Windows or injects the cleanup error on Unix. Both errors must survive. Every failed attempt leaves the same frozen recording available to retry.
 
-**Current capture format.** From build `0.2.8.1`, the game writes numbered final directories under `BepInEx/Sounding/Captures/S0001_yyyyMMdd-HHmmss/S0001-C0001/`. The timestamp is local to the session start. Safe suffixes can describe the session and final directory. The full GUIDs stay in the manifest. A sibling `S0001-C0001.checkpoints/` holds optional schema 2.0 summaries in numbered folders. Use [final validation](#validate-a-final-recording) for schema 2.0 recordings and [recording recovery](#check-recording-recovery) to read checkpoint summaries.
+**Current capture format.** From build `0.2.8.1`, the game uses numbered sessions under `BepInEx/Sounding/Captures/S0001_yyyyMMdd-HHmmss/`. The final can be `S0001-C0001.zip` or `S0001-C0001/`. The timestamp is local to the session start. Safe suffixes can describe the session and final recording. The full GUIDs stay in the manifest. A sibling `S0001-C0001.checkpoints/` holds optional schema 2.0 summaries in numbered folders. Use [final validation](#validate-a-final-recording) for schema 2.0 recordings and [recording recovery](#check-recording-recovery) to read checkpoint summaries.
 
 **Earlier baseline format.** The Milestone 1 writer accepted a BepInEx root and created `PerformanceAnalyzer/Captures/<session-id>/<start-utc>_<capture-id>/`. The prefix is the recording start in ISO 8601 basic UTC format, for example `20261213T142558.123456Z`. It uses the session UTC anchor plus `start_us` and stays the same across segment changes, delayed exports, and retries. The ID distinguishes simultaneous starts. The reader also accepts older ID-only folders.
 
@@ -296,7 +296,7 @@ A missing counter carries its reason beside the empty value. A mission status ex
 
 ## Validate a final recording
 
-From build `0.2.10.1`, the game publishes uncompressed schema 2.0 finals. Keep all nine files in the original named folder. The [offline harness](../tests/Sounding.Tests/Program.cs) can validate a final with the game closed. For a sample, use the commands in [Reopen a capture offline](#reopen-a-capture-offline) first.
+Build `0.2.10.1` introduced schema 2.0 final directories. The same validation applies to [ZIP recordings](#check-compressed-recordings). Keep all nine files in the original named folder. The [offline harness](../tests/Sounding.Tests/Program.cs) can validate a final with the game closed. For a sample, use the commands in [Reopen a capture offline](#reopen-a-capture-offline) first.
 
 ```powershell
 dotnet $tests --final
@@ -313,9 +313,34 @@ Expect three fixture passes and two `Valid` results. In a new recording, compare
 
 Use disposable copies for damage checks. A missing checksum list, incomplete inventory, changed measurement, or changed manifest must give `Invalid`. A missing or damaged capability report alone gives `Valid with warnings`, with exit code 0 normally and 1 under `--strict`. A future major gives `Incompatible`. An access failure gives `Unable to validate`. Check original file hashes after reading. Schema 1.0 and 1.1 recordings retain their original validation rules.
 
-On each rig, record continuously beyond 4,096 frames with a Unicode bookmark and two 30-second checkpoints. Freeze, repeat the [failed export and explicit retry](#check-recording-recovery), and verify both the retained details and the end time beyond the last checkpoint. Repeat with a short recording and checkpoints off. Measure writes across all paths, inspect diagnostics, and check teardown. ZIP packaging belongs to [#97](https://github.com/SEARATS/Sounding/issues/97). The public CLI remains planned.
+On each rig, record continuously beyond 4,096 frames with a Unicode bookmark and two 30-second checkpoints. Freeze, repeat the [failed export and explicit retry](#check-recording-recovery), and verify both the retained details and the end time beyond the last checkpoint. Repeat with a short recording and checkpoints off. Measure writes across all paths, inspect diagnostics, and check teardown. The public CLI remains planned.
 
 [Task 2.2d](https://github.com/SEARATS/Sounding/issues/96) · [Format and coverage](../tests/Sounding.Tests/FinalFormatFixture.cs) · [Integrity](../tests/Sounding.Tests/FinalIntegrityFixture.cs) · [Capabilities](../tests/Sounding.Tests/FinalCapabilitiesFixture.cs)
+
+## Check compressed recordings
+
+Build `0.2.11.1` publishes one standard ZIP by default. A file such as `S0042-C0003_Baseline.zip` contains one folder named `S0042-C0003_Baseline`. Set `CaptureFormat = Uncompressed` under `[Storage]` in `BepInEx/config/dev.sewerlabs.sounding.cfg` before launch for the same folder without a ZIP. Checkpoints stay in separate numbered directories.
+
+Build the [offline harness](#reopen-a-capture-offline) first. The following commands use PowerShell and the same `$tests` path.
+
+```powershell
+dotnet $tests --zip
+$zip = dotnet $tests --sample-zip artifacts/zip-example
+dotnet $tests --open $zip
+dotnet $tests --validate $zip --strict
+$parent = Split-Path $zip
+Expand-Archive -LiteralPath $zip -DestinationPath $parent
+dotnet $tests --list $parent
+dotnet $tests --validate (Join-Path $parent ([IO.Path]::GetFileNameWithoutExtension($zip)))
+```
+
+Expect three fixture passes, the same two frames as the plain sample, and two `Valid` results. Before extraction, opening the ZIP leaves the directory unchanged. After extraction, listing shows the ZIP once with two copies. The reader also accepts one repeated outer folder created by extraction tools.
+
+Listing compares manifest identities and checksum inventories. It leaves measurement tables unopened. Use validation to check the original files. Distinct GUIDs sharing a short reference are ambiguous. Divergent inventories for the same identity indicate a conflict. Select a specific source with `--open` or `--validate`. On a disposable copy, truncate the ZIP and run `--recover` on it. Expect a damage report and the path to a verified directory if one survives. Select that directory explicitly.
+
+On both rigs, block the ZIP destination after two checkpoints and Freeze. Try Export, verify the blocking file, and remove it. Change the stored preference to `Uncompressed` and reload it through the test helper. Replay the failed request and then send a fresh one. Expect the original failure on replay and one ZIP on retry. Stop a second recording and verify a plain directory. Check the saved preference, reopen both publications, compare the extracted checksums, and check the [write budget](design/cli.md#31--exported-capability-reports-and-v1-io-acceptance).
+
+[Task 2.2e](https://github.com/SEARATS/Sounding/issues/97) · [Writer](../tests/Sounding.Tests/ZipWriterFixture.cs) · [Reader](../tests/Sounding.Tests/ZipReaderFixture.cs) · [Mixed libraries](../tests/Sounding.Tests/RecordingLibraryFixture.cs)
 
 ## Reopen a capture offline
 
@@ -329,7 +354,7 @@ $example = dotnet $tests --sample artifacts/example
 dotnet $tests --open $example
 ```
 
-Expect two frames, one hitch, four markers, two memory samples, and two independent GPU observations. The selected frame is number 2 in segment 2 with `update_fallback`. Its half-open interval is [1010343, 1060343) microseconds. The median is 103,333 ticks, and p95 and p99 are both 500,001 ticks at 10 MHz. Open the directory containing `manifest.json`. Keep the entire folder name when copying between machines. The standalone sample uses a timestamped name starting at `19700101T000000.000010Z`. That prefix must agree with the recorded start and capture ID. The reader also accepts legacy ID-only folders.
+Expect two frames, one hitch, four markers, two memory samples, and two independent GPU observations. The selected frame is number 2 in segment 2 with `update_fallback`. Its half-open interval is [1010343, 1060343) microseconds. The median is 103,333 ticks, and p95 and p99 are both 500,001 ticks at 10 MHz. Open the ZIP or the directory containing `manifest.json`. Keep the entire recording name when copying between machines. The standalone sample uses a timestamped name starting at `19700101T000000.000010Z`. That prefix must agree with the recorded start and capture ID. The reader also accepts legacy ID-only folders.
 
 The [reopen fixture](../tests/Sounding.Tests/ReopenFixture.cs) checks the UTC prefix, ID-only folders, empty and wrapped captures, a later minor schema with additive fields, a future major, truncated data, missing reasons, name conflicts, and retries. On Windows it temporarily denies subdirectory creation in a new fixture directory and holds an exclusive file handle to exercise a sharing violation. Separate disposable writers exit immediately before and after rename. Only the second capture should be discoverable and readable. A conflicting export must leave the original files intact. [Task 1.4c](https://github.com/SEARATS/Sounding/issues/18)
 

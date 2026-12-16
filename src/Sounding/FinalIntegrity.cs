@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -9,15 +10,33 @@ namespace Sounding
     internal static class FinalIntegrity
     {
         private const string Inventory = "checksums.sha256", Report = "capabilities.json";
-        private const int MaximumFiles = 128, MaximumInventoryBytes = 32 * 1024;
+        internal const int MaximumFiles = 128;
+        private const int MaximumInventoryBytes = 32 * 1024;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         private static readonly string[] Originals =
         {
             "manifest.json", Report, "frames.csv", "memory.csv", "trends.csv", "gpu.csv", "markers.csv", "phases.csv"
         };
 
-        // Hash at the serialization boundary. No output is reopened or buffered for checksum generation.
-        internal static void Write(string directory, PublicationFiles files, Action<Action<string, Action<Stream>>> serialize)
+        internal static void Write(string directory, PublicationFiles files, Action<Action<string, Action<Stream>>> serialize) =>
+            Write(name => files.Create(Path.Combine(directory, name)), serialize, false);
+
+        // A nonseekable destination lets ZipArchive append descriptors without rewriting
+        // headers. The caller owns the underlying staging file until the archive is closed.
+        internal static void WriteZip(Stream output, string folder, Action<Action<string, Action<Stream>>> serialize)
+        {
+            if (string.IsNullOrEmpty(folder) || folder == "." || folder == ".." ||
+                folder.IndexOfAny(new[] { '/', '\\', ':' }) >= 0)
+                throw new InvalidDataException("Invalid archive folder.");
+            using var paced = WriteBudget.Wrap(output);
+            var archive = new ZipArchive(paced, ZipArchiveMode.Create, true, Encoding.UTF8);
+            PublicationFiles.WriteAndClose(archive, () =>
+                Write(name => archive.CreateEntry(folder + "/" + name, CompressionLevel.Fastest).Open(), serialize, true));
+            paced.Flush();
+        }
+
+        // Hash the original bytes once at serialization, before any compression.
+        private static void Write(Func<string, Stream> create, Action<Action<string, Action<Stream>>> serialize, bool compressed)
         {
             var remaining = new HashSet<string>(Originals, StringComparer.Ordinal);
             var inventory = new StringBuilder();
@@ -35,21 +54,14 @@ namespace Sounding
 
             void Save(string name, Action<Stream> write, SHA256? hash)
             {
-                var stream = files.Create(Path.Combine(directory, name));
-                try
+                var stream = create(name);
+                PublicationFiles.WriteAndClose(stream, () =>
                 {
-                    using var paced = WriteBudget.Final(stream, hash);
-                    write(paced);
-                    if (paced.Written == 0) throw new InvalidDataException("Empty final recording file.");
-                    paced.Flush();
-                }
-                catch (Exception writeError)
-                {
-                    try { stream.Dispose(); }
-                    catch (Exception closeError) { throw new AggregateException(writeError, closeError); }
-                    throw;
-                }
-                stream.Dispose();
+                    using var content = compressed ? WriteBudget.ZipEntry(stream, hash) : WriteBudget.Final(stream, hash);
+                    write(content);
+                    if (content.Written == 0) throw new InvalidDataException("Empty final recording file.");
+                    content.Flush();
+                });
             }
         }
 
@@ -59,60 +71,43 @@ namespace Sounding
         // Only open verified, flat directory entries, never a path read from the checksum file.
         internal static bool Verify(string directory)
         {
-            var folder = new DirectoryInfo(directory);
-            if ((File.GetAttributes(folder.FullName) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) !=
-                FileAttributes.Directory) throw new InvalidDataException("Expected a local recording directory.");
-            var entries = new Dictionary<string, FileInfo>(StringComparer.Ordinal);
-            foreach (var item in folder.EnumerateFileSystemInfos())
-            {
-                if (!(item is FileInfo file) || (item.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
-                    entries.Count >= MaximumFiles + 1 || !entries.TryAdd(item.Name, file))
-                    throw new InvalidDataException("Invalid recording directory entry.");
-            }
-            if (!entries.TryGetValue(Inventory, out var list)) throw new InvalidDataException("Missing checksum file.");
-            entries.Remove(Inventory);
-            Dictionary<string, string> digests;
-            try { digests = ReadInventory(list); }
-            catch (FileNotFoundException error) { throw new InvalidDataException("Missing checksum file.", error); }
-            foreach (string name in Originals)
-                if (!digests.ContainsKey(name)) throw new InvalidDataException("Missing checksum for " + name);
+            using var source = RecordingSource.Open(directory);
+            return Verify(source);
+        }
 
+        internal static bool Verify(RecordingSource source)
+        {
+            var digests = ReadInventory(source);
             bool report = false;
-            foreach (var entry in entries)
+            foreach (string name in source.Files())
             {
-                if (!digests.TryGetValue(entry.Key, out var expected))
+                if (name == Inventory) continue;
+                if (!digests.TryGetValue(name, out var expected))
                     throw new InvalidDataException("Unlisted recording file.");
-                digests.Remove(entry.Key);
+                digests.Remove(name);
                 bool matches;
                 try
                 {
-                    using var input = entry.Value.OpenRead();
+                    using var input = source.OpenFile(name);
                     using var hash = SHA256.Create();
-                    matches = input.Length != 0 && Hex(hash.ComputeHash(input)).Equals(expected, StringComparison.OrdinalIgnoreCase);
+                    matches = input.Length != 0 && input.Length <= 32 * 1024 * 1024 &&
+                        Hex(hash.ComputeHash(input)).Equals(expected, StringComparison.OrdinalIgnoreCase);
                 }
                 catch (FileNotFoundException) { matches = false; }
-                if (entry.Key == Report) report = matches;
-                else if (!matches) throw new InvalidDataException("Recording checksum mismatch in " + entry.Key);
+                catch (InvalidDataException) when (name == Report) { matches = false; }
+                if (name == Report) report = matches;
+                else if (!matches) throw new InvalidDataException("Recording checksum mismatch in " + name);
             }
             digests.Remove(Report);
             if (digests.Count != 0) throw new InvalidDataException("Missing recording file.");
             return report;
         }
 
-        private static Dictionary<string, string> ReadInventory(FileInfo file)
+        internal static Dictionary<string, string> ReadInventory(RecordingSource source)
         {
-            using var input = file.OpenRead();
-            long length = input.Length;
-            if (length == 0 || length > MaximumInventoryBytes) throw new InvalidDataException("Invalid checksum file length.");
-            var bytes = new byte[(int)length];
-            int offset = 0;
-            while (offset < bytes.Length)
-            {
-                int read = input.Read(bytes, offset, bytes.Length - offset);
-                if (read == 0) throw new InvalidDataException("Truncated checksum file.");
-                offset += read;
-            }
-            if (input.ReadByte() != -1) throw new InvalidDataException("Checksum file changed while reading.");
+            byte[] bytes;
+            try { bytes = source.ReadBytes(Inventory, MaximumInventoryBytes); }
+            catch (FileNotFoundException error) { throw new InvalidDataException("Missing checksum file.", error); }
             string text;
             try { text = Utf8.GetString(bytes); }
             catch (DecoderFallbackException error) { throw new InvalidDataException("Invalid checksum encoding.", error); }
@@ -128,6 +123,8 @@ namespace Sounding
                 if (!OriginalName(name) || !result.TryAdd(name, line.Substring(0, 64)))
                     throw new InvalidDataException("Invalid or repeated recording checksum entry.");
             }
+            foreach (string name in Originals)
+                if (!result.ContainsKey(name)) throw new InvalidDataException("Missing checksum for " + name);
             return result;
         }
 

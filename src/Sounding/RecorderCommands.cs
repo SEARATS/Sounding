@@ -389,7 +389,7 @@ namespace Sounding
             if (task.IsCompletedSuccessfully)
                 return Complete(new ControlReply(Pending!, Current, "Final capture published.",
                     guidance: session.External ? "Use Finish to release the recording." : "Use the panel to release the recording."));
-            var failure = task.Exception?.GetBaseException() ?? new IOException();
+            var failure = task.Exception == null ? new IOException() : CaptureWriter.PrimaryFailure(task.Exception);
             string reason = validating && failure is InvalidDataException ? "publication_mismatch" :
                 SessionAllocationException.StorageReason(failure);
             return WithEvidence(Reject(Pending!, reason, "failed", failure.HResult),

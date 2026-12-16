@@ -16,7 +16,7 @@ internal static class ReopenFixture
         CaptureSampling source = null!;
         var context = new ScenarioContext(ScenarioKind.MainMenu);
         using var session = new CaptureSession(new SessionClock(() => now, 1000, DateTimeOffset.UnixEpoch),
-            s => source = s, detect: () => context);
+            s => source = s, detect: () => context) { Format = CaptureFormat.Uncompressed };
         session.StartCapture(RecordingMode.Continuous);
         void Pulse() => source.Heartbeat(FrameBoundary.PlayerLoopStart, false);
         Pulse();

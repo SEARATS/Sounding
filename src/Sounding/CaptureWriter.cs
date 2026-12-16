@@ -36,6 +36,15 @@ namespace Sounding
         internal static bool TryReserve() => Interlocked.CompareExchange(ref busy, 1, 0) == 0;
         internal static void ReleaseSlot() => Volatile.Write(ref busy, 0);
 
+        // A full volume can fail the original write, ZIP finalization, and cleanup.
+        // Keep all errors on the task while diagnosing the first failure.
+        internal static Exception PrimaryFailure(Exception error)
+        {
+            while (error is AggregateException aggregate && aggregate.InnerExceptions.Count != 0)
+                error = aggregate.InnerExceptions[0];
+            return error.GetBaseException();
+        }
+
         internal CaptureWriter(PublicationFiles? files = null, Func<WaitCallback, bool>? enqueue = null)
         {
             this.files = files ?? new PublicationFiles();
@@ -66,7 +75,7 @@ namespace Sounding
             void Failed(FrozenCapture capture, Exception error)
             {
                 if (capture.PublishedPath != null) return;
-                var cause = error.GetBaseException();
+                var cause = PrimaryFailure(error);
                 capture.ExportError = SessionAllocationException.StorageReason(cause);
                 capture.ExportNative = cause.HResult;
                 if (capture.Checkpoints?.LastCompleted != null)
@@ -119,12 +128,17 @@ namespace Sounding
                 Path.Combine(root, "PerformanceAnalyzer", "Captures", last.SessionId.ToString("N"));
             var manifest = CaptureManifest.Create(capture, scenario, selectedFrame);
             string stamp = CaptureDirectory.Timestamp(capture.Timebase.UtcAnchor, manifest.StartUs);
-            string final = capture.Destination?.FinalPath ?? Path.Combine(parent, stamp + "_" + manifest.CaptureId);
+            bool compressed = capture.Format == CaptureFormat.Compressed;
+            string plain = capture.Destination?.FinalPath ?? Path.Combine(parent, stamp + "_" + manifest.CaptureId);
+            string archive = plain + ".zip";
+            string final = compressed ? archive : plain;
             string legacy = Path.Combine(parent, manifest.CaptureId);
-            string partial = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 16) + ".partial");
-            // The capability report has the longest filename in either directory.
-            if (Path.Combine(final, "capabilities.json").Length > 240 ||
-                Path.Combine(partial, "capabilities.json").Length > 240) throw new CheckpointPathException();
+            string partial = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 16) +
+                (compressed ? PublicationFiles.ZipStage : ".partial"));
+            // The equivalent extracted path must fit even when writing a ZIP.
+            if (Path.Combine(plain, "capabilities.json").Length > 240 ||
+                (compressed ? partial : Path.Combine(partial, "capabilities.json")).Length > 240)
+                throw new CheckpointPathException();
             if (capture.Destination != null) capture.Destination.EnsureSessionDirectory();
             else
             {
@@ -139,18 +153,33 @@ namespace Sounding
                         throw new IOException("Check linked recording directories.");
                 }
             }
-            if (Directory.Exists(final) || File.Exists(final) || Directory.Exists(legacy) || File.Exists(legacy))
-                throw new IOException("This capture name is already published. The original was left intact.");
+            void RequireVacant()
+            {
+                if (Directory.Exists(plain) || File.Exists(plain) || Directory.Exists(archive) || File.Exists(archive) ||
+                    Directory.Exists(legacy) || File.Exists(legacy))
+                    throw new IOException("This capture name is already published. The original was left intact.");
+            }
 
+            RequireVacant();
             if (Directory.Exists(partial) || File.Exists(partial)) throw new IOException("Capture staging collision.");
-            var stage = Directory.CreateDirectory(partial);
-            if ((stage.Attributes & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("Check linked staging directories.");
-            using (var entries = stage.EnumerateFileSystemInfos().GetEnumerator())
+            // Acquire the stage before entering cleanup. Never remove a competing creator's file.
+            Stream? zip = null;
+            if (compressed) zip = files.Create(partial);
+            else
+            {
+                var stage = Directory.CreateDirectory(partial);
+                if ((stage.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Check linked staging directories.");
+                using var entries = stage.EnumerateFileSystemInfos().GetEnumerator();
                 if (entries.MoveNext()) throw new IOException("Capture staging directory is occupied.");
+            }
             try
             {
-                FinalIntegrity.Write(partial, files, save => FinalFormat.Write(capture, manifest, save));
+                void Serialize(Action<string, Action<Stream>> save) => FinalFormat.Write(capture, manifest, save);
+                if (zip != null)
+                    PublicationFiles.WriteAndClose(zip, () => FinalIntegrity.WriteZip(zip, Path.GetFileName(plain), Serialize));
+                else FinalIntegrity.Write(partial, files, Serialize);
+                RequireVacant();
                 files.Publish(partial, final);
                 return final;
             }
@@ -168,8 +197,32 @@ namespace Sounding
 
     internal class PublicationFiles
     {
+        internal const string ZipStage = ".zip.partial";
+
         internal virtual Stream Create(string path) => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        internal virtual void Publish(string partial, string final) => Directory.Move(partial, final);
-        internal virtual void Cleanup(string partial) => Directory.Delete(partial, true);
+
+        internal virtual void Publish(string partial, string final)
+        {
+            if (partial.EndsWith(ZipStage, StringComparison.Ordinal)) File.Move(partial, final);
+            else Directory.Move(partial, final);
+        }
+
+        internal virtual void Cleanup(string partial)
+        {
+            if (partial.EndsWith(ZipStage, StringComparison.Ordinal)) File.Delete(partial);
+            else Directory.Delete(partial, true);
+        }
+
+        internal static void WriteAndClose(IDisposable resource, Action write)
+        {
+            try { write(); }
+            catch (Exception writeError)
+            {
+                try { resource.Dispose(); }
+                catch (Exception closeError) { throw new AggregateException(writeError, closeError); }
+                throw;
+            }
+            resource.Dispose();
+        }
     }
 }

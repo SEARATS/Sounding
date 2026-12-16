@@ -13,6 +13,11 @@ if (args is ["--interrupt-checkpoint", var location, var moment])
     RecoveryFixture.Interrupt(location, moment);
     return 1;
 }
+if (args is ["--interrupt-zip", var zipRoot, var zipMoment])
+{
+    ZipReaderFixture.InterruptChild(zipRoot, zipMoment);
+    return 1;
+}
 if (args is ["--interrupt-test-writer", var stage, "before" or "after"])
 {
     ReopenFixture.InterruptChild(stage, args[2]);
@@ -23,14 +28,21 @@ if (args is ["--capacity", var scratch, var retry])
     ReopenFixture.Capacity(scratch, retry);
     return 0;
 }
-if (args.Length != 1 && args is not ["--validate", _] && args is not ["--validate", _, "--strict"] && args is not ["--open", _] && args is not ["--sample", _] && args is not ["--recover", _])
+if (args.Length != 1 && args is not ["--validate", _] && args is not ["--validate", _, "--strict"] && args is not ["--open", _] && args is not ["--sample-zip", _] && args is not ["--list", _] && args is not ["--sample", _] && args is not ["--recover", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --final | --validate <final> [--strict] | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --zip | --sample-zip <root> | --list <session> | --final | --validate <final> [--strict] | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
 try
 {
+    if (args is ["--list", var sessionDirectory])
+    {
+        foreach (var item in Sounding.RecordingLibrary.List(sessionDirectory))
+            Console.WriteLine($"{item.SessionId} {item.CaptureId} {item.CaptureRef} " +
+                $"{(item.Ambiguous ? "ambiguous " : "")}{item.Problem ?? Path.GetFileName(item.PreferredPath)} ({item.Paths.Length} copies)");
+        return 0;
+    }
     if (args is ["--validate", var target, ..])
     {
         var status = Sounding.CaptureReader.Validate(target);
@@ -48,6 +60,8 @@ try
         var result = Sounding.RecordingRecovery.Open(path);
         Console.WriteLine($"Outcome {result.Outcome}, availability {result.Availability}, publication {result.Publication}, " +
             $"failure {result.Failure ?? "none"}, outcome issue {result.OutcomeProblem ?? "none"}");
+        if (result.FinalProblem != null) Console.WriteLine($"Final problem {result.FinalProblem}");
+        if (result.AlternativePath != null) Console.WriteLine($"Available for explicit recovery {result.AlternativePath}");
         if (result.Final?.CapabilityWarning == true)
             Console.WriteLine("Supplementary capabilities are missing or damaged.");
         if (result.Checkpoint is { } saved)
@@ -79,10 +93,19 @@ try
                 $"[{capture.Timebase.ToMicroseconds(frame.StartTicks)}, {capture.Timebase.ToMicroseconds(frame.EndTicks)}) us");
         return 0;
     }
-    if (args is ["--sample", var sampleRoot])
+    if (args is ["--sample" or "--sample-zip", var sampleRoot])
     {
         using var session = WriterFixture.Recording();
+        if (args[0] == "--sample-zip") session.Format = Sounding.CaptureFormat.Compressed;
         Console.WriteLine(WriterFixture.Save(session, Path.GetFullPath(sampleRoot)));
+        return 0;
+    }
+
+    if (args[0] == "--zip")
+    {
+        ZipWriterFixture.Run();
+        ZipReaderFixture.Run();
+        RecordingLibraryFixture.Run();
         return 0;
     }
 
@@ -225,6 +248,9 @@ try
     FinalIntegrityFixture.Run();
     FinalCapabilitiesFixture.Run();
     FinalFormatFixture.Run();
+    ZipWriterFixture.Run();
+    ZipReaderFixture.Run();
+    RecordingLibraryFixture.Run();
     CheckpointFixture.Run();
     CheckpointFilesFixture.Run();
     CheckpointSnapshotFixture.Run();

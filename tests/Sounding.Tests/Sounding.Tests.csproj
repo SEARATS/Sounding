@@ -9,6 +9,8 @@
   <ItemGroup>
     <Compile Include="../../src/Sounding/RetailCounters.cs" Link="RetailCounters.cs" />
     <Compile Include="../../src/Sounding/Counters.cs" Link="Counters.cs" />
+    <Compile Include="../../src/Sounding/RecordingSource.cs" Link="RecordingSource.cs" />
+    <Compile Include="../../src/Sounding/RecordingLibrary.cs" Link="RecordingLibrary.cs" />
     <Compile Include="../../src/Sounding/RecordingInfo.cs" Link="RecordingInfo.cs" />
     <Compile Include="../../src/Sounding/FinalIntegrity.cs" Link="FinalIntegrity.cs" />
     <Compile Include="../../src/Sounding/FinalCapabilities.cs" Link="FinalCapabilities.cs" />
