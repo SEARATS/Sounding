@@ -78,7 +78,7 @@ try
         var phases = result.Checkpoint?.Phases ?? result.Final?.Phases;
         if (phases != null)
             foreach (var group in Enumerable.Range(0, phases.Count).GroupBy(result.PhaseStatus))
-                Console.WriteLine($"{group.Count()} phases {group.Key}");
+                Console.WriteLine($"{group.Count()} {(group.Count() == 1 ? "phase" : "phases")} {group.Key}");
         else if (result.CheckpointProblem != null || result.FinalProblem != null)
             Console.WriteLine("Phase evidence Incomplete");
         Console.WriteLine($"Measurement cutoff {result.RecoverableTicks?.ToString() ?? "unknown"}, " +
