@@ -68,8 +68,10 @@ namespace Sounding
             }
             if (outgoing == null && admitting == null)
             {
+                var before = commands.Current;
                 outgoing = commands.PollPublication(session);
-                dirty |= outgoing != null;
+                // A Stop draining a checkpoint can enter Writing before its reply is ready.
+                dirty |= outgoing != null || before != commands.Current;
             }
             if (dirty || admitting != null || outgoing != null)
             {

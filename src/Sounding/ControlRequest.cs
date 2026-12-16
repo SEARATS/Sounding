@@ -19,6 +19,8 @@ namespace Sounding
         internal readonly string? Invalid;
         internal readonly bool Confirmed;
         internal readonly RecordingMode Mode;
+        internal readonly CheckpointOptions Checkpoints;
+        internal Exception? StorageError { get; set; }
         internal readonly OriginalOperation? Original;
         internal bool Observer => Command == "status" || Command == "capabilities" || Command == "recover";
 
@@ -137,6 +139,13 @@ namespace Sounding
             keys.Clear();
             foreach (var item in parameters.EnumerateObject())
                 if (!keys.Add(item.Name)) { Invalid = "invalid_parameters"; return; }
+            string? Number(string key)
+            {
+                if (!keys.Remove(key)) return null;
+                var field = parameters.GetProperty(key);
+                if (field.ValueKind != JsonValueKind.Number) throw new FormatException();
+                return field.GetRawText();
+            }
             string? Text(string key, int limit, bool empty = false)
             {
                 if (!keys.Remove(key)) return null;
@@ -159,6 +168,8 @@ namespace Sounding
                 switch (Command)
                 {
                     case "start":
+                        if (!CheckpointOptions.TryParse(Number("checkpoint_interval"), Number("checkpoint_limit"), out Checkpoints))
+                            throw new FormatException();
                         SessionName = Text("session_name", 64);
                         Name = Text("name", 64);
                         ControllerName = Text("controller_name", 64);

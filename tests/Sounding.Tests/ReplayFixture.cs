@@ -514,7 +514,7 @@ internal sealed class ReplayFixture : IDisposable
         Reject(Confirmed("cancel"), "invalid_recorder_state");
         CheckConfirmation("discard");
         var discarded = Release("discard");
-        Check(!Directory.Exists(Path.Combine(root, "PerformanceAnalyzer")), "Cancel or Discard created an export folder.");
+        Check(!Directory.Exists(Path.Combine(root, "Sounding", "Captures")), "Cancel or Discard created an export folder.");
 
         Arm();
         Reject(discarded, "sequence_mismatch", consume: false);

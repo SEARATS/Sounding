@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 
 namespace Sounding
 {
@@ -47,6 +48,7 @@ namespace Sounding
         private readonly Func<SessionAllocation>? reserve;
         private readonly Action<string>? warn;
         private readonly Func<ScenarioContext>? detect;
+        private readonly Func<Func<string>, Task<string>>? submitCheckpoint;
         private SessionAllocation? allocation;
         private long captureNumber;
         private long generation;
@@ -54,7 +56,7 @@ namespace Sounding
 
         internal CaptureSession(SessionClock clock, Action<CaptureSampling>? attach = null,
             Guid? sessionId = null, Func<SessionAllocation>? reserve = null, Action<string>? warn = null,
-            Func<ScenarioContext>? detect = null)
+            Func<ScenarioContext>? detect = null, Func<Func<string>, Task<string>>? submitCheckpoint = null)
         {
             Clock = clock;
             this.attach = attach;
@@ -62,6 +64,52 @@ namespace Sounding
             this.reserve = reserve;
             this.warn = warn;
             this.detect = detect;
+            this.submitCheckpoint = submitCheckpoint;
+        }
+
+        internal string? InstallationRoot { get; set; }
+        internal Func<string?>? ReadManualScenario { get; set; }
+        internal string? ManualError { get; set; }
+        internal CheckpointOptions ManualCheckpoints { get; set; }
+        internal CheckpointSchedule? Checkpoints { get; private set; }
+        internal CheckpointDestination? Destination { get; private set; }
+        private string? sessionDirectory;
+        private CheckpointDestination? planned;
+        internal bool CaptureNameLocked => Destination != null || writer != null;
+
+        // Planning uses only strings. The actual folders are created by the writer
+        // after the first seal or export has committed the names.
+        internal CheckpointDestination? LockDestination()
+        {
+            if (InstallationRoot != null && planned == null) throw new CheckpointPathException();
+            if (planned != null)
+            {
+                Destination = planned;
+                sessionDirectory = planned.SessionDirectory;
+            }
+            NameLocked = true;
+            return Destination;
+        }
+
+        internal bool PendingRelease { get; set; }
+
+        internal void PollCheckpoints(bool completingCommand = false)
+        {
+            // A pending Stop must acquire the final writer before Frozen becomes
+            // interactive. Keep the old target until the command observes completion.
+            if (PendingRelease && !completingCommand) return;
+            var schedule = Checkpoints;
+            if (schedule == null) return;
+            bool waiting = schedule.Busy;
+            schedule.Observe();
+            if (phase == CaptureState.Closing && waiting && !schedule.Busy)
+            {
+                RetryCleanup();
+                return;
+            }
+            if (!IsSampling || schedule.AtLimit) return;
+            long now = Clock.ReadTicks();
+            if (!CompleteTail(now)) schedule.Update(this, now);
         }
 
         internal Guid Id { get; }
@@ -84,11 +132,12 @@ namespace Sounding
         }
 
         internal void StartControlled(Guid controller, string? controllerName, string? sessionName,
-            string? captureName, string? scenario, RecordingMode mode = RecordingMode.Continuous)
+            string? captureName, string? scenario, RecordingMode mode = RecordingMode.Continuous,
+            CheckpointOptions checkpoints = default)
         {
             if (controller == Guid.Empty || (NameLocked && sessionName != null && sessionName != SessionName))
                 throw new InvalidOperationException();
-            StartCapture(true, mode);
+            StartCapture(true, mode, checkpoints, sessionName, captureName);
             Controller = controller;
             ControllerName = controllerName;
             History!.SessionName = SessionName = sessionName ?? SessionName;
@@ -114,6 +163,8 @@ namespace Sounding
         {
             Controller = null;
             ControllerName = CaptureName = Scenario = null;
+            Destination = planned = null;
+            Checkpoints = null;
             Takeover = null;
         }
         internal string? SessionRef => allocation?.Reference;
@@ -142,7 +193,8 @@ namespace Sounding
         internal RecordingMode ManualMode { get; set; }
         internal RecordingMode Mode { get; private set; }
         internal void StartCapture() => StartCapture(ManualMode);
-        internal void StartCapture(RecordingMode mode) => StartCapture(false, mode);
+        internal void StartCapture(RecordingMode mode) => StartCapture(false, mode, ManualCheckpoints);
+        internal void StartCapture(RecordingMode mode, CheckpointOptions checkpoints) => StartCapture(false, mode, checkpoints);
         internal void StartAutomatedCapture() => StartCapture(true, RecordingMode.Continuous);
 
         private ScenarioContext Detect()
@@ -179,7 +231,8 @@ namespace Sounding
             }
         }
 
-        private void StartCapture(bool automated, RecordingMode mode)
+        private void StartCapture(bool automated, RecordingMode mode, CheckpointOptions checkpoints = default,
+            string? sessionName = null, string? captureName = null)
         {
             if (phase != CaptureState.Idle)
                 throw new InvalidOperationException("Arming requires an idle session.");
@@ -189,11 +242,29 @@ namespace Sounding
             long nextGeneration = checked(generation + 1);
             long nextCapture = checked(captureNumber + 1);
             // Finish reservation before reading the recording start tick or attaching any sampling callbacks.
+            if (checkpoints.Enabled && (InstallationRoot == null || !checkpoints.Fits(Clock.ReadTicks(), Clock.Frequency)))
+                throw new ArgumentOutOfRangeException(nameof(checkpoints), CheckpointOptions.Guidance);
             var reservation = Allocate(automated);
+            var reference = reservation.CaptureReference(nextCapture);
+            planned = null;
+            if (InstallationRoot != null)
+            {
+                try
+                {
+                    planned = CheckpointDestination.Create(InstallationRoot, reservation.Reference, Clock.UtcAnchor.ToLocalTime(),
+                        sessionName ?? SessionName, reference, captureName, sessionDirectory);
+                }
+                catch (CheckpointPathException) when (!automated)
+                {
+                    warn?.Invoke("Recording path exceeds the portability budget. Saving may be impossible.");
+                }
+            }
             var first = new CaptureSegment(Id, Guid.NewGuid(), nextGeneration, 1, Clock.ReadTicks(),
-                captureRef: reservation.CaptureReference(nextCapture));
+                captureRef: reference);
+            if (checkpoints.Enabled && !checkpoints.Fits(first.StartTicks, Clock.Frequency))
+                throw new ArgumentOutOfRangeException(nameof(checkpoints), CheckpointOptions.Guidance);
             Mode = mode;
-            History = new CaptureHistory(first, Clock.Frequency, mode, Detect()) { SessionName = SessionName };
+            History = new CaptureHistory(first, Clock.Frequency, mode, Detect(), checkpoints.Enabled) { SessionName = SessionName };
             CurrentSegment = first;
             generation = nextGeneration;
             lastHeartbeat = null;
@@ -228,6 +299,7 @@ namespace Sounding
             // Commit only after setup succeeds. A failed first arm leaves its persisted number consumed.
             allocation = reservation;
             captureNumber = nextCapture;
+            Checkpoints = checkpoints.Enabled ? new CheckpointSchedule(first.StartTicks, Clock.Frequency, checkpoints, warn, submit: submitCheckpoint) : null;
             phase = CaptureState.Armed;
             if (nextCapture == 1 && reservation.Warning != null)
                 warn?.Invoke("Sounding " + reservation.Reference + ". " + reservation.Warning);
@@ -410,9 +482,15 @@ namespace Sounding
             try
             {
                 sampling?.Release();
-                if (pendingCutoff.HasValue && !disposed)
-                    Frozen = new FrozenCapture(CurrentSegment!, History!, Clock.Timebase, pendingCutoff.Value, completion);
                 sampling = null;
+                // Closing detaches sampling immediately. The checkpoint worker keeps
+                // its own sealed data and the original identity until completion.
+                if (!disposed && Checkpoints?.Busy == true) return;
+                if (pendingCutoff.HasValue && !disposed)
+                    Frozen = new FrozenCapture(CurrentSegment!, History!, Clock.Timebase, pendingCutoff.Value, completion)
+                    {
+                        Checkpoints = Checkpoints
+                    };
                 CurrentSegment = null;
                 History = null;
                 pendingCutoff = null;
@@ -433,7 +511,7 @@ namespace Sounding
             if (State != CaptureState.Frozen || Frozen!.LastSegment.CaptureId != captureId)
                 return null;
             if (Controller != controller) return null;
-            NameLocked = true;
+            Frozen.Destination = LockDestination();
             ExportGeneration++;
             writer = new CaptureExport(Frozen);
             return writer;

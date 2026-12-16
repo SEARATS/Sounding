@@ -131,6 +131,13 @@ namespace Sounding
                 var request = ControlRequest.Parse(bytes, received);
                 if (request != null)
                 {
+                    // This runs on the intake worker once per Start. Missing output
+                    // directories are normal. Never create them just to test availability.
+                    if (request.Command == "start" && request.Invalid == null)
+                    {
+                        try { Entry(Path.Combine(root, "Sounding", "Captures"), directory: true); }
+                        catch (Exception error) when (FileProblem(error)) { request.StorageError = error; }
+                    }
                     inspected = file.Identity;
                     polled = request;
                     return request;
@@ -208,6 +215,7 @@ namespace Sounding
                 {
                     using (file)
                     {
+                        WriteBudget.Charge(bytes.Length);
                         file.Write(bytes, 0, bytes.Length);
                         file.Flush(true);
                     }

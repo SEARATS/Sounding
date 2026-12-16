@@ -65,6 +65,7 @@ namespace Sounding
 
             if (Captures.State != CaptureState.Idle)
                 return ArmResult.CaptureRetained;
+            if (Captures.ManualError != null) return ArmResult.None;
             Captures.StartCapture();
             return ArmResult.Armed;
         }

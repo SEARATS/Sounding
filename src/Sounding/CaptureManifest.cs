@@ -39,7 +39,15 @@ namespace Sounding
         [DataMember(Name = "generation", IsRequired = true)] internal long Generation;
         [DataMember(Name = "kind")] internal string Kind = "final";
         [DataMember(Name = "mode")] internal string Mode = "baseline";
-        [DataMember(Name = "skipped_checkpoints")] internal int SkippedCheckpoints = 0;
+        [DataMember(Name = "session_ref")] internal string? SessionRef;
+        [DataMember(Name = "capture_ref")] internal string? CaptureRef;
+        [DataMember(Name = "checkpoint_interval")] internal long? CheckpointInterval;
+        [DataMember(Name = "checkpoint_limit")] internal int? CheckpointLimit;
+        [DataMember(Name = "checkpoint_limit_reached")] internal bool CheckpointLimitReached;
+        [DataMember(Name = "completed_checkpoints")] internal int CompletedCheckpoints;
+        [DataMember(Name = "skipped_checkpoints")] internal long SkippedCheckpoints;
+        [DataMember(Name = "failed_checkpoints")] internal long FailedCheckpoints;
+        [DataMember(Name = "last_checkpoint_error")] internal string? CheckpointError;
         [DataMember(Name = "frequency_hz", IsRequired = true)] internal long Frequency;
         [DataMember(Name = "origin_ticks", IsRequired = true)] internal long Origin;
         [DataMember(Name = "utc_anchor")] internal string Anchor = "";
@@ -120,8 +128,14 @@ namespace Sounding
                     definitions.Add(new CounterDefinition(key, CounterCatalog.Describe(key)));
 
             string? description = data.Scenario ?? (ScenarioContext.SafeTitle(scenario) ? scenario : null);
+            var checkpoints = data.Checkpoints;
             return new CaptureManifest
             {
+                SessionRef = last.CaptureRef is string reference ? reference.Substring(0, reference.LastIndexOf("-C", StringComparison.Ordinal)) : null, CaptureRef = last.CaptureRef,
+                CheckpointInterval = checkpoints?.Options.Interval, CheckpointLimit = checkpoints?.Options.Limit,
+                CheckpointLimitReached = checkpoints?.AtLimit ?? false, CompletedCheckpoints = checkpoints?.Completed ?? 0,
+                SkippedCheckpoints = checkpoints?.Skipped ?? 0, FailedCheckpoints = checkpoints?.Failed ?? 0,
+                CheckpointError = checkpoints?.Error,
                 SessionId = last.SessionId.ToString("N"), CaptureId = last.CaptureId.ToString("N"),
                 Generation = last.Generation, Origin = clock.OriginTicks, Frequency = clock.Frequency,
                 Anchor = clock.UtcAnchor.ToString("O", CultureInfo.InvariantCulture),
@@ -153,7 +167,7 @@ namespace Sounding
         }
 
         // Accept a short, single-line label. Never serialize a file name, environment dump, or exception.
-        private static string? Label(string? text)
+        internal static string? Label(string? text)
         {
             if (string.IsNullOrWhiteSpace(text) || text!.Length > 96) return null;
             string user = Environment.UserName;

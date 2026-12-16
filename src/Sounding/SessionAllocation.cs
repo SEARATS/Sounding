@@ -18,6 +18,7 @@ namespace Sounding
 
         internal static string StorageReason(Exception cause)
         {
+            if (cause is CheckpointPathException) return "path_budget_exceeded";
             if (cause is UnauthorizedAccessException) return "permission_denied";
             if (cause is PathTooLongException) return "path_too_long";
             if (cause is FileNotFoundException || cause is DirectoryNotFoundException) return "path_not_found";
