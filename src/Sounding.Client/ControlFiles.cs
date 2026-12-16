@@ -3,7 +3,7 @@
 // Purpose
 //   Exchange whole documents with the plugin without taking another client's slot.
 // Responsibilities
-//   Read replaceable snapshots, publish by non-replacing sibling rename, and consume
+//   Read replaceable documents, publish client state and requests atomically, and consume
 //   only the response whose verified bytes still match.
 // Threading and performance
 //   No background polling. Each request owns its stage and waits independently.
@@ -33,11 +33,18 @@ internal sealed class ControlFiles(Installation installation)
     internal byte[]? Read(string path)
     {
         installation.CheckDirectories();
+        return ReadDocument(installation, path, Wire.MaxBytes);
+    }
+
+    /// <summary>Reads a complete, bounded document while permitting replacement by another process.</summary>
+    internal static byte[]? ReadDocument(Installation installation, string path, int maximum)
+    {
         if (!Paths.Check(path)) return null;
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        if (file.Length > Wire.MaxBytes) throw new FormatException();
+        if (file.Length > maximum) throw new FormatException();
         var bytes = new byte[file.Length];
         file.ReadExactly(bytes);
+        installation.RecordRead(bytes.Length);
         return bytes;
     }
 
@@ -49,26 +56,45 @@ internal sealed class ControlFiles(Installation installation)
     }
 
     /// <summary>Distinguishes failure before rename from an ambiguous error during the rename itself.</summary>
-    internal bool TryPublish(RequestInfo request, Func<bool> expired, ref Publication publication)
+    internal bool TryPublish(RequestInfo request, Func<bool> expired, ref Publication publication, Action? beforePublish = null)
     {
         installation.CheckDirectories();
         if (Paths.Check(Slot)) return false;
-        string stage = Path.Combine(DirectoryPath, $"{Guid.NewGuid():N}.tmp");
+        beforePublish?.Invoke();
+        return Publish(installation, Slot, request.Bytes, expired, ref publication);
+    }
+
+    /// <summary>Flushes persistent client state before exposing the record to other invocations.</summary>
+    internal static bool Save(Installation installation, string path, byte[] bytes, bool replace)
+    {
+        var publication = Publication.Unpublished;
+        return Publish(installation, path, bytes, null, ref publication, replace);
+    }
+
+    /// <summary>Reserves replacement for an existing pending record protected by its request lock.</summary>
+    private static bool Publish(Installation installation, string path, byte[] bytes, Func<bool>? expired,
+        ref Publication publication, bool replace = false)
+    {
+        string stage = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
+        Paths.Generated(installation, stage);
         bool ownsStage = false;
         try
         {
             using (var file = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 ownsStage = true;
-                file.Write(request.Bytes);
+                installation.RecordWrite(bytes.Length);
+                file.Write(bytes);
+                if (expired == null) file.Flush(flushToDisk: true);
             }
-            if (expired()) return false;
+            if (expired?.Invoke() == true) return false;
             publication = Publication.Uncertain;
-            if (OperatingSystem.IsLinux())
+            if (replace) File.Move(stage, path, overwrite: true);
+            else if (OperatingSystem.IsLinux())
             {
                 // renameat2 makes no-replace atomic on the native filesystem. A link/unlink
                 // fallback would briefly expose two hard links to the Proton reader.
-                if (RenameNoReplace(-100, stage, -100, Slot, 1) != 0)
+                if (RenameNoReplace(-100, stage, -100, path, 1) != 0)
                 {
                     int number = Marshal.GetLastPInvokeError();
                     if (number != 17) throw new IOException("Request rename failed.", number);
@@ -78,7 +104,7 @@ internal sealed class ControlFiles(Installation installation)
             }
             else
             {
-                try { File.Move(stage, Slot, overwrite: false); }
+                try { File.Move(stage, path, overwrite: false); }
                 catch (IOException e) when ((e.HResult & 0xffff) is 80 or 183)
                 {
                     publication = Publication.Unpublished;
