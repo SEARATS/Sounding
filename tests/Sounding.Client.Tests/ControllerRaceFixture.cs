@@ -34,7 +34,7 @@ internal static class ControllerRaceFixture
         string pending = Path.Combine(game.ClientDirectory, "Controllers", "default", "Pending");
 
         void PublishSequence(long sequence) =>
-            Publish(files.SessionPath, Snapshot(session, sequence, capture: capture, controller: client.ControllerId, state: "armed"));
+            PublishPeer(files.SessionPath, Snapshot(session, sequence, capture: capture, controller: client.ControllerId, state: "armed"), replace: true);
 
         PublishSequence(42);
         var original = await InterruptSubmissionAsync(game, client, slot, pending);
@@ -61,7 +61,7 @@ internal static class ControllerRaceFixture
 
             // The holder is waiting for its own lookup response. The original reply tests
             // whether a competing recovery touches evidence before acquiring the lock.
-            Publish(originalResponse, originalReply);
+            PublishPeer(originalResponse, originalReply);
             byte[] replyEvidence = File.ReadAllBytes(originalResponse);
             await CheckContendedAsync(client, originalId);
             Check(File.ReadAllBytes(record).AsSpan().SequenceEqual(evidence) &&
@@ -77,14 +77,14 @@ internal static class ControllerRaceFixture
             lookupReply["original_request"] = lookup["original_request"]!.DeepClone();
             lookupReply["original_result"] = null;
             lookupReply["recovery_source"] = "none";
-            Publish(files.Response(Id(lookup)), lookupReply);
+            PublishPeer(files.Response(Id(lookup)), lookupReply);
             await CheckExitAsync(recovery);
             Check(File.ReadAllBytes(record).AsSpan().SequenceEqual(evidence) && client.PendingRequests().Single() == originalId,
                 "The unresolved lookup changed or retired the original pending record.");
         }
         finally { await StopAsync(recovery); }
 
-        Publish(originalResponse, originalReply);
+        PublishPeer(originalResponse, originalReply);
         using var stop = new CancellationTokenSource(StepTimeout);
         var resolved = await client.RecoverAsync(originalId, ResponseTimeout, stop.Token).WaitAsync(StepTimeout);
         Check(resolved.Outcome == "succeeded" && resolved.Source == "response_file" &&
@@ -134,7 +134,7 @@ internal static class ControllerRaceFixture
             Accept(slot, mark);
             var response = Reply(mark);
             response["recorder_state"] = "armed";
-            Publish(new ControlFiles(game).Response(Id(mark)), response);
+            PublishPeer(new ControlFiles(game).Response(Id(mark)), response);
             await CheckExitAsync(worker);
         }
         finally { await StopAsync(worker); }
@@ -230,30 +230,6 @@ internal static class ControllerRaceFixture
     {
         Check(JsonNode.DeepEquals(ReadRequest(slot), request), "The peer's accepted request was replaced in the slot.");
         File.Delete(slot);
-    }
-
-    /// <summary>Publishes a complete peer document through a same-directory rename.</summary>
-    private static void Publish(string path, JsonObject json)
-    {
-        string stage = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.WriteAllText(stage, json.ToJsonString());
-            if (!File.Exists(path)) File.Move(stage, path);
-            else
-            {
-                // Match the recorder when Windows briefly cannot retire a generation under concurrent reads.
-                for (int retry = 0; ; retry++)
-                {
-                    try { File.Replace(stage, path, null); break; }
-                    catch (IOException e) when ((e.HResult & 0xffff) == 1175 && retry < 2)
-                    {
-                        Thread.Sleep(500 << retry);
-                    }
-                }
-            }
-        }
-        finally { File.Delete(stage); }
     }
 
     /// <summary>Returns the persistent record whose bytes the contender must preserve.</summary>
