@@ -118,7 +118,19 @@ Build `0.2.12.1` adds live phases to [Mark](guides/integrators.md#controlled-com
 - [Lifecycle](../tests/Sounding.Tests/PhaseLifecycleFixture.cs) checks a phase spanning five scenario changes, segment changes, and gaps. It verifies completed children, early Stop, and manual and automatic Freeze. Open phases truncate at the cutoff without extra markers. After warmup, 100,000 samples with eight open phases must cause zero managed allocations and zero new control snapshots.
 - On each rig, use the same package and [controlled requests](guides/integrators.md#controlled-command-verification). Leave the panel closed. Replay Begin and End after consuming their replies. Check that an old ID cannot close a replacement with the same label. Keep a root open while switching away from the game, loading an Intro scenario, pausing, returning to the menu, and loading a second scenario. Open and close children in the background and while paused. Verify the root remains first in `active_phases`. Begin another child in Tail. Check that Frozen shows an empty stack and rejects End. Export, Finish, start another recording, verify numbering restarts at `P0001`, and Cancel.
 
-[Task #98](https://github.com/SEARATS/Sounding/issues/98) covers live boundaries. Phase statistics, saved phase rows, and manual controls follow in [#99](https://github.com/SEARATS/Sounding/issues/99), [#100](https://github.com/SEARATS/Sounding/issues/100), and [#101](https://github.com/SEARATS/Sounding/issues/101).
+[Task #98](https://github.com/SEARATS/Sounding/issues/98) covers live boundaries.
+
+## Check phase statistics
+
+Build `0.2.13.1` measures the whole capture and each investigation phase in memory. Run `dotnet $tests --phase-statistics` with the [offline harness](#reopen-a-capture-offline). Expect two passes on Windows or Linux.
+
+- The nested timeline gives a 120-second parent 50 exclusive seconds. One child averages 40 FPS across two intervals of equal frame count and different duration. Another fixture records 6,000 frames over 100 observed seconds, reports 60 FPS, and identifies 20 seconds without coverage.
+- At 3,000 ticks per second, intervals of 25, 50, 100, and 150 ticks exceed the 30, 60, and 120 FPS budgets once, twice, and three times respectively. Only the 150-tick interval is a hitch. A complete frame belongs to the phase when its end tick falls after Begin and at or before End.
+- Compare the earlier snapshot with the later one. Each includes descendants once. A completed phase retains exact nearest-rank percentiles if all applicable observations were available at completion. Otherwise, check the retained sample count and the unavailable full-phase result. With no retained samples and no preserved exact result, all ranks are unavailable.
+- Check nine memory metrics, including a zero reading and unavailable observations. Compare endpoints within one segment. An exclusive interval cannot claim a net change spanning a child.
+- At 256 records, compare depths zero, one, and eight. Every valid frame updates the capture. Only the innermost phase receives an additional update. Expect zero managed allocations across 500,000 warmed updates at each depth. The fixture reports setup allocations, time per update, snapshot time, and snapshot allocations separately.
+
+For [#99](https://github.com/SEARATS/Sounding/issues/99) retail verification, compare the previous and candidate packages at the same main menu on both rigs. Keep the panel closed. In each mode, open eight levels, close seven, freeze, and let Tail truncate the root. Record any earlier hitch trigger separately. Compare the frozen totals with independent calculations from the retained frames, markers, and memory samples when the full recording fits. Saved phase rows and recovery follow in [#100](https://github.com/SEARATS/Sounding/issues/100). Manual controls and review follow in [#101](https://github.com/SEARATS/Sounding/issues/101) and [#102](https://github.com/SEARATS/Sounding/issues/102).
 
 ## Check continuous recording
 
