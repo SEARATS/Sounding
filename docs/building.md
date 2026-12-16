@@ -82,7 +82,7 @@ dotnet run --project tests/Sounding.Tests -c Release -- --recover $numberedCheck
 dotnet run --project tests/Sounding.Tests -c Release -- --recover $numberedFinalZipOrDirectory
 ```
 
-Use the actual `S0001-C0001.checkpoints` folder to select its latest numeric sequence. For an isolated copy, point to the numbered folder itself, keeping its name, such as `0003`. The reader validates the manifest, coverage, markers, phase header, and three digests. It ignores staging names and preserves gaps. A damaged latest checkpoint needs explicit selection of a surviving earlier one. A damaged final remains visible as a separate problem. Use [the final reader](#reopen-a-capture-offline) for raw frames and older schema 1 recordings.
+Use the actual `S0001-C0001.checkpoints` folder to select its latest numeric sequence. For an isolated copy, point to the numbered folder itself, keeping its name, such as `0003`. The reader validates the manifest, coverage, markers, phase rows, and three digests. It ignores staging names and preserves gaps. A damaged latest checkpoint needs explicit selection of a surviving earlier one. A damaged final remains visible as a separate problem. Use [the final reader](#reopen-a-capture-offline) for raw frames and older schema 1 recordings.
 
 - The [interruption tests](../tests/Sounding.Tests/RecoveryFixture.cs) exit disposable writers before the first checkpoint, during staging, before and after rename, and after several publications. Expect the prior sequence before rename, the new one after rename, and no measurements before the first publication. A missing final or an abandoned stage alone leaves the outcome and tail unknown.
 - Separate the selected measurement cutoff from the known recording end. Freezing at 1,200 seconds with a last checkpoint at 1,080 seconds leaves 120 seconds outside that snapshot. A subsequent final supersedes earlier completion evidence. A later Discard preserves published data and records the release.
@@ -104,7 +104,7 @@ With a 60-second interval and a stall through second 375, expect a gap at `0005`
 
 On a disposable installation on each rig, use the [file protocol](guides/integrators.md#controlled-command-verification). Match two main-menu runs with one bookmark each. Omit both settings on the first. Set `checkpoint_interval` to 30 and `checkpoint_limit` to 2 on the second. Compare frame intervals through the first seal. Check sustained and rolling writes including Stop separately from pacing.
 
-1. Check that the first published folder has exactly four files. Verify the three SHA-256 entries against the closed files. Inspect the cumulative cutoff, scenario, marker rows, capability summary, and header-only `phases.csv`.
+1. Check that the first published folder has exactly four files. Verify the three SHA-256 entries against the closed files. Inspect the cumulative cutoff, scenario, marker rows, capability summary, and `phases.csv`. Expect only the header when there were no phases.
 2. Occupy the second destination with a disposable test file before its deadline. Verify that the file and first checkpoint stay intact. Remove only the test file. Expect `0003` on schedule, one failure, two completions, and continued sampling at the limit. Stop, Finish, and reopen the final ZIP or directory with `--open`.
 3. Cancel a third recording after its first successful seal. Repeat with [manual settings](guides/user-guide.md#periodic-checkpoints), Stop now, and Discard. Confirm the locks, counts, retained checkpoints, and absence of extra finals.
 
@@ -130,7 +130,17 @@ Build `0.2.13.1` measures the whole capture and each investigation phase in memo
 - Check nine memory metrics, including a zero reading and unavailable observations. Compare endpoints within one segment. An exclusive interval cannot claim a net change spanning a child.
 - At 256 records, compare depths zero, one, and eight. Every valid frame updates the capture. Only the innermost phase receives an additional update. Expect zero managed allocations across 500,000 warmed updates at each depth. The fixture reports setup allocations, time per update, snapshot time, and snapshot allocations separately.
 
-For [#99](https://github.com/SEARATS/Sounding/issues/99) retail verification, compare the previous and candidate packages at the same main menu on both rigs. Keep the panel closed. In each mode, open eight levels, close seven, freeze, and let Tail truncate the root. Record any earlier hitch trigger separately. Compare the frozen totals with independent calculations from the retained frames, markers, and memory samples when the full recording fits. Saved phase rows and recovery follow in [#100](https://github.com/SEARATS/Sounding/issues/100). Manual controls and review follow in [#101](https://github.com/SEARATS/Sounding/issues/101) and [#102](https://github.com/SEARATS/Sounding/issues/102).
+For [#99](https://github.com/SEARATS/Sounding/issues/99) retail verification, compare the previous and candidate packages at the same main menu on both rigs. Keep the panel closed. In each mode, open eight levels, close seven, freeze, and let Tail truncate the root. Record any earlier hitch trigger separately. Compare the frozen totals with independent calculations from the retained frames, markers, and memory samples when the full recording fits. Manual controls and review follow in [#101](https://github.com/SEARATS/Sounding/issues/101) and [#102](https://github.com/SEARATS/Sounding/issues/102).
+
+## Verify saved phases
+
+Build `0.2.14.1` adds [phase records](design/phase-table.md) to checkpoints and both final formats. Run `dotnet $tests --phase-files` with the [offline harness](#reopen-a-capture-offline). Expect three passes covering serialization, recovery, and a 256-phase recording. Compare file hashes across a ZIP and directory written from one frozen recording. The reader opens the ZIP directly.
+
+1. Enable checkpoints at 30 seconds with room for at least three. Use External Control at 100 ms in continuous mode. Complete 248 phases with repeated labels, open eight nested phases, and add 12 ordinary bookmarks. Wait for the next checkpoint. Verify that recording continues, then freeze, wait for Tail to end, and export.
+2. Use `dotnet $tests --recover <checkpoint>` on a copy of the newest numbered folder in isolation. Expect 248 completed phases, eight active phases, and an unknown recording outcome. Verify the eight levels and the separate inclusive and exclusive measurements. Compare the checkpoint cutoff with the later end.
+3. Run `dotnet $tests --validate <final> --strict` and `dotnet $tests --recover <final>`. Expect 248 completed and eight truncated phases. Confirm the earlier checkpoint has the same digest after inspection. Run on both rigs with the same DLL. Record snapshot preparation time, worker publication, aggregate write counters, and export time separately.
+
+An interruption record must identify the recording and the latest checkpoint before recovery can report Interrupted. The stored row stays Active. A known recording end after a failed final does not establish any missing phase endpoints. Damaged hierarchy or boundary evidence is incomplete. Keep the source for diagnosis and select a surviving checkpoint explicitly.
 
 ## Check continuous recording
 
@@ -329,7 +339,7 @@ dotnet $tests --validate $example --strict
 Expect three fixture passes and two `Valid` results. In a new recording, compare the following files.
 
 - `manifest.json` shares identity, clock, configuration, and cumulative measurements with checkpoints. Expect `kind` of `final`, a null `checkpoint_sequence`, and a completed recording. The `summary` and nearest ranks describe retained frames. Compare `total_frames` with `frames`, overwrites, prehistory trimming, and tail drops before interpreting the result.
-- `frames.csv`, `gpu.csv`, `memory.csv`, `trends.csv`, and `markers.csv` retain individual observations and event details. `phases.csv` has only its header until investigation phases land. The manifest replaces the historical `summary.csv`.
+- `frames.csv`, `gpu.csv`, `memory.csv`, `trends.csv`, and `markers.csv` retain individual observations and event details. `phases.csv` preserves [investigation phases](design/phase-table.md) through the final cutoff. The manifest replaces the historical `summary.csv`.
 - `capabilities.json` describes providers at recording time. Check first and last status, changes and omissions, failure reasons, and sample counts. Review labels and plugin IDs before sharing.
 - `checksums.sha256` covers the exact bytes of the other eight files. Compare each digest with `Get-FileHash -Algorithm SHA256`. The writer calculates these during serialization. The separate outcome file is outside this inventory.
 

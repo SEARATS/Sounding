@@ -34,6 +34,46 @@ internal static class PhaseStatisticsFixture
         }
 
         internal PhaseSnapshot Snapshot() => History.Statistics(Now);
+        // Reopen the same timelines used for the in-memory assertions. Compare
+        // the public values, including statistics whose raw inputs have rolled out.
+        internal void VerifyExport()
+        {
+            var expected = Snapshot().Phases;
+            string root = Scratch();
+            try
+            {
+                Check(Session.Stop(), "Failed to stop accounting fixture.");
+                var actual = CaptureReader.Open(Save(Session, root, selection: null)).Phases;
+                Check(actual.Count == expected.Count, "Changed phase count.");
+                for (int i = 0; i < actual.Count; i++)
+                {
+                    var a = actual[i];
+                    var b = expected[i];
+                    Check(a.Start.Equals(b.Start) && a.End.Equals(b.End) && a.State == b.State &&
+                        a.ThroughTicks == b.ThroughTicks && a.ThroughSegment == b.ThroughSegment, "Changed boundary.");
+                    Compare(a.Inclusive, b.Inclusive);
+                    Compare(a.Exclusive, b.Exclusive);
+                }
+            }
+            finally { Directory.Delete(root, true); }
+
+            static void Compare(ScopeStatistics a, ScopeStatistics b)
+            {
+                Check(a.ElapsedTicks == b.ElapsedTicks && a.GapTicks == b.GapTicks && a.Segments == b.Segments &&
+                    a.RetainedFrames == b.RetainedFrames && a.Percentiles.Equals(b.Percentiles) &&
+                    a.CopyTotals().Frames.Equals(b.CopyTotals().Frames), "Changed frame accounting on reopen.");
+                for (var metric = Metric.GcUsed; metric <= Metric.WorkingSet; metric++)
+                {
+                    var x = a.Memory(metric);
+                    var y = b.Memory(metric);
+                    Check(x.Valid == y.Valid && x.Unavailable == y.Unavailable && x.NetChange == y.NetChange &&
+                        x.First == y.First && x.FirstAt == y.FirstAt && x.Last == y.Last && x.LastAt == y.LastAt &&
+                        x.Minimum == y.Minimum && x.MinimumAt == y.MinimumAt && x.Maximum == y.Maximum &&
+                        x.MaximumAt == y.MaximumAt, $"Changed {metric} accounting on reopen.");
+                }
+            }
+        }
+
         public void Dispose() => Session.Dispose();
     }
 
@@ -119,6 +159,7 @@ internal static class PhaseStatisticsFixture
         Ranks(first, 1_200, true, 50, 100, 100);
         Ranks(parent.Inclusive, 2_700, true, 100, 300, 300);
         Ranks(parent.Exclusive, 500, true, 300, 300, 300);
+        t.VerifyExport();
     }
 
     private static void Boundaries()
@@ -171,6 +212,7 @@ internal static class PhaseStatisticsFixture
                 "An empty scope or zero-duration interval produced measurements.");
             Ranks(empty, 0, false);
         }
+        t.VerifyExport();
     }
 
     private static void Gaps()
@@ -208,6 +250,7 @@ internal static class PhaseStatisticsFixture
         var samples = child.Memory(Metric.GcUsed);
         Check(child.HitchesPerMinute == 1.2 && samples.Valid == 2 && samples.NetChange == null,
             "Child hitch rate or memory comparison crossed a gap.");
+        t.VerifyExport();
     }
 
     private static void Memory()
@@ -255,6 +298,7 @@ internal static class PhaseStatisticsFixture
                 absent.Coverage == 0 && absent.Minimum == null && absent.FirstAt == null,
                 $"Missing or single {metrics[i]} readings were confused with zero.");
         }
+        t.VerifyExport();
     }
 
     private static void Rollover()
@@ -295,5 +339,6 @@ internal static class PhaseStatisticsFixture
         Ranks(gone.Phases[0].Inclusive, 0, false);
         Ranks(gone.Phases[0].Exclusive, 0, false);
         Ranks(gone.Phases[3].Inclusive, 0, false);
+        t.VerifyExport();
     }
 }
