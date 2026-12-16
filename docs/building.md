@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect twenty `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+On Windows, expect 22 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Check the External Control handshake
 
@@ -61,7 +61,7 @@ For retail checks, use [the opt-in setting or process flags](guides/user-guide.m
 
 ## Check shared command execution
 
-Use [#26](https://github.com/SEARATS/Sounding/issues/26) only in controlled verification. Keep ordinary automation disabled pending [#27](https://github.com/SEARATS/Sounding/issues/27). The packaged build has no CLI yet.
+Use [#26](https://github.com/SEARATS/Sounding/issues/26) and [#27](https://github.com/SEARATS/Sounding/issues/27) only in controlled verification. The packaged build has no CLI yet.
 
 ```powershell
 dotnet run --project tests/Sounding.Tests -c Release -- --commands
@@ -70,6 +70,19 @@ dotnet run --project tests/Sounding.Tests -c Release -- --commands
 The [fixture](../tests/Sounding.Tests/CommandFixture.cs) sends files through the actual request slot. Expect 0, 100, and 50 empty polls over 1,001 simulated ticks for disabled control, 100 ms, and 200 ms. It holds Stop in Writing, checks two live observers, rejects premature Finish, blocks the export directory, retries explicitly, and checks for missing or replaced output. A manual takeover must preserve the original cutoff and writer lease.
 
 On each retail rig, use three starts with the same package. Compare a manual capture at the same settled menu with control off, then with `PollIntervalMs` set to 100 and 200 in `[ExternalControl]`. Record frame intervals separately from request, receipt, and application times. Follow the [controlled protocol](guides/integrators.md#controlled-command-verification) with the panel closed. Exercise the unfocused, paused player while its game loop runs. Try conflicting shortcuts, cancel the takeover prompt, confirm takeover, and verify the previous controller can inspect the capture but cannot mark it.
+
+## Check replay and recovery
+
+Run both fixtures on Windows for the complete file checks. On other native .NET hosts, the shared command fixture omits its Windows slot lifecycle. The two fixtures below check that the slot remains protected when Windows file operations are unavailable. Test the Windows player under Proton separately.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release -- --replay
+dotnet run --project tests/Sounding.Tests -c Release -- --housekeeping
+```
+
+- [Replay](../tests/Sounding.Tests/ReplayFixture.cs) holds the writer, loses acknowledgements, and retries the exact request. Expect one arm, one bookmark, one successful publication, and one release. Status 43 and Capabilities 44 finish ahead of Stop 42. The lookup at 45 retrieves the original failure. A Finish refused during Writing remains refused afterward.
+- [Housekeeping](../tests/Sounding.Tests/HousekeepingFixture.cs) checks slot replacement, quarantine, file conflicts, retention limits, and progress across bounded passes. Expect one warning across repeated polls of the same blockage, a cleanup pass at 15 minutes, and no idle snapshot rewrites.
+- On both rigs, use a disposable installation and the same package. Check the panel with a partial request. Preserve the file and confirm a complete supported request missing its GUID moves intact to Quarantine. Test the active writer and destination collision safeguards separately. Exercise [recovery](guides/integrators.md#recover-a-mutation) after a publication failure and a new Stop. Hold the writer over five seconds to check observers and conflicting requests. Reopen the single final recording and compare its bookmark and GUIDs with the replies.
 
 ## Check session and capture identities
 
