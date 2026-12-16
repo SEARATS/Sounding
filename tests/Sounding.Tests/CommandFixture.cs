@@ -10,7 +10,8 @@ internal static class CommandFixture
         try
         {
             Cadence(root);
-            Lifecycle(root);
+            if (OperatingSystem.IsWindows()) Lifecycle(root);
+            else Console.WriteLine("  Shared slot lifecycle requires Windows file operations.");
             Takeover(root);
             SealedTakeover(root);
             Console.WriteLine("PASS shared commands, targeting, observers, retention, retry, and release");

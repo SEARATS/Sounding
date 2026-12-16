@@ -94,7 +94,8 @@ internal static class ControlFixture
             idle.GetProperty("session_guid").GetGuid() == session.Id && idle.GetProperty("ready").GetBoolean() &&
             idle.GetProperty("can_arm").GetBoolean() && idle.GetProperty("next_sequence").GetInt64() == 1 &&
             idle.GetProperty("state_revision").GetInt64() == 1 && idle.GetProperty("recorder_state").GetString() == "idle" &&
-            idle.GetProperty("capabilities").GetProperty("commands").GetArrayLength() == 6 &&
+            idle.GetProperty("capabilities").GetProperty("commands").EnumerateArray()
+                .Select(command => command.GetString()).SequenceEqual(["start", "mark", "stop", "finish", "status", "capabilities", "recover"]) &&
             idle.GetProperty("external_control_enabled").GetBoolean() && !idle.GetProperty("saved_enabled").GetBoolean() &&
             idle.GetProperty("launch_override").GetString() == "enable" &&
             !File.Exists(Path.Combine(root, "Sounding", "state.json")), "Initial snapshot claimed readiness or allocated.");
