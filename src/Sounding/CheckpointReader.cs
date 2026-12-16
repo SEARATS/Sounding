@@ -18,6 +18,7 @@ namespace Sounding
         internal readonly ScenarioContext InitialContext, LatestContext;
         internal readonly JsonElement Manifest;
         internal readonly string[] MarkerRows;
+        internal IReadOnlyList<PhaseSummary> Phases { get; set; } = Array.Empty<PhaseSummary>();
 
         internal CheckpointData(JsonElement root, ScenarioContext initial, ScenarioContext latest,
             string header, string[] rows)
@@ -121,9 +122,6 @@ namespace Sounding
         // Both kinds use the same bounded tables and cumulative accounting.
         internal static CheckpointData ReadEvidence(JsonElement root, Func<string, int, byte[]> read)
         {
-            using var phases = new StringReader(Utf8.GetString(read("phases.csv", 64 * 1024)));
-            _ = new CaptureCsv(phases.ReadLine(), CheckpointSnapshot.PhaseHeader);
-            Require(phases.ReadLine() == null, "Unexpected investigation phase rows.");
             using var markers = new StringReader(Utf8.GetString(read("markers.csv", 8 * 1024 * 1024)));
             string header = markers.ReadLine() ?? throw new InvalidDataException("Missing marker header.");
             var rows = new List<string>();
@@ -138,6 +136,7 @@ namespace Sounding
             Measurements(data);
             Capabilities(data);
             Timeline(data, clock);
+            data.Phases = PhaseReader.Read(data, Utf8.GetString(read("phases.csv", 8 * 1024 * 1024)));
             return data;
         }
 
@@ -197,7 +196,7 @@ namespace Sounding
         internal static ScenarioContext Context(string kind, string detection, string? title) =>
             new ContextInfo(default) { Context = kind, Status = detection, Title = title }.Read();
 
-        private static void Description(string? value, int limit)
+        internal static void Description(string? value, int limit)
         {
             if (value == null) return;
             Require(!string.IsNullOrWhiteSpace(value) && value.Length <= limit * 8 &&

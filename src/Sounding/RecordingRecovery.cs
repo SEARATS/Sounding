@@ -28,6 +28,18 @@ namespace Sounding
         internal double? MissingSeconds => EndTicks is long end && RecoverableTicks is long cutoff
             ? (double)(((decimal)end - cutoff) / (Checkpoint?.Frequency ?? Final!.Timebase.Frequency)) : (double?)null;
 
+        private bool interruptedAtCheckpoint;
+
+        // An explicit checkpoint selection always describes measurements at that cutoff.
+        // A later final has its own phase list, and cannot supply missing checkpoint samples.
+        internal string PhaseStatus(int index)
+        {
+            var phases = Checkpoint?.Phases ?? Final?.Phases;
+            if (phases == null || index < 0 || index >= phases.Count) return "Incomplete";
+            var state = phases[index].State;
+            return state == PhaseState.Active && interruptedAtCheckpoint ? "Interrupted" : state.ToString();
+        }
+
         private RecordingRecovery() { }
 
         private static bool Number(string name, out long sequence) =>
@@ -179,6 +191,7 @@ namespace Sounding
                     m.Origin != cp.Manifest.GetProperty("origin_ticks").GetInt64() ||
                     read.Timebase.UtcAnchor != cp.Manifest.GetProperty("utc_anchor").GetDateTimeOffset()))
                 throw new InvalidDataException("Final identity or clock mismatch.");
+            if (cp != null) PhaseValidation.Compare(cp, read);
             return read;
         }
 
@@ -240,6 +253,9 @@ namespace Sounding
                     EndTicks = evidence.CutoffTicks;
                     if (manifest == null)
                     {
+                        interruptedAtCheckpoint = Outcome == "interrupted" && cp != null &&
+                            evidence.LastCheckpoint == cp.Sequence &&
+                            !Sequences(Path.Combine(session, reference + Suffix)).Any(number => number > cp.Sequence);
                         Publication = evidence.Publication;
                         Failure = evidence.Reason;
                     }

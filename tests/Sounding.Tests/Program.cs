@@ -28,9 +28,16 @@ if (args is ["--capacity", var scratch, var retry])
     ReopenFixture.Capacity(scratch, retry);
     return 0;
 }
+static void PhaseFiles()
+{
+    PhaseTableFixture.Run();
+    PhaseRecoveryFixture.Run();
+    PhaseExportFixture.Run();
+}
+
 if (args.Length != 1 && args is not ["--validate", _] && args is not ["--validate", _, "--strict"] && args is not ["--open", _] && args is not ["--sample-zip", _] && args is not ["--list", _] && args is not ["--sample", _] && args is not ["--recover", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --zip | --sample-zip <root> | --list <session> | --final | --validate <final> [--strict] | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --phase-statistics | --phases | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --zip | --sample-zip <root> | --list <session> | --final | --validate <final> [--strict] | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --phase-files | --phase-statistics | --phases | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
@@ -68,6 +75,12 @@ try
             Console.WriteLine($"{saved.CaptureRef}/{saved.Sequence:D4}, {saved.Scenario}, {saved.Transitions} transitions, " +
                 $"{saved.Manifest.GetProperty("total_frames")} frames, {saved.MarkerRows.Length} markers");
         else if (result.Final == null) Console.WriteLine("No recoverable checkpoint data.");
+        var phases = result.Checkpoint?.Phases ?? result.Final?.Phases;
+        if (phases != null)
+            foreach (var group in Enumerable.Range(0, phases.Count).GroupBy(result.PhaseStatus))
+                Console.WriteLine($"{group.Count()} phases {group.Key}");
+        else if (result.CheckpointProblem != null || result.FinalProblem != null)
+            Console.WriteLine("Phase evidence Incomplete");
         Console.WriteLine($"Measurement cutoff {result.RecoverableTicks?.ToString() ?? "unknown"}, " +
             $"end {result.EndTicks?.ToString() ?? "unknown"}, missing seconds {result.MissingSeconds?.ToString("F6") ?? "unknown"}");
         return result.RecoverableTicks.HasValue && result.OutcomeProblem == null &&
@@ -80,7 +93,7 @@ try
         var stats = capture.Statistics;
         if (capture.Manifest.GpuTimingIssue is string issue)
             Console.WriteLine($"GPU timing unavailable ({issue}). Raw observations are diagnostic only.");
-        Console.WriteLine($"Capture {capture.Manifest.CaptureId}");
+        Console.WriteLine($"Capture {capture.Manifest.CaptureId}, {capture.Phases.Count} phases");
         if (capture.Manifest.Recording is { } recording)
             Console.WriteLine($"{recording.Mode}, {recording.Frames} total frames, {recording.Hitches} hitches, " +
                 $"{recording.Transitions} scenario transitions, and {recording.EventsLost} automatic events overwritten.");
@@ -131,6 +144,11 @@ try
         return 0;
     }
 
+    if (args[0] == "--phase-files")
+    {
+        PhaseFiles();
+        return 0;
+    }
     if (args[0] == "--phase-statistics")
     {
         PhaseStatisticsFixture.Run();
@@ -256,6 +274,7 @@ try
     ContinuousFixture.Run();
     PhaseControlFixture.Run();
     PhaseLifecycleFixture.Run();
+    PhaseFiles();
     PhaseStatisticsFixture.Run();
     PhaseCostFixture.Run();
     CheckpointReaderFixture.Run();

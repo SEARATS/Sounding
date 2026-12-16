@@ -107,7 +107,7 @@ namespace Sounding
                 row.Counter(gpu.Duration);
             });
             tables.Add(new TableInfo("markers.csv", data.Markers.Count, data.Markers.Overwritten));
-            tables.Add(new TableInfo("phases.csv", 0, 0));
+            tables.Add(new TableInfo("phases.csv", data.History.Phases.Count, 0));
             manifest.Tables = tables.ToArray();
         }
 
