@@ -19,20 +19,12 @@ namespace Sounding
         private readonly Failure[] failures = new Failure[Metrics * Reasons];
         internal readonly CaptureSegment?[] Segments = new CaptureSegment?[512];
         internal readonly Provider[] Providers = new Provider[Metrics];
-        internal long Valid, Above30, Above120, Discontinuities;
-        internal ulong Minimum;
+        internal readonly PhaseTotals Totals = new PhaseTotals();
+        internal long Valid => Totals.Frames.Valid;
+        internal long Discontinuities;
 
         internal void Segment(CaptureSegment segment) =>
             Segments[(segment.Number - 1) % Segments.Length] = segment;
-
-        internal void Frame(ulong duration, ulong frequency, bool discontinuity)
-        {
-            if (discontinuity) Discontinuities++;
-            if (duration == 0) return;
-            if (Valid++ == 0 || duration < Minimum) Minimum = duration;
-            if (duration > frequency / 30) Above30++;
-            if (duration > frequency / 120) Above120++;
-        }
 
         internal void Gpu(long ticks, CounterValue sample) => Observe(Metric.Gpu, ticks, sample);
 
@@ -45,8 +37,9 @@ namespace Sounding
             Observe(Metric.Triangles, ticks, frame.Triangles);
         }
 
-        internal void Memory(long ticks, MemoryCounters memory)
+        internal void Memory(long ticks, long segment, MemoryCounters memory)
         {
+            Totals.Observe(ticks, segment, 0, memory);
             Observe(Metric.GcUsed, ticks, memory.GcUsed);
             Observe(Metric.GcReserved, ticks, memory.GcReserved);
             Observe(Metric.TotalUsed, ticks, memory.TotalUsed);
@@ -62,7 +55,6 @@ namespace Sounding
         {
             internal long Valid, Unavailable, Changes, Started, Observed, Changed;
             internal Missing Initial, Latest, Failure;
-            internal long First, Last, Minimum, Maximum, FirstAt, LastAt, MinimumAt, MaximumAt;
         }
 
         internal struct Transition
@@ -110,13 +102,6 @@ namespace Sounding
                 return;
             }
             p.Valid++;
-            if (metric < Metric.GcUsed) return;
-            long value = sample.Value!.Value;
-            if (p.Valid == 1) { p.First = value; p.FirstAt = ticks; }
-            if (p.Valid == 1 || value < p.Minimum) { p.Minimum = value; p.MinimumAt = ticks; }
-            if (p.Valid == 1 || value > p.Maximum) { p.Maximum = value; p.MaximumAt = ticks; }
-            p.Last = value;
-            p.LastAt = ticks;
         }
     }
 
@@ -185,6 +170,7 @@ namespace Sounding
         // A final is sealed on the worker from the immutable recording. The sampling
         // thread never copies tables or serializes the final manifest.
         private readonly CaptureManifest? final;
+        internal readonly PhaseSnapshot Statistics;
         internal CheckpointSnapshot(FrozenCapture capture, CaptureManifest manifest)
             : this(capture.History, capture.LastSegment, capture.Timebase, capture.CutoffTicks)
         {
@@ -201,6 +187,7 @@ namespace Sounding
 
         private CheckpointSnapshot(CaptureHistory history, CaptureSegment current, CaptureTimebase timebase, long cutoffTicks)
         {
+            Statistics = history.Statistics(cutoffTicks);
             var totals = history.Measurements;
             last = current;
             clock = timebase;
@@ -222,11 +209,11 @@ namespace Sounding
             totalFrames = history.TotalFrames;
             valid = totals.Valid;
             observed = history.TotalTicks;
-            minimum = totals.Minimum;
+            minimum = Statistics.Capture.Minimum ?? 0;
             worst = history.WorstTicks;
-            above30 = totals.Above30;
+            above30 = Statistics.Capture.Above30;
             above60 = history.AboveBudget;
-            above120 = totals.Above120;
+            above120 = Statistics.Capture.Above120;
             hitches = history.Hitches;
             discontinuities = totals.Discontinuities;
             overwritten = history.Frames.Overwritten;
@@ -548,15 +535,17 @@ namespace Sounding
                 if (p.Unavailable > 0) json.WriteString("last_failure", p.Failure.ToString());
                 if (p.Valid > 0 && key >= Metric.GcUsed)
                 {
-                    json.WriteNumber("first", p.First);
-                    json.WriteNumber("first_ticks", p.FirstAt);
-                    json.WriteNumber("last", p.Last);
-                    json.WriteNumber("last_ticks", p.LastAt);
-                    json.WriteNumber("minimum", p.Minimum);
-                    json.WriteNumber("minimum_ticks", p.MinimumAt);
-                    json.WriteNumber("maximum", p.Maximum);
-                    json.WriteNumber("maximum_ticks", p.MaximumAt);
-                    if (p.Valid > 1) json.WriteNumber("net_change", p.Last - p.First);
+                    var memory = Statistics.Capture.Memory(key);
+                    json.WriteNumber("first", memory.First!.Value);
+                    json.WriteNumber("first_ticks", memory.FirstAt!.Value);
+                    json.WriteNumber("last", memory.Last!.Value);
+                    json.WriteNumber("last_ticks", memory.LastAt!.Value);
+                    json.WriteNumber("minimum", memory.Minimum!.Value);
+                    json.WriteNumber("minimum_ticks", memory.MinimumAt!.Value);
+                    json.WriteNumber("maximum", memory.Maximum!.Value);
+                    json.WriteNumber("maximum_ticks", memory.MaximumAt!.Value);
+                    // Schema 2.0 keeps the established whole-recording endpoint delta.
+                    if (p.Valid > 1) json.WriteNumber("net_change", memory.Last!.Value - memory.First!.Value);
                     else json.WriteNull("net_change");
                 }
                 json.WriteEndObject();
