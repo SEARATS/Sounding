@@ -122,6 +122,16 @@ internal static class FinalFormatFixture
             string file = FileAt("frames.csv");
             File.WriteAllText(file, File.ReadAllText(file).Replace("1234567", "1234568"));
         });
+        Trial(RecordingValidity.Invalid, () =>
+        {
+            string file = FileAt("frames.csv");
+            File.WriteAllText(file, File.ReadAllText(file).Replace(",NoSample,0,", ",ReadFailed,0,"));
+        }, true);
+        Trial(RecordingValidity.Invalid, () =>
+        {
+            string file = FileAt("trends.csv");
+            File.WriteAllText(file, File.ReadAllText(file).Replace(",103333,103333,", ",103334,103333,"));
+        }, true);
         Trial(RecordingValidity.ValidWithWarnings, () => File.Delete(FileAt("capabilities.json")));
         Trial(RecordingValidity.ValidWithWarnings, () => File.WriteAllText(FileAt("capabilities.json"), "{}"), true);
         Trial(RecordingValidity.ValidWithWarnings, () => File.AppendAllText(FileAt("capabilities.json"), " "));
