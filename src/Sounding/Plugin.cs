@@ -95,6 +95,21 @@ namespace Sounding
             }, attach: Attach, sessionId: sessionId, reserve: new SessionAllocator(Paths.BepInExRootPath).Reserve,
                 warn: message => Logger.LogWarning(message),
                 detect: detectScenario ? () => RetailScenario.Read(mission) : (Func<ScenarioContext>?)null);
+            if (System.IO.Path.IsPathFullyQualified(Paths.BepInExRootPath))
+                session.Captures.InstallationRoot = Paths.BepInExRootPath;
+            session.Captures.ReadManualScenario = () => windows?.Scenario ?? panel?.Scenario;
+            string interval = Config.Bind("Recording", "CheckpointInterval", "",
+                "Manual checkpoint interval in whole seconds, at least 30. Leave both settings blank to disable.").Value;
+            string limit = Config.Bind("Recording", "CheckpointLimit", "",
+                "Completed checkpoints per manual capture, 1 through 480. Blank defaults to 30 when enabled.").Value;
+            if (CheckpointOptions.TryParse(interval.Length == 0 ? null : interval, limit.Length == 0 ? null : limit,
+                out var options) && options.Fits(session.Captures.Clock.ReadTicks(), session.Captures.Clock.Frequency))
+                session.Captures.ManualCheckpoints = options;
+            else
+            {
+                session.Captures.ManualError = CheckpointOptions.Guidance;
+                Logger.LogWarning("Manual Arm disabled. " + CheckpointOptions.Guidance);
+            }
         }
 
         private int PanelKey => panelFunctionKey!.Value != armFunctionKey!.Value
@@ -156,6 +171,8 @@ namespace Sounding
             }
             HandleInput();
             if (control != null && session != null) control.Tick(session.Captures, Time.unscaledTime);
+            // Apply any manual or external termination before considering a due write.
+            session?.Captures.PollCheckpoints();
             RefreshWindows();
         }
 

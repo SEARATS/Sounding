@@ -132,7 +132,7 @@ namespace Sounding
         }
 
         // Numeric values and enum tokens are invariant. Only the scenario is editable text.
-        private sealed class Row
+        internal sealed class Row
         {
             private readonly TextWriter text;
             private bool started;

@@ -42,6 +42,14 @@ namespace Sounding
         private readonly ScenarioContext? initial, latest;
         private readonly long transitions, totalFrames, lostEvents, lostBookmarks, lostFrames;
         private readonly bool shortPrehistory;
+        private readonly long checkpointVersion;
+        private readonly CheckpointOptions checkpoints;
+        private readonly bool checkpointWriting, sessionLocked, captureLocked;
+        private readonly long? nextCheckpoint;
+        private long skippedCheckpoints, failedCheckpoints;
+        private int completedCheckpoints;
+        private string? checkpointError;
+        private int? checkpointNative;
         private readonly long tailDrops;
         private readonly Guid? controller;
         private readonly string? controllerName, sessionName, captureName, scenario, destination, exportError, completion;
@@ -66,6 +74,16 @@ namespace Sounding
             sessionName = session.SessionName;
             captureName = session.CaptureName;
             scenario = session.Scenario;
+            sessionLocked = session.NameLocked;
+            captureLocked = session.CaptureNameLocked;
+            if (session.Checkpoints is CheckpointSchedule schedule)
+            {
+                checkpoints = schedule.Options;
+                checkpointVersion = schedule.Version;
+                checkpointWriting = schedule.Busy;
+                if (session.IsSampling) nextCheckpoint = schedule.NextTicks;
+                ReadCounts(schedule);
+            }
             transfer = session.Takeover;
             generation = session.ExportGeneration;
             var frozen = session.Frozen;
@@ -81,7 +99,8 @@ namespace Sounding
             limitation = catalog?.GpuTimingIssue;
             hash = frozen?.ScriptsHash ?? history?.ScriptsHash;
             if (frozen?.PublishedPath is string path)
-                destination = "PerformanceAnalyzer/Captures/" + sessionId.ToString("N") + "/" + Path.GetFileName(path);
+                destination = (frozen.Destination == null ? "PerformanceAnalyzer" : "Sounding") +
+                    "/Captures/" + Path.GetFileName(Path.GetDirectoryName(path)) + "/" + Path.GetFileName(path);
             exportError = frozen?.ExportError;
             completion = frozen?.Completion.ToString();
             segment = (frozen?.LastSegment ?? session.CurrentSegment)?.Number ?? 0;
@@ -110,7 +129,25 @@ namespace Sounding
             }
         }
 
+        private void ReadCounts(CheckpointSchedule schedule)
+        {
+            completedCheckpoints = schedule.Completed;
+            failedCheckpoints = schedule.Failed;
+            skippedCheckpoints = schedule.Skipped;
+            checkpointError = schedule.Error;
+            checkpointNative = schedule.NativeError;
+        }
+
+        // Complete a pending release without changing a previously published observation.
+        internal ControlSnapshot AfterCheckpoints(CheckpointSchedule schedule)
+        {
+            var copy = (ControlSnapshot)MemberwiseClone();
+            copy.ReadCounts(schedule);
+            return copy;
+        }
+
         internal bool SameDescription(CaptureSession session) =>
+            checkpointVersion == (session.Checkpoints?.Version ?? 0) &&
             manualMode == session.ManualMode &&
             transitions == (session.Frozen?.Transitions ?? session.History?.Transitions ?? 0) &&
             latest?.Kind == (session.Frozen?.LatestContext ?? session.History?.LatestContext)?.Kind &&
@@ -152,8 +189,10 @@ namespace Sounding
             json.WriteString("export_error", exportError);
             json.WriteString("publication", destination != null ? "published" : exportError != null ? "failed" : "unpublished");
             json.WriteBoolean("ownership_released", true);
-            // Checkpoints and annotation editing are later Milestone 2 tasks.
-            json.WriteNumber("checkpoints_preserved", 0);
+            json.WriteNumber("checkpoints_preserved", completedCheckpoints);
+            json.WriteNumber("failed_checkpoints", failedCheckpoints);
+            json.WriteNumber("skipped_checkpoints", skippedCheckpoints);
+            json.WriteString("last_checkpoint_error", checkpointError);
             json.WriteBoolean("annotations_discarded", false);
         }
 
@@ -166,6 +205,27 @@ namespace Sounding
         internal void Recording(Utf8JsonWriter json)
         {
             Target(json);
+            json.WriteBoolean("session_name_locked", sessionLocked);
+            json.WriteBoolean("capture_name_locked", captureLocked);
+            if (checkpoints.Enabled)
+            {
+                json.WriteNumber("checkpoint_interval", checkpoints.Interval);
+                json.WriteNumber("checkpoint_limit", checkpoints.Limit);
+            }
+            else
+            {
+                json.WriteNull("checkpoint_interval");
+                json.WriteNull("checkpoint_limit");
+            }
+            json.WriteBoolean("checkpoint_in_progress", checkpointWriting);
+            json.WriteBoolean("checkpoint_limit_reached", checkpoints.Enabled && completedCheckpoints == checkpoints.Limit);
+            json.WriteNumber("completed_checkpoints", completedCheckpoints);
+            json.WriteNumber("skipped_checkpoints", skippedCheckpoints);
+            json.WriteNumber("failed_checkpoints", failedCheckpoints);
+            if (nextCheckpoint.HasValue) json.WriteNumber("next_checkpoint_ticks", nextCheckpoint.Value);
+            else json.WriteNull("next_checkpoint_ticks");
+            json.WriteString("last_checkpoint_error", checkpointError);
+            if (checkpointNative.HasValue) json.WriteNumber("last_checkpoint_hresult", checkpointNative.Value);
             json.WriteString("scenario", scenario ?? latest?.Display);
             json.WriteString("scenario_override", scenario);
             WriteContext("initial_context", initial);
@@ -249,6 +309,7 @@ namespace Sounding
             json.WriteString("game_version", game);
             json.WriteString("unity_version", unity);
             json.WriteString("capture_schema", "1.1");
+            json.WriteString("checkpoint_schema", "2.0");
             json.WriteBoolean("manual_control", true);
             json.WriteString("manual_mode", manualMode == RecordingMode.Continuous ? "continuous" : "freeze_on_hitch");
             json.WriteString("graphics_api", graphics);
