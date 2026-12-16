@@ -60,7 +60,9 @@ If persistence is unsafe, manual recording keeps a visible temporary reference f
 
 The worker polls the request slot and publishes progress before releasing the slot. The game thread rechecks the revision, target, deadline, and owner before applying a mutation. Manual Control and External Control share the recorder. Inspection stays available during publication. A confirmed manual takeover transfers ownership in one direction. [Controlled verification only](../building.md#check-shared-command-execution).
 
-**Planned integration.** The client preserves controller identity and pending mutations outside the game. One request slot and per-request results permit exact replay and read-only recovery. Keep these files outside the capture root. [Protocol](external-control.md) · [Wire format](wire-format.md)
+The game thread keeps the active mutation and the last accepted result until the next accepted mutation or session teardown. It records a well-sequenced refusal separately. Observations, failed acknowledgements, and reply consumption leave the accepted result intact. The worker releases only the inspected request, writes replies without overwriting an existing file, and runs bounded cleanup at startup and every 15 minutes. The Windows player uses file handles on Windows and under Proton. [Recovery examples](../guides/integrators.md#recover-a-mutation)
+
+**Planned integration.** The client will preserve controller identity and pending mutations outside the game and manage retries and request-specific locks. Keep these files outside the capture root. [Protocol](external-control.md) · [Wire format](wire-format.md)
 
 ## How Sounding attaches to a running game
 

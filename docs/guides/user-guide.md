@@ -20,7 +20,7 @@ The panel starts at **Unassigned**. Your first recording gets a short reference 
 
 ### Publish recorder state
 
-**Controlled verification only.** Enabling this setting allows tools with access to the installation to send recorder commands. Leave it off for ordinary play while [replay and recovery](https://github.com/SEARATS/Sounding/issues/27) are under development. It defaults to off. To enable it, close Sea Power and set the following in `BepInEx/config/dev.sewerlabs.sounding.cfg` before the next launch.
+**Controlled verification only.** Enabling this setting allows tools with access to the installation to send recorder commands. Leave it off for ordinary play. [Recovery](integrators.md#recover-a-mutation) is available to protocol testers. The client and CLI are still planned. It defaults to off. To enable it, close Sea Power and set the following in `BepInEx/config/dev.sewerlabs.sounding.cfg` before the next launch.
 
 ```ini
 [ExternalControl]
@@ -28,6 +28,8 @@ Enabled = true
 ```
 
 Use `--sounding-external-control` or `--sounding-no-external-control` to override the saved setting for one launch. Supplying both turns publication off and logs a warning. Enabling it leaves the recorder idle. The [snapshot](integrators.md#controlled-command-verification) reports command readiness separately from recording and the ability to arm.
+
+If the panel reports a blocked request, stop any tool writing to the installation. Back up `BepInEx/Sounding/Control/request.json` and check its format, version, casing, and permissions. Preserve the original request and any matching response until the outcome is clear. Sounding resumes polling automatically. A missing response alone gives no assurance that a command failed.
 
 The panel shows the owner. When an external controller owns a recording, you can inspect it, change views, and move the displays. The recording shortcuts and buttons stay restricted even if the controller stops sending commands. To interrupt automation, choose **Take Manual Control**. Choose **Cancel** to keep the controller, or **Confirm takeover** to take ownership until release. This preserves the capture and any active writer.
 

@@ -574,7 +574,7 @@ Preserve the approved examples in §§65, 71, 73–74, and 90–92. Assign the r
 |---|---|
 | #25 · Session publication | [Initial Idle `session.json`](../guides/integrators.md#initial-session-snapshot) before the first recording allocation. |
 | #26 · Command execution | [Active recording snapshot, successful Start response, and successful Finish response](../guides/integrators.md#controlled-command-verification). |
-| #27 · Replay and recovery | Complete recovery query and response, a retained failure, and an unresolved operation. |
+| #27 · Replay and recovery | [Complete recovery queries and responses for a retained failure and an unresolved operation](../guides/integrators.md#recover-a-mutation). |
 | Sounding.Client | Persistent controller identity and pending mutation files. |
 | CLI | Snapshot Status, live Status, successful Run, interrupted Run, Recover, and offline Validate. |
 | #34 · Qualification | Check representative examples against actual end-to-end behavior. |
