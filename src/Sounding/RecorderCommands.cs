@@ -1,14 +1,26 @@
+// Sounding · External Control recorder commands
+//
+// Purpose
+//   Apply commands to the shared recorder under session, revision, and capture ownership checks.
+// Responsibilities
+//   Admit requests in sequence, retain outcomes for replay and recovery, and
+//   complete exports and checkpoint drains without deferring rejected mutations.
+// Threading and performance
+//   The game thread owns command state. Background I/O works from copied
+//   observations or sealed capture data.
+// Design references
+//   §§08, 09, 13, 47, 52–55, 60, and 64 of the development specification.
+
 using System;
 using System.IO;
 using System.Threading.Tasks;
 
 namespace Sounding
 {
-    // Only the game thread calls these methods. The writer and reader borrow sealed data only.
     internal sealed class RecorderCommands
     {
         // Only a proposed new operation may reach Apply. Pending retries wait for the
-        // original reply, and a completed retry carries the original immutable result.
+        // original reply. A retained duplicate carries its earlier result.
         internal sealed class Admission
         {
             internal readonly ControlRequest Request;
@@ -16,6 +28,7 @@ namespace Sounding
             internal readonly bool Execute;
             internal readonly bool Collision;
 
+            /// <summary>Records whether the slot occupant can execute, gets a reply, or must yield the reply name.</summary>
             internal Admission(ControlRequest request, ControlReply? reply = null, bool execute = false,
                 bool collision = false)
             {
@@ -28,6 +41,8 @@ namespace Sounding
 
         private readonly string root;
         private readonly Func<DateTimeOffset> clock;
+        // Last describes completion for observers. Admission refusals have their
+        // own replay entry so they need not displace a completed mutation.
         private ControlReply? retained, refusal;
         private readonly CaptureWriter writer;
         private Task<string>? publication;
@@ -43,6 +58,7 @@ namespace Sounding
         internal ControlReply? Last { get; private set; }
         internal long Next { get; private set; } = 1;
 
+        /// <summary>Starts command accounting for an enabled session using its writer and admission clock.</summary>
         internal RecorderCommands(string root, CaptureWriter writer, Func<DateTimeOffset> clock)
         {
             this.root = root;
@@ -50,18 +66,17 @@ namespace Sounding
             this.clock = clock;
         }
 
+        /// <summary>Refreshes the snapshot and advances the revision when command eligibility changes.</summary>
         internal bool Observe(CaptureSession session)
         {
-            // A title change updates the published description, without invalidating
-            // a command selected against the same recorder state and owner.
+            // A title change alone leaves a previously selected command eligible.
             bool unchanged = Current != null && Current.Matches(session);
             if (unchanged && Current!.SameDescription(session)) return false;
             Current = new ControlSnapshot(session, unchanged ? Current!.Revision : checked((Current?.Revision ?? 0) + 1));
             return true;
         }
 
-        // Reserve a sequence and pin any refusal before releasing the slot. A busy Finish
-        // never becomes an eligible command because the writer returned in the meantime.
+        /// <summary>Handles duplicates and conflicts before consuming a new sequence, then stages an eligible command for slot release.</summary>
         internal Admission Admit(ControlRequest request, CaptureSession session, bool occupied)
         {
             // A conflicting sender cannot claim the reply name of an operation still in flight.
@@ -81,7 +96,8 @@ namespace Sounding
             if (request.Sequence != Next)
                 return new Admission(request, Reject(request, "sequence_mismatch"));
 
-            // Capture the evidence before this lookup consumes its own sequence.
+            // Use the counter before consumption as recovery evidence. Record a
+            // rejection now so a Finish received during Writing cannot run later.
             long unused = Next;
             DateTimeOffset admission = clock();
             Next = checked(Next + 1);
@@ -97,6 +113,7 @@ namespace Sounding
             return new Admission(request, execute: true);
         }
 
+        /// <summary>Looks up an original mutation from in-memory records or conclusive unused-sequence evidence.</summary>
         private ControlReply Recover(ControlRequest query, long unused, DateTimeOffset admission)
         {
             var original = query.Original!;
@@ -120,13 +137,14 @@ namespace Sounding
             return Unknown("insufficient_evidence");
         }
 
+        /// <summary>Clears the matching pending proposal when its slot cannot be safely released.</summary>
         internal void Abandon(ControlRequest request)
         {
-            // The inspected slot was replaced before release. Never execute either
-            // the proposed command or its replacement under this admission.
+            // A changed or inaccessible slot invalidates this admission.
             if (Pending == request) Pending = null;
         }
 
+        /// <summary>Builds a failure response with the current observation and guidance for the reason.</summary>
         private ControlReply Reject(ControlRequest request, string reason, string outcome = "rejected", int? native = null)
         {
             string guidance = reason switch
@@ -168,6 +186,7 @@ namespace Sounding
             return new ControlReply(request, Current, message, outcome, reason, guidance, native: native);
         }
 
+        /// <summary>Checks deadline, target revision, capture ownership, and command eligibility without applying the request.</summary>
         private ControlReply? Check(ControlRequest request, CaptureSession session)
         {
             if (request.Session != session.Id) return Reject(request, "session_mismatch");
@@ -216,6 +235,7 @@ namespace Sounding
             return null;
         }
 
+        /// <summary>Rechecks an admitted request after slot release and returns its reply, or null when completion is pending.</summary>
         internal ControlReply? Apply(ControlRequest request, CaptureSession session)
         {
             Observe(session);
@@ -263,6 +283,8 @@ namespace Sounding
                     case "export":
                         // Export must never cause a cutoff, even though the writer is shared.
                         if (request.Command == "stop" && session.IsSampling) session.Stop(request.Controller);
+                        // A newly accepted publication supersedes the previous replay entry.
+                        // Last still describes the previous completion while the writer runs.
                         retained = null;
                         if (session.State == CaptureState.Closing)
                         {
@@ -309,6 +331,7 @@ namespace Sounding
             }
             catch (CheckpointPathException)
             {
+                // This rejection goes through Complete, so it displaces the previous replay result.
                 return Complete(Reject(request, "path_budget_exceeded"));
             }
             catch (ArgumentOutOfRangeException) when (request.Command == "start")
@@ -329,6 +352,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Records a publication setup failure and defers the reply when supplementary evidence is pending.</summary>
         private ControlReply? PublicationRejected(ControlRequest request, Exception error)
         {
             var target = publishing;
@@ -337,6 +361,7 @@ namespace Sounding
                 target?.FailureEvidence);
         }
 
+        /// <summary>Starts a write for the frozen capture or validates the existing final publication.</summary>
         private void BeginPublication(ControlRequest request, CaptureSession session)
         {
             var frozen = session.Frozen!;
@@ -346,6 +371,7 @@ namespace Sounding
                 writer.ExportAsync(session, request.Capture!.Value, root, "", controller: session.Controller);
         }
 
+        /// <summary>Reopens an existing publication off the game thread and checks its identity and tick range.</summary>
         private static Task<string> Validate(FrozenCapture frozen, string path) => Task.Run(() =>
         {
             var manifest = CaptureReader.Open(path).Manifest;
@@ -356,8 +382,7 @@ namespace Sounding
             return path;
         });
 
-        // Pin the original result while the supplementary warning is determined.
-        // Live observers remain available and replay never starts another write.
+        /// <summary>Keeps the mutation pending while a supplementary write can still add a warning to its reply.</summary>
         private ControlReply? WithEvidence(ControlReply reply, Task<OutcomeWarning?>? result)
         {
             if (result == null) return Complete(reply);
@@ -367,6 +392,7 @@ namespace Sounding
             return null;
         }
 
+        /// <summary>Advances pending checkpoint, publication, or warning work and returns a reply once it can be completed.</summary>
         internal ControlReply? PollPublication(CaptureSession session)
         {
             if (heldReply != null)
@@ -421,15 +447,16 @@ namespace Sounding
                 validating ? null : target?.FailureEvidence);
         }
 
-        // Eligibility can change at the monotonic cutoff even after the revision check.
-        // A refusal does not supersede the last accepted mutation.
+        /// <summary>Retains a mutation refusal separately and clears the proposal, preserving the last accepted result.</summary>
         private ControlReply Refuse(ControlReply reply)
         {
+            // Cancel can lose eligibility at the Tail cutoff even after the revision check.
             Pending = null;
             refusal = reply;
             return reply;
         }
 
+        /// <summary>Ends the active mutation and saves its result for replay before reply publication.</summary>
         private ControlReply Complete(ControlReply reply)
         {
             Pending = null;

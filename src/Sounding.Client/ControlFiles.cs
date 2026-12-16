@@ -3,8 +3,8 @@
 // Purpose
 //   Exchange whole documents with the plugin without taking another client's slot.
 // Responsibilities
-//   Read replaceable documents, publish client state and requests atomically, and consume
-//   only the response whose verified bytes still match.
+//   Read replaceable documents, publish client state and requests atomically, and
+//   recheck response bytes before cleanup.
 // Threading and performance
 //   No background polling. Each request owns its stage and waits independently.
 
@@ -12,6 +12,7 @@ using System.Runtime.InteropServices;
 
 namespace Sounding.Client;
 
+/// <summary>Uses one installation for both its control paths and client I/O accounting.</summary>
 internal sealed class ControlFiles(Installation installation)
 {
     private string DirectoryPath => installation.ControlDirectory;
@@ -48,7 +49,7 @@ internal sealed class ControlFiles(Installation installation)
         return bytes;
     }
 
-    /// <summary>Rechecks the file after session verification before retiring this request's response.</summary>
+    /// <summary>Skips deletion if the reply changed since validation. Comparison and deletion are separate operations.</summary>
     internal void Consume(string path, byte[] verified)
     {
         var current = Read(path);
