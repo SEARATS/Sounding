@@ -199,7 +199,7 @@ namespace Sounding
             json.WriteString("external_mode", "freeze-on-hitch");
             json.WriteBoolean("controlled_verification_only", true);
             json.WriteStartArray("commands");
-            foreach (string command in new[] { "start", "mark", "stop", "finish", "status", "capabilities" })
+            foreach (string command in new[] { "start", "mark", "stop", "finish", "status", "capabilities", "recover" })
                 json.WriteStringValue(command);
             json.WriteEndArray();
             json.WriteString("measurement_state", frames > 0 ? "available" : "unverified");

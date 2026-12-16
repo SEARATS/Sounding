@@ -56,14 +56,14 @@ Use the GUIDs to identify the enabled session and its current capture. Returning
 
 ## Controlled command verification
 
-Build `0.2.4.1` accepts six commands for controlled tests on a disposable installation. Keep External Control off for ordinary use until [#27](https://github.com/SEARATS/Sounding/issues/27) adds deterministic replay, recovery, and housekeeping. No client or CLI ships in this build.
+Build `0.2.5.1` accepts the six commands below and [read-only recovery](#recover-a-mutation) for controlled tests on a disposable installation. Leave External Control off for ordinary use. No client or CLI ships in this build.
 
 1. [Opt in](user-guide.md#publish-recorder-state) before launching. Wait for a fresh session and a successful live `status` or `capabilities` reply. Both are read-only. Use null capture and revision fields, an observer GUID, and empty parameters. The returned snapshot includes provider evidence from the latest retained observations in the current capture.
 2. Send one [request](../design/wire-format.md#73--external-control--common-request-structure) at a time. Keep a stable controller GUID for the recording. Take the current session GUID, sequence, and revision from the snapshot. Use a fresh request GUID, an offset timestamp, and an admission deadline ten seconds later. Close a unique temporary sibling, then rename it to `request.json` without replacement. Wait for the [response](../design/wire-format.md#74--external-control--common-response-structure) under `Responses/<request_guid>.json`. Check all six matching fields before consuming your reply. Stop the test on uncertainty and preserve the evidence.
 3. For `start`, use a null capture GUID and explicit `"mode": "freeze-on-hitch"`. Omitting the mode requests continuous recording, which remains unavailable until #29. The preset defaults to `baseline`. Optional strings include `session_name`, `name`, `scenario`, and `controller_name`. Session naming locks on the first export attempt. The scenario override applies to one capture. The controller name is for display.
 4. Target the allocated GUID for `mark`, `stop`, and `finish`. Mark accepts optional `label`, `category`, and `note`. The current baseline manifest includes bookmark metadata and separate request, receipt, and application timestamps. The CSV marker timeline retains its existing columns. Use empty parameters for Stop and Finish. Stop publishes to the existing GUID-based directory and retains ownership. After a confirmed failure, correct the problem and submit a new Stop. Finish requires success and returns the released identity while the recorder returns to Idle.
 
-These complete examples come from one Ubuntu/Proton menu test. The Start request selected freeze-on-hitch and supplied a scenario override. Mark and Stop followed before Finish.
+These complete examples come from one Ubuntu/Proton menu test on `0.2.4.1`, before `recover` joined the command list. The Start request selected freeze-on-hitch and supplied a scenario override. Mark and Stop followed before Finish.
 
 ### Active session
 
@@ -226,6 +226,201 @@ These complete examples come from one Ubuntu/Proton menu test. The Start request
     "capture_guid": "922eae2b-f2e3-4de1-9be5-36bbedf52217",
     "capture_ref": "S0001-C0002",
     "capture_name": "Test menu"
+  }
+}
+```
+
+## Recover a mutation
+
+Build `0.2.5.1` distinguishes two ways to deal with a lost reply. First check for a matching response file. Preserve the complete submitted bytes, including the original deadline and revision.
+
+- **Exact retry.** Resubmit the same bytes only under the [retry rules](../design/recording.md#13--automatic-retries-lost-acknowledgements-and-retention). A duplicate of an active command shares its eventual response. A retained duplicate returns the original result, including after expiry or after Finish released the capture. A new accepted mutation supersedes that replay entry. A refusal of a later retry tells you only what happened to the retry.
+- **Read-only lookup.** Send `recover` with a fresh GUID, the next sequence, and its own deadline in the original live session and controller context. Keep the capture and revision null at the top level. Supply just the [five original fields](../design/external-control.md#65--external-control--recovery-query-fields). Read the lookup outcome and the original outcome separately. This operation never submits the original command.
+
+An active request returns `active_request` with a nested `in_progress`. For an authoritative saved mutation with no competing submission, a lookup after its deadline can establish `expired` if the original sequence was still next immediately before the lookup. A higher counter alone cannot establish the outcome. Preserve unresolved evidence. The planned client will manage the pending record and its lock.
+
+The worker checks eligible files at startup and every 15 minutes. It keeps up to 256 abandoned replies for up to 24 hours and up to 32 quarantined requests for up to seven days. Recognized abandoned worker temporaries become eligible after an hour. Clients own their temporary files. The Windows player opens the exact file for quarantine or release. Use a closed temporary file and a no-replacement rename on both platforms. Do not write into the shared slot in place. Native Linux tools can operate outside Wine’s sharing rules.
+
+### Unresolved Start
+
+These two exchanges come from the same Ubuntu/Proton run on `0.2.5.1`. Mark superseded the Start replay entry. After consumption of the Start response, query 12 could establish neither success nor failure for Start 5.
+
+Request
+
+```json
+{
+  "file_type": "sounding.external_control.request",
+  "schema_version": "1.0",
+  "command": "recover",
+  "request_guid": "3a25f8b9-fe15-4b79-8d76-6ca16e249048",
+  "session_guid": "7b778207-fe7b-4646-9703-b89289719580",
+  "controller_guid": "0ed438e1-4ac0-4064-b926-a3ba11aa3862",
+  "sequence": 12,
+  "capture_guid": null,
+  "expected_state_revision": null,
+  "created_at": "2026-12-16T01:58:34.8668454+00:00",
+  "expires_at": "2026-12-16T01:58:44.8668454+00:00",
+  "parameters": {},
+  "original_request": {
+    "request_guid": "a977028e-478e-4fa4-b42d-754326f33b85",
+    "sequence": 5,
+    "command": "start",
+    "capture_guid": null,
+    "expires_at": "2026-12-16T01:58:43.8556383+00:00"
+  }
+}
+```
+
+Response
+
+```json
+{
+  "file_type": "sounding.external_control.response",
+  "schema_version": "1.0",
+  "command": "recover",
+  "request_guid": "3a25f8b9-fe15-4b79-8d76-6ca16e249048",
+  "session_guid": "7b778207-fe7b-4646-9703-b89289719580",
+  "controller_guid": "0ed438e1-4ac0-4064-b926-a3ba11aa3862",
+  "sequence": 12,
+  "capture_guid": null,
+  "responded_at": "2026-12-16T01:58:34.9520379+00:00",
+  "recorder_state": "armed",
+  "state_revision": 2,
+  "outcome": "unconfirmed",
+  "reason_code": "insufficient_evidence",
+  "message": "The original outcome cannot be established.",
+  "guidance": "Keep the pending request and check the original response.",
+  "recovery_required": true,
+  "warnings": [],
+  "errors": [],
+  "result": {},
+  "original_request": {
+    "request_guid": "a977028e-478e-4fa4-b42d-754326f33b85",
+    "sequence": 5,
+    "command": "start",
+    "capture_guid": null,
+    "expires_at": "2026-12-16T01:58:43.8556383+00:00"
+  },
+  "recovery_source": "none",
+  "original_result": null
+}
+```
+
+### Retained Stop failure
+
+A file blocked the capture directory. Stop 13 failed and left the capture Frozen. The original response was consumed. Query 14 succeeded and returned the entire failure with its native error. Correcting the obstruction and replaying Stop 13 left the failure unchanged. Only a fresh Stop attempted publication again.
+
+Request
+
+```json
+{
+  "file_type": "sounding.external_control.request",
+  "schema_version": "1.0",
+  "command": "recover",
+  "request_guid": "621967dc-058e-483e-8830-e8d7434eba8a",
+  "session_guid": "7b778207-fe7b-4646-9703-b89289719580",
+  "controller_guid": "0ed438e1-4ac0-4064-b926-a3ba11aa3862",
+  "sequence": 14,
+  "capture_guid": null,
+  "expected_state_revision": null,
+  "created_at": "2026-12-16T01:58:35.1770793+00:00",
+  "expires_at": "2026-12-16T01:58:45.1770793+00:00",
+  "parameters": {},
+  "original_request": {
+    "request_guid": "3ef9b34d-6097-43bb-b4c4-07383a6dafa0",
+    "sequence": 13,
+    "command": "stop",
+    "capture_guid": "2fdb4ee3-1682-4d2c-9773-357678df531f",
+    "expires_at": "2026-12-16T01:58:44.9992735+00:00"
+  }
+}
+```
+
+Response
+
+```json
+{
+  "file_type": "sounding.external_control.response",
+  "schema_version": "1.0",
+  "command": "recover",
+  "request_guid": "621967dc-058e-483e-8830-e8d7434eba8a",
+  "session_guid": "7b778207-fe7b-4646-9703-b89289719580",
+  "controller_guid": "0ed438e1-4ac0-4064-b926-a3ba11aa3862",
+  "sequence": 14,
+  "capture_guid": null,
+  "responded_at": "2026-12-16T01:58:35.2351025+00:00",
+  "recorder_state": "frozen",
+  "state_revision": 4,
+  "outcome": "succeeded",
+  "reason_code": null,
+  "message": "Original operation located.",
+  "guidance": null,
+  "recovery_required": false,
+  "warnings": [],
+  "errors": [],
+  "result": {},
+  "original_request": {
+    "request_guid": "3ef9b34d-6097-43bb-b4c4-07383a6dafa0",
+    "sequence": 13,
+    "command": "stop",
+    "capture_guid": "2fdb4ee3-1682-4d2c-9773-357678df531f",
+    "expires_at": "2026-12-16T01:58:44.9992735+00:00"
+  },
+  "recovery_source": "retained_result",
+  "original_result": {
+    "file_type": "sounding.external_control.response",
+    "schema_version": "1.0",
+    "command": "stop",
+    "request_guid": "3ef9b34d-6097-43bb-b4c4-07383a6dafa0",
+    "session_guid": "7b778207-fe7b-4646-9703-b89289719580",
+    "controller_guid": "0ed438e1-4ac0-4064-b926-a3ba11aa3862",
+    "sequence": 13,
+    "capture_guid": "2fdb4ee3-1682-4d2c-9773-357678df531f",
+    "responded_at": "2026-12-16T01:58:35.0861622+00:00",
+    "recorder_state": "frozen",
+    "state_revision": 4,
+    "outcome": "failed",
+    "reason_code": "io_error",
+    "message": "io error.",
+    "guidance": "Check the current status before trying again.",
+    "recovery_required": false,
+    "warnings": [],
+    "errors": [
+      {
+        "code": "io_error",
+        "source": "recorder",
+        "message": "io error.",
+        "guidance": "Check the current status before trying again.",
+        "details": {
+          "native": {
+            "hresult": -2147024713
+          }
+        }
+      }
+    ],
+    "result": {
+      "session_guid": "7b778207-fe7b-4646-9703-b89289719580",
+      "session_ref": "S0001",
+      "session_name": null,
+      "capture_guid": "2fdb4ee3-1682-4d2c-9773-357678df531f",
+      "capture_ref": "S0001-C0001",
+      "capture_name": null,
+      "scenario": null,
+      "mode": "freeze-on-hitch",
+      "preset": "baseline",
+      "capture_started_at": "2026-12-16T01:58:33.9395174+00:00",
+      "elapsed_seconds": 1.1124143,
+      "segment": 1,
+      "frames": 65,
+      "hitches": 0,
+      "bookmarks": 1,
+      "completion": "Stopped",
+      "destination": null,
+      "export_error": "io_error",
+      "owner": "external",
+      "controller_guid": "0ed438e1-4ac0-4064-b926-a3ba11aa3862",
+      "controller_name": null
+    }
   }
 }
 ```
