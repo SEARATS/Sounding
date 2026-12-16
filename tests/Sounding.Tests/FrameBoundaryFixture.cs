@@ -179,6 +179,12 @@ internal static class FrameBoundaryFixture
             if (captures.State != CaptureState.Writing) throw new InvalidDataException("Discard interrupted writing.");
         }
         Press(Key.D);
+        var panel = (CapturePanel)typeof(Plugin).GetField("panel", flags)!.GetValue(plugin)!;
+        if (captures.State != CaptureState.Frozen || !panel.Views.PanelVisible || panel.Confirmation != ViewCommand.Discard)
+            throw new InvalidDataException("Unsaved discard bypassed confirmation.");
+        var queue = typeof(Plugin).GetMethod("Queue", flags)!.CreateDelegate<Action<ViewCommand, Guid>>(plugin);
+        queue(ViewCommand.Discard, frozen.LastSegment.CaptureId);
+        update();
         Press(Key.F1 + 7);
         if (captures.CurrentSegment?.Generation != 2) throw new InvalidDataException("Could not re-arm.");
         Bind("OnDisable")();
