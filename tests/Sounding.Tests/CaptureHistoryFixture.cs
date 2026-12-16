@@ -101,8 +101,10 @@ internal static class CaptureHistoryFixture
         history.RecordFrame(trigger, trigger + 2000);
         Check(!history.RecordFrame(trigger + 2000, trigger + 2003) && history.Frames[history.Frames.Count - 1].EndTicks == trigger + 2000,
             "A frame straddling the cutoff was retained as a complete interval.");
-        startup.Advance(StartupGate.Ready, true);
-        Check(startup.Captures.History == null, "Disarm retained ownership of the old history.");
+        Check(startup.Advance(StartupGate.Ready, true) == ArmResult.CaptureRetained &&
+            startup.Captures.History == history && startup.Captures.State == CaptureState.Tail,
+            "Repeated Arm disturbed the active tail.");
+        Check(startup.Captures.Cancel() && startup.Captures.History == null, "Cancel retained ownership of the old history.");
         tick = trigger + 3000;
         startup.Advance(StartupGate.Ready, true);
         Check(startup.Captures.History!.Frames.Count == 0 && startup.Captures.History.Memory.Count == 0 &&

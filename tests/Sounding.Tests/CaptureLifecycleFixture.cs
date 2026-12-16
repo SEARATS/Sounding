@@ -198,8 +198,11 @@ internal static class CaptureLifecycleFixture
         Check(session.State == CaptureState.Closing && rig.Active == 0 && released.SequenceEqual(new[] { 1 }),
             "Partial failure skipped independent cleanup or published Idle too early.");
         rig.Callback!.SampleFrame(0, 20, rig.ReadMemory);
-        Check(rig.Startup.Advance(StartupGate.Ready, true) == ArmResult.CleanupRetried,
-            "Shortcut failed to retry the pending cleanup.");
+        Check(rig.Startup.Advance(StartupGate.Ready, true) == ArmResult.CaptureRetained && session.State == CaptureState.Closing,
+            "Arm unexpectedly retried pending cleanup.");
+        var panel = new CapturePanel();
+        panel.Apply(ViewCommand.Panel, Guid.Empty, rig.Startup, StartupGate.Ready, "");
+        panel.Apply(ViewCommand.Retry, CapturePanel.Identity(session), rig.Startup, StartupGate.Ready, "");
         Check(session.State == CaptureState.Idle && session.History == null && released.SequenceEqual(new[] { 1, 2 }),
             "Cleanup retry repeated a released resource or kept the aborted generation.");
         Expect<InvalidOperationException>(session.StartCapture); // Partial arm with successful cleanup.

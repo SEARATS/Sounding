@@ -24,6 +24,7 @@ internal static class ControlFixture
             Protection(Install("protected"));
             Concurrent(Install("concurrent"), Install("other"));
             PluginLifecycle(Install("startup"));
+            ReleaseBoundaries(Install("release"));
             Console.WriteLine("PASS control configuration, paths, publication, recovery, contention, and teardown");
         }
         finally { Directory.Delete(root, true); }
@@ -95,7 +96,8 @@ internal static class ControlFixture
             idle.GetProperty("can_arm").GetBoolean() && idle.GetProperty("next_sequence").GetInt64() == 1 &&
             idle.GetProperty("state_revision").GetInt64() == 1 && idle.GetProperty("recorder_state").GetString() == "idle" &&
             idle.GetProperty("capabilities").GetProperty("commands").EnumerateArray()
-                .Select(command => command.GetString()).SequenceEqual(["start", "mark", "stop", "finish", "status", "capabilities", "recover"]) &&
+                .Select(command => command.GetString()).SequenceEqual(["start", "mark", "freeze", "stop", "finish", "cancel",
+                    "discard", "export", "status", "capabilities", "recover"]) &&
             idle.GetProperty("external_control_enabled").GetBoolean() && !idle.GetProperty("saved_enabled").GetBoolean() &&
             idle.GetProperty("launch_override").GetString() == "enable" &&
             !File.Exists(Path.Combine(root, "Sounding", "state.json")), "Initial snapshot claimed readiness or allocated.");
@@ -318,6 +320,85 @@ internal static class ControlFixture
             BepInEx.Paths.BepInExRootPath = "";
             Sounding.AppDomain.CurrentDomain.KeelType = previous;
         }
+    }
+
+    private sealed class Detach : IDisposable
+    {
+        internal bool Fail;
+        internal int Calls;
+        public void Dispose()
+        {
+            Calls++;
+            if (Fail) throw new IOException("Fixture provider is still registered.");
+        }
+    }
+
+    private static void ReleaseBoundaries(string root)
+    {
+        foreach (int offset in new[] { -1, 0, 1, 5000 })
+        {
+            long ticks = 100;
+            var clock = new SessionClock(() => ticks, 1000, DateTimeOffset.UtcNow);
+            var owner = Guid.NewGuid();
+            var detach = new Detach();
+            using var session = new CaptureSession(clock, handle => handle.Own(detach),
+                reserve: new SessionAllocator(root).Reserve);
+            session.StartControlled(owner, "Rig", "Session", "Release", "Scenario");
+            Guid capture = session.CaptureId!.Value;
+            Check(!session.Cancel() && !session.Freeze() && !session.Cancel(Guid.NewGuid(), out _) &&
+                !session.Freeze(Guid.NewGuid()), "Unowned action reached the recorder.");
+            Check(session.Freeze(owner), "Freeze did not enter Tail.");
+            var deadline = session.History!.TailEndTicks!.Value;
+            ticks = deadline + offset;
+            Check(session.Cancel(owner, out var elapsed) == (offset < 0) && detach.Calls == 1,
+                "Cancel used the heartbeat instead of the applied cutoff.");
+            if (offset < 0)
+                Check(session.State == CaptureState.Idle && elapsed == 1.999 && !session.External &&
+                    session.CaptureId == null && session.CaptureName == null && session.Scenario == null &&
+                    session.SessionName == "Session", "Cancel lost session identity or retained capture data.");
+            else
+                Check(session.Frozen?.CutoffTicks == deadline && session.State == CaptureState.Frozen &&
+                    session.Controller == owner && !session.Discard(capture) && !session.Discard(capture, Guid.NewGuid()) &&
+                    session.Discard(capture, owner), "An elapsed tail was discarded or changed owner.");
+        }
+
+        // A failed detachment drops the abandoned history but keeps the target until cleanup.
+        long now = 0;
+        var provider = new Detach { Fail = true };
+        var controller = Guid.NewGuid();
+        using var closing = new CaptureSession(new SessionClock(() => now, 1000, DateTimeOffset.UtcNow),
+            h => h.Own(provider), reserve: new SessionAllocator(root).Reserve);
+        closing.StartControlled(controller, null, "Session", "Unsaved", "Scenario");
+        var target = closing.CaptureId;
+        Throws<AggregateException>(() => closing.Cancel(controller, out _));
+        Check(closing.State == CaptureState.Closing && closing.CaptureId == target && closing.External &&
+            closing.History == null && closing.Frozen == null, "Failed cleanup announced release or retained buffers.");
+        var commands = new RecorderCommands(root, new CaptureWriter(), () => DateTimeOffset.UtcNow);
+        commands.Observe(closing);
+        foreach (string command in new[] { "freeze", "cancel", "discard", "export" })
+        {
+            var date = DateTimeOffset.UtcNow;
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                file_type = "sounding.external_control.request", schema_version = "1.0", command,
+                request_guid = Guid.NewGuid(), session_guid = closing.Id, controller_guid = controller,
+                sequence = commands.Next, capture_guid = target, expected_state_revision = commands.Current.Revision,
+                created_at = date, expires_at = date.AddSeconds(10),
+                parameters = command is "cancel" or "discard" ? (object)new { confirmed = true } : new { }
+            });
+            var request = ControlRequest.Parse(bytes, date)!;
+            var reply = commands.Admit(request, closing, false).Reply!;
+            using var doc = JsonDocument.Parse(reply.Encode(Enabled, "0.9.0", "game", "engine", commands.Next, null, null));
+            Check(doc.RootElement.GetProperty("outcome").GetString() == "busy" &&
+                doc.RootElement.GetProperty("reason_code").GetString() == "finalization_in_progress",
+                command + " bypassed Closing.");
+        }
+        provider.Fail = false;
+        closing.RetryCleanup();
+        Check(closing.State == CaptureState.Idle && closing.CaptureId == null && !closing.External &&
+            provider.Calls == 2 && !Directory.Exists(Path.Combine(root, "PerformanceAnalyzer")),
+            "A blocked operation ran after cleanup or created output.");
+        Console.WriteLine("  Cancel before, at, and after cutoff without a heartbeat. Four commands refused during Closing.");
     }
 
     public const string Version = "0.9.0";

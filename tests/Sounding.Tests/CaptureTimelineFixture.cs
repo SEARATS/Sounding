@@ -43,20 +43,21 @@ internal static class CaptureTimelineFixture
             second.Generation == first.Generation && second.Number == 2 && second.StartTicks == sample,
             "Segment switch lost the capture identity or moved its boundary.");
 
-        startup.Advance(StartupGate.Ready, true);
-        Check(captures.CurrentSegment == null && reads == 4, "Disarm retained a segment or sampled the clock.");
+        Check(startup.Advance(StartupGate.Ready, true) == ArmResult.CaptureRetained &&
+            captures.CurrentSegment == second && reads == 4, "Repeated Arm changed the capture or sampled the clock.");
+        Check(captures.Cancel() && captures.CurrentSegment == null && reads == 5, "Cancel did not use one cutoff observation.");
         ticks = origin + 12_000_002;
         startup.Advance(StartupGate.Ready, true);
         CaptureSegment rearmed = Active(captures);
         Check(rearmed.SessionId == first.SessionId && rearmed.CaptureId != first.CaptureId &&
-            rearmed.Generation == 2 && rearmed.Number == 1 && first.Number == 1 && reads == 5,
+            rearmed.Generation == 2 && rearmed.Number == 1 && first.Number == 1 && reads == 6,
             "Re-arm reused a capture identity or changed the retained segment.");
         startup.Dispose();
         Check(captures.CurrentSegment == null, "Teardown retained the active segment.");
 
         long[] timestamps = { origin, first.StartTicks, sample, second.StartTicks, rearmed.StartTicks };
         long[] exported = timestamps.Select(clock.ToMicroseconds).ToArray();
-        Check(exported.SequenceEqual(new long[] { 0, 1_250_000, 1_303_000, 1_303_000, 4_000_000 }) && reads == 5,
+        Check(exported.SequenceEqual(new long[] { 0, 1_250_000, 1_303_000, 1_303_000, 4_000_000 }) && reads == 6,
             "Export must retain the session origin, round down, preserve equal timestamps, and use recorded ticks.");
 
         const long ninetyDaysInSeconds = 90L * 24 * 60 * 60;
