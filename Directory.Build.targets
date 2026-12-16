@@ -2,7 +2,7 @@
   Sounding · Shared compiler settings and version generation
 
   Purpose
-    Keep the plugin and offline fixtures consistent at compile time.
+    Keep the plugin, client, and offline fixtures consistent at compile time.
   Responsibilities
     Preserve the SDK warning defaults, configure XML checks, and generate
     ProductVersion.Value for loader registration, recordings, and offline checks.

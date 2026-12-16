@@ -1,0 +1,18 @@
+<!--
+  Sounding · External Control client
+
+  Purpose
+    Let .NET tools communicate with Sounding without loading game or mod assemblies.
+  Responsibilities
+    Build the reusable library and expose the verification-only transport to its fixtures.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sounding.Client.Tests" />
+  </ItemGroup>
+</Project>
