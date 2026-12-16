@@ -23,7 +23,7 @@ namespace Sounding
             bool review = state == CaptureState.Frozen;
             var selected = views.Selected(session);
             s.Label("Status", state.ToString());
-            s.Label("Identity", CapturePanel.IdentityLabel(session));
+            s.Label("Identity", CapturePanel.IdentityLabel(session) + (model.ControlNotice == null ? "" : "\n" + model.ControlNotice));
             s.Enable(ViewCommand.Indicator, session.IsSampling);
             s.Caption(ViewCommand.Indicator, views.ShowIndicator(session) ? "Hide indicator" : "Show indicator");
             s.Caption(ViewCommand.Overlay, views.OverlayVisible ? "Hide overlay" : "Show overlay");
