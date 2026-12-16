@@ -149,6 +149,10 @@ namespace Sounding
                 "invalid_parameters" when request.Command == "start" => "Check Start parameters. " + CheckpointOptions.Guidance,
                 "path_budget_exceeded" => "Choose a shorter installation path or shorter names before recording.",
                 _ when reason == "permission_denied" || reason == "io_error" || reason == "path_not_found" => "Check access to the original capture directory and retry.",
+                "phase_capacity_reached" => "This recording already has 256 phases. End active phases or add a bookmark.",
+                "phase_depth_limit" => "End the innermost phase before beginning another at depth eight.",
+                "no_active_phase" => "Begin a phase before ending one.",
+                "phase_mismatch" => "Check the innermost active phase ID and label before selecting a new target.",
                 "invalid_parameters" => "Check the command parameters and target.",
                 "request_conflict" => "Preserve the original request and use a unique GUID for each new request.",
                 "sequence_mismatch" => "Do not renumber a submitted request. Recover it using its original identity.",
@@ -203,6 +207,9 @@ namespace Sounding
                 _ => false
             };
             if (!eligible) return Reject(request, "invalid_recorder_state");
+            if (request.Phase != PhaseAction.None &&
+                session.History!.Phases.Check(request.Phase, request.PhaseId, request.Label) is string issue)
+                return Reject(request, issue);
             if (request.Command == "finish" && session.Frozen!.PublishedPath == null) return Reject(request, "publication_required");
             return null;
         }
@@ -226,6 +233,17 @@ namespace Sounding
                         Observe(session);
                         return Complete(new ControlReply(request, Current, "Recording started."));
                     case "mark":
+                        if (request.Phase != PhaseAction.None)
+                        {
+                            string? issue = session.MarkPhase(request.Controller, request.Capture!.Value,
+                                request.Phase, request.PhaseId, request.Label, request.Category, request.Note,
+                                out var start, out var boundary, request.Created, request.Received);
+                            Observe(session);
+                            if (issue != null) return Refuse(Reject(request, issue));
+                            return Complete(new ControlReply(request, Current,
+                                request.Phase == PhaseAction.Begin ? "Phase started." : "Phase completed.",
+                                bookmark: boundary, phase: start));
+                        }
                         var mark = session.MarkControlled(request.Controller, request.Capture!.Value, request.Label,
                             request.Category, request.Note, request.Created, request.Received);
                         Observe(session);

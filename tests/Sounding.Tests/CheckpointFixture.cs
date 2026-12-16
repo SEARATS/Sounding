@@ -350,6 +350,8 @@ internal static class CheckpointFixture
         Check(Apply(New("start", new { checkpoint_interval = long.MaxValue })) != null &&
             session.State == CaptureState.Idle && session.SessionRef == null, "Overflow armed the recorder.");
         Apply(New("start", new { checkpoint_interval = 30, name = "Trip", session_name = "Lab" }));
+        Apply(New("mark", new { begin = true, label = "Checkpoint" }));
+        Check(session.History!.Phases.Depth == 1, "Phase missing at checkpoint.");
         now = 30000;
         session.PollCheckpoints();
         var reference = session.CaptureRef;
@@ -376,6 +378,7 @@ internal static class CheckpointFixture
         if (action == "stop")
         {
             Check(session.State == CaptureState.Frozen && session.Frozen!.CutoffTicks == 30000 &&
+                session.Frozen.History.Phases[0].EndTicks == 30000 &&
                 session.Frozen.PublishedPath!.EndsWith(".zip", StringComparison.Ordinal) &&
                 CaptureReader.Open(session.Frozen.PublishedPath).Manifest.CompletedCheckpoints == 1,
                 "Stop did not preserve the format locked by the first checkpoint.");
