@@ -32,6 +32,9 @@ namespace Sounding
         private readonly CaptureWriter writer;
         private Task<string>? publication;
         private bool validating;
+        private FrozenCapture? publishing;
+        private Task<OutcomeWarning?>? evidence;
+        private ControlReply? heldReply;
         private CheckpointSchedule? draining;
         private ControlSnapshot? cancelling;
         private double cancelledDuration;
@@ -165,7 +168,7 @@ namespace Sounding
             if (request.Session != session.Id) return Reject(request, "session_mismatch");
             if (request.Expires <= clock()) return Reject(request, "request_expired", "expired");
             if (request.Observer) return null;
-            if (draining != null) return Reject(request, "finalization_in_progress", "busy");
+            if (draining != null || heldReply != null) return Reject(request, "finalization_in_progress", "busy");
             if (request.Expected != Current.Revision) return Reject(request, "state_revision_mismatch");
             if (request.Command == "start")
             {
@@ -209,7 +212,7 @@ namespace Sounding
             Observe(session);
             var error = Check(request, session);
             if (request.Observer) return error ?? new ControlReply(request,
-                new ControlSnapshot(session, Current.Revision), "Live recorder observation.");
+                new ControlSnapshot(session, Current.Revision), "Live recorder observation.").WithWarning(session.Outcomes.Warning);
             if (Pending != request) throw new InvalidOperationException();
             if (error != null) return Refuse(error);
             try
@@ -252,6 +255,7 @@ namespace Sounding
                     case "cancel":
                     case "discard":
                     case "finish":
+                        var previous = session.Outcomes.Latest;
                         var released = Current;
                         double elapsed = 0;
                         bool success = request.Command switch
@@ -277,8 +281,9 @@ namespace Sounding
                             "discard" => "Recording discarded. Saved files are unchanged.",
                             _ => "Recording released."
                         };
-                        return Complete(new ControlReply(request, Current, message, released: released,
-                            cancelledDuration: request.Command == "cancel" ? elapsed : (double?)null));
+                        return WithEvidence(new ControlReply(request, Current, message, released: released,
+                            cancelledDuration: request.Command == "cancel" ? elapsed : (double?)null),
+                            session.Outcomes.Latest == previous ? null : session.Outcomes.Latest);
                     default: return Complete(Reject(request, "unknown_command"));
                 }
             }
@@ -298,14 +303,25 @@ namespace Sounding
             catch (Exception ex)
             {
                 Observe(session);
+                if (publishing != null && (request.Command == "stop" || request.Command == "export"))
+                    return PublicationRejected(request, ex);
                 return Complete(Reject(request, "plugin_error", "failed", ex.GetBaseException().HResult));
             }
+        }
+
+        private ControlReply? PublicationRejected(ControlRequest request, Exception error)
+        {
+            var target = publishing;
+            publishing = null;
+            return WithEvidence(Reject(request, SessionAllocationException.StorageReason(error), "failed", error.HResult),
+                target?.FailureEvidence);
         }
 
         private void BeginPublication(ControlRequest request, CaptureSession session)
         {
             var frozen = session.Frozen!;
             validating = frozen.PublishedPath != null;
+            publishing = frozen;
             publication = validating ? Validate(frozen, frozen.PublishedPath!) :
                 writer.ExportAsync(session, request.Capture!.Value, root, "", controller: session.Controller);
         }
@@ -320,8 +336,27 @@ namespace Sounding
             return path;
         });
 
+        // Pin the original result while the supplementary warning is determined.
+        // Live observers remain available and replay never starts another write.
+        private ControlReply? WithEvidence(ControlReply reply, Task<OutcomeWarning?>? result)
+        {
+            if (result == null) return Complete(reply);
+            if (result.IsCompleted) return Complete(reply.WithWarning(result.GetAwaiter().GetResult()));
+            heldReply = reply;
+            evidence = result;
+            return null;
+        }
+
         internal ControlReply? PollPublication(CaptureSession session)
         {
+            if (heldReply != null)
+            {
+                if (!evidence!.IsCompleted) return null;
+                var reply = heldReply.WithWarning(evidence.GetAwaiter().GetResult());
+                heldReply = null;
+                evidence = null;
+                return Complete(reply);
+            }
             if (draining != null)
             {
                 session.PollCheckpoints(completingCommand: true);
@@ -334,18 +369,21 @@ namespace Sounding
                 {
                     var released = cancelling.AfterCheckpoints(result);
                     cancelling = null;
-                    return Complete(new ControlReply(Pending!, Current, "Recording cancelled without a final export.",
-                        released: released, cancelledDuration: cancelledDuration));
+                    return WithEvidence(new ControlReply(Pending!, Current, "Recording cancelled without a final export.",
+                        released: released, cancelledDuration: cancelledDuration),
+                        result.LastCompleted == null ? null : session.Outcomes.Latest);
                 }
                 try { BeginPublication(Pending!, session); }
                 catch (Exception error)
                 {
-                    return Complete(Reject(Pending!, SessionAllocationException.StorageReason(error), "failed", error.HResult));
+                    return PublicationRejected(Pending!, error);
                 }
                 Observe(session);
             }
             if (publication?.IsCompleted != true) return null;
             var task = publication;
+            var target = publishing;
+            publishing = null;
             publication = null;
             Observe(session);
             if (task.IsCompletedSuccessfully)
@@ -354,7 +392,8 @@ namespace Sounding
             var failure = task.Exception?.GetBaseException() ?? new IOException();
             string reason = validating && failure is InvalidDataException ? "publication_mismatch" :
                 SessionAllocationException.StorageReason(failure);
-            return Complete(Reject(Pending!, reason, "failed", failure.HResult));
+            return WithEvidence(Reject(Pending!, reason, "failed", failure.HResult),
+                validating ? null : target?.FailureEvidence);
         }
 
         // Eligibility can change at the monotonic cutoff even after the revision check.
