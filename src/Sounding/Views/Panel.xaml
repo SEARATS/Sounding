@@ -37,7 +37,8 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
     </Border.Resources>
-    <StackPanel>
+    <Grid>
+    <StackPanel x:Name="Controls">
         <Grid>
             <TextBlock x:Name="Status" FontSize="20" Foreground="#72E2CD"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -49,6 +50,7 @@
         <TextBlock x:Name="Identity" TextWrapping="Wrap" Foreground="#FFD091" Margin="0,4,0,0"/>
         <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
             <Button x:Name="Arm" Content="Arm" Background="#156360" MinWidth="81"/>
+            <Button x:Name="Retry" Content="Retry" Background="#156360" MinWidth="81" Visibility="Collapsed"/>
             <Button x:Name="Mark" Content="Mark" MinWidth="79"/>
             <Button x:Name="Freeze" Content="Freeze" MinWidth="82"/>
             <Button x:Name="Stop" Content="Stop now" MinWidth="103"/>
@@ -170,7 +172,6 @@
             <Button x:Name="Finish" Content="Finish" MinWidth="65"/>
             <Button x:Name="Discard" Content="Discard" MinWidth="78"/>
             <Button x:Name="Takeover" Content="Take Manual Control"/>
-            <Button x:Name="Dismiss" Content="Cancel"/>
         </StackPanel>
         <TextBlock x:Name="Message" TextWrapping="Wrap" Foreground="#A3C6D7" Margin="0,7,0,10"/>
         <StackPanel Orientation="Horizontal">
@@ -179,4 +180,18 @@
             <Button x:Name="Reset" Content="Reset Sounding layout" MinWidth="185"/>
         </StackPanel>
     </StackPanel>
+    <Border x:Name="ConfirmationDialog" Visibility="Collapsed" Background="#D4071017">
+        <Border Width="448" VerticalAlignment="Center" Padding="20" CornerRadius="5"
+                Background="#142735" BorderBrush="#69879B" BorderThickness="1">
+            <StackPanel>
+                <TextBlock x:Name="PromptTitle" FontSize="20" Foreground="#FFD091"/>
+                <TextBlock x:Name="PromptDetail" TextWrapping="Wrap" Margin="0,12,0,18"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Button x:Name="Dismiss" Content="No" Background="#156360" MinWidth="165"/>
+                    <Button x:Name="Confirm" Content="Yes" Background="#833D34" MinWidth="165" Focusable="False"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Border>
+    </Grid>
 </Border>

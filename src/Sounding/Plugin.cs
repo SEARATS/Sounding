@@ -65,7 +65,7 @@ namespace Sounding
             }
 
             armFunctionKey = Config.Bind("Controls", "ArmFunctionKey", 8, new ConfigDescription(
-                "Function key number (1–12) to press with Ctrl+Shift to arm or disarm Sounding.",
+                "Function key number (1–12) to press with Ctrl+Shift to arm Sounding when idle.",
                 new AcceptableValueRange<int>(1, 12)));
             panelFunctionKey = Config.Bind("Controls", "PanelFunctionKey", armFunctionKey.Value == 9 ? 10 : 9,
                 new ConfigDescription("Function key number for Ctrl+Shift to show or hide the Sounding panel.",
@@ -247,6 +247,7 @@ namespace Sounding
                 if (command == Shortcut.Stop && captures.Stop()) Logger.LogInfo("Sounding capture stopped.");
                 if (command == Shortcut.Discard && !captures.External && captures.State == CaptureState.Frozen)
                 {
+                    uiFailed = false;
                     panel ??= new CapturePanel();
                     panel.RequestDiscard(captures);
                 }
@@ -257,14 +258,8 @@ namespace Sounding
                 case ArmResult.Armed:
                     Logger.LogInfo("Sounding armed.");
                     break;
-                case ArmResult.Disarmed:
-                    Logger.LogInfo("Sounding disarmed.");
-                    break;
                 case ArmResult.CaptureRetained:
-                    Logger.LogInfo("Finish or discard the frozen capture before arming again.");
-                    break;
-                case ArmResult.CleanupRetried:
-                    Logger.LogInfo("Sounding capture cleanup retried.");
+                    Logger.LogInfo("Arm requires an idle recorder. Open the Sounding panel to review the current capture.");
                     break;
                 case ArmResult.WaitingForStartup:
                     Logger.LogInfo("Sounding arm ignored while Keel startup is in progress.");

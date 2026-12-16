@@ -17,6 +17,7 @@ namespace Sounding
         internal readonly string Command;
         internal readonly string? SessionName, Name, ControllerName, Scenario, Label, Category, Note;
         internal readonly string? Invalid;
+        internal readonly bool Confirmed;
         internal readonly OriginalOperation? Original;
         internal bool Observer => Command == "status" || Command == "capabilities" || Command == "recover";
 
@@ -46,7 +47,8 @@ namespace Sounding
                 if (fields.GetProperty("capture_guid").ValueKind != JsonValueKind.Null)
                     Capture = Identifier(fields, "capture_guid");
                 if (Request == query || Sequence <= 0 || (Command == "start") == Capture.HasValue ||
-                    (Command != "start" && Command != "mark" && Command != "stop" && Command != "finish"))
+                    (Command != "start" && Command != "mark" && Command != "freeze" && Command != "stop" &&
+                        Command != "export" && Command != "finish" && Command != "cancel" && Command != "discard"))
                     throw new FormatException();
             }
 
@@ -172,7 +174,13 @@ namespace Sounding
                         Category = Text("category", 32);
                         Note = Text("note", 256, true);
                         break;
-                    case "stop": case "finish": case "status": case "capabilities": case "recover": break;
+                    case "cancel": case "discard":
+                        Confirmed = keys.Remove("confirmed") &&
+                            parameters.GetProperty("confirmed").ValueKind == JsonValueKind.True;
+                        if (!Confirmed) Invalid = "invalid_parameters";
+                        break;
+                    case "freeze": case "stop": case "export": case "finish":
+                    case "status": case "capabilities": case "recover": break;
                     default: Invalid = "unknown_command"; return;
                 }
                 if (keys.Count != 0) Invalid = "invalid_parameters";
