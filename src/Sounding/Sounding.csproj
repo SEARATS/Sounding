@@ -1,3 +1,11 @@
+<!--
+  Sounding · In-game plugin and Workshop package
+
+  Purpose
+    Build the plugin against the installed game and loader.
+  Responsibilities
+    Check local references, embed the views, and stage only the approved package files.
+-->
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../../Directory.Build.local.props" Condition="'$(GameDir)' == '' And Exists('../../Directory.Build.local.props')" />
 

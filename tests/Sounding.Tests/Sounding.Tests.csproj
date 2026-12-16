@@ -1,3 +1,12 @@
+<!--
+  Sounding · Offline fixtures
+
+  Purpose
+    Exercise the recorder and inspect the package without starting Sea Power.
+  Responsibilities
+    Build the console runner, link the production sources under test, and embed
+    the same XAML views as the plugin.
+-->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
