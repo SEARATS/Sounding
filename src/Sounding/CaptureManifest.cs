@@ -58,6 +58,7 @@ namespace Sounding
         [DataMember(Name = "scenario_override")] internal string? ScenarioOverride;
         [DataMember(Name = "session_name")] internal string? SessionName;
         [DataMember(Name = "capture_name")] internal string? CaptureName;
+        [DataMember(Name = "recording", EmitDefaultValue = false)] internal RecordingInfo? Recording;
         [DataMember(Name = "bookmarks")] internal Bookmark[]? Bookmarks;
         [DataMember(Name = "bookmarks_overwritten")] internal long BookmarksOverwritten;
         [DataMember(Name = "sounding_version")] internal string Version = ProductVersion.Value;
@@ -118,6 +119,7 @@ namespace Sounding
                 for (var key = Metric.MainThread; key <= Metric.WorkingSet; key++)
                     definitions.Add(new CounterDefinition(key, CounterCatalog.Describe(key)));
 
+            string? description = data.Scenario ?? (ScenarioContext.SafeTitle(scenario) ? scenario : null);
             return new CaptureManifest
             {
                 SessionId = last.SessionId.ToString("N"), CaptureId = last.CaptureId.ToString("N"),
@@ -129,8 +131,9 @@ namespace Sounding
                 TriggerTicks = data.TriggerTicks,
                 TriggerUs = data.TriggerTicks is long ticks ? clock.ToMicroseconds(ticks) : (long?)null,
                 ShortPrehistory = data.ShortPrehistory, TailFrameDrops = data.TailFrameDrops,
-                SelectedFrame = selection, Scenario = data.Scenario ?? Label(scenario) ?? "Unspecified",
-                ScenarioOverride = data.Scenario, SessionName = data.SessionName, CaptureName = data.CaptureName,
+                SelectedFrame = selection, Recording = new RecordingInfo(data),
+                Scenario = description ?? (string.IsNullOrWhiteSpace(scenario) ? data.LatestContext.Display : "Unspecified"),
+                ScenarioOverride = description, SessionName = data.SessionName, CaptureName = data.CaptureName,
                 Bookmarks = Enumerable.Range(0, data.Bookmarks.Count).Select(i => data.Bookmarks[i]).ToArray(),
                 BookmarksOverwritten = data.Bookmarks.Overwritten,
                 WriterAssembly = typeof(CaptureManifest).Assembly.GetName().Name,

@@ -118,7 +118,7 @@ internal static class CommandFixture
         Receive(Submit("capabilities", owner: observer));
         Check(session.SessionRef == null && Snapshot().GetProperty("state_revision").GetInt64() == 1 &&
             initial.GetProperty("ready").GetBoolean(), "Observation armed or revised the recorder.");
-        Receive(Submit("start"), "recorder_not_ready");
+        Receive(Submit("start", new { mode = "unsupported" }), "invalid_parameters");
         Receive(Submit("start", new { mode = "freeze-on-hitch", preset = "focused" }), "preset_unavailable");
         Receive(Submit("start", new { mode = "freeze-on-hitch" }, expired: true), "request_expired");
         var start = Submit("start", new { mode = "freeze-on-hitch", session_name = "Series", name = "Test 1",
