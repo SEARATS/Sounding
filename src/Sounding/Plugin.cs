@@ -20,6 +20,8 @@ namespace Sounding
         private Guid pendingTarget;
         private bool uiFailed;
         private Guid sessionId;
+        private ControlSettings? controlSettings;
+        private ExternalControl? control;
         private StartupSession? session;
         private Func<StartupGate>? readKeel;
         private float nextStartupCheck;
@@ -44,11 +46,12 @@ namespace Sounding
         private void Initialize()
         {
             bindKeel = false;
+            string keelVersion;
             try
             {
                 var assembly = AppDomain.CurrentDomain.GetAssemblies()
                     .FirstOrDefault(candidate => candidate.GetName().Name == "SeaPowerKeel");
-                readKeel = KeelUiProbe.Bind(assembly?.GetType("SeaPowerKeel.Keel"), out string reason);
+                readKeel = KeelUiProbe.Bind(assembly?.GetType("SeaPowerKeel.Keel"), out string reason, out keelVersion);
                 if (readKeel == null)
                 {
                     Incompatible(reason);
@@ -69,10 +72,20 @@ namespace Sounding
                     new AcceptableValueRange<int>(1, 12)));
             Logger.LogInfo($"Sounding controls initialized (Ctrl+Shift+F{armFunctionKey.Value}).");
             Logger.LogInfo($"Sounding panel shortcut is Ctrl+Shift+F{PanelKey}.");
+            controlSettings ??= new ControlSettings(Config.Bind("ExternalControl", "Enabled", false,
+                "Publish a session snapshot on the next game launch. Commands are unavailable in this build.").Value,
+                Environment.GetCommandLineArgs());
+            if (controlSettings.Override == "conflict")
+                Logger.LogWarning("Both Sounding External Control flags were supplied. External Control is disabled.");
+            Logger.LogInfo($"Sounding External Control saved={controlSettings.Saved}, effective={controlSettings.Enabled}, " +
+                $"override={controlSettings.Override ?? "none"}.");
             session = new StartupSession(() =>
             {
                 var scripts = typeof(MenuSystemViewModel).Assembly;
                 mission = Task.Run(() => MissionBinding.Identify(scripts));
+                if (controlSettings.Enabled)
+                    control = new ExternalControl(Paths.BepInExRootPath, controlSettings, keelVersion, Application.version,
+                        Application.unityVersion, message => Logger.LogInfo(message), message => Logger.LogWarning(message));
                 Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations).");
             }, attach: Attach, sessionId: sessionId, reserve: new SessionAllocator(Paths.BepInExRootPath).Reserve,
                 warn: message => Logger.LogWarning(message));
@@ -131,6 +144,7 @@ namespace Sounding
 
             session.Captures.PollTail();
             HandleInput();
+            if (control != null && session != null) control.Tick(session.Captures, Time.unscaledTime);
             RefreshWindows();
         }
 
@@ -153,6 +167,7 @@ namespace Sounding
                     return;
                 }
                 panel ??= new CapturePanel();
+                panel.ControlNotice = control?.Notice;
                 var due = panel.Refresh(captures);
                 if (due == CaptureView.None) return;
                 windows ??= new NativeWindows(Config, Queue);
@@ -278,7 +293,12 @@ namespace Sounding
             ReleaseWindows();
             panel = null;
             pending = ViewCommand.None;
-            current.Dispose();
+            try { current.Dispose(); }
+            finally
+            {
+                control?.Dispose();
+                control = null;
+            }
             mission = null;
             heartbeat = null;
             session = null;

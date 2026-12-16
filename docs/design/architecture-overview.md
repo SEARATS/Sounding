@@ -56,6 +56,8 @@ The first interval lasting at least 50 ms sets the trigger at its end. The histo
 
 If persistence is unsafe, manual recording keeps a visible temporary reference for the rest of the session. The automated recorder entry point reports the failure. The current writer still publishes GUID-only identities. [Allocation and recovery](recording.md) · [Storage](storage.md)
 
+**Current snapshot.** [External Control publication](../building.md#check-the-external-control-handshake) is opt-in. The game thread copies recorder values on meaningful changes. One background worker owns the installation lock and publishes the latest complete snapshot. It retries a transient failure after five seconds. Teardown joins the worker, retires only its matching file, and releases the lock last.
+
 **Planned integration.** Manual Control and External Control share the session recorder. The panel can inspect an externally owned capture. Confirmed takeover transfers it in one direction. The client preserves controller identity and pending mutations outside the game. One request slot and per-request results permit exact replay and read-only recovery. Keep these files outside the capture root. [Protocol](external-control.md) · [Wire format](wire-format.md)
 
 ## How Sounding attaches to a running game

@@ -2,6 +2,58 @@
 
 **Design preview for developers.** The CLI, Sounding.Client, and schema 2.0 are planned for Milestone 2. The examples below describe the intended interfaces. Verify them against the packaged version before using them in a rig. For today’s M1 exports, use the [baseline reader](../building.md#reopen-a-capture-offline).
 
+## Initial session snapshot
+
+With [publication enabled](user-guide.md#publish-recorder-state), read `Sounding/Control/session.json` relative to the running player’s BepInEx root. Open the file for reading with replacement allowed, read one complete UTF-8 document, and close it. Reopen the path for the next observation. The writer replaces the file when the recorder changes. The observation time can remain unchanged throughout a long idle interval.
+
+This complete [#25](https://github.com/SEARATS/Sounding/issues/25) example comes from a Proton launch with the enable flag and a saved setting of false. It shows the state after Keel startup, before the first arm. The flag applies only to that process.
+
+```json
+{
+  "file_type": "sounding.external_control.session",
+  "schema_version": "1.0",
+  "sounding_version": "0.2.3.1",
+  "session_started_at": "2026-12-16T00:15:08.0788853+00:00",
+  "observed_at": "2026-12-16T00:15:08.6480731+00:00",
+  "session_guid": "1ffbe9d4-9a2d-41c0-9036-c2bbe59349fa",
+  "session_ref": null,
+  "session_name": null,
+  "capture_guid": null,
+  "capture_ref": null,
+  "capture_name": null,
+  "temporary_numbering": false,
+  "recorder_state": "idle",
+  "state_revision": 1,
+  "owner": null,
+  "controller_guid": null,
+  "recording": false,
+  "can_arm": true,
+  "ready": false,
+  "readiness_reason": "commands_unsupported",
+  "external_control_enabled": true,
+  "saved_enabled": false,
+  "launch_override": "enable",
+  "next_sequence": 1,
+  "pending_operation": null,
+  "last_completion": null,
+  "capabilities": {
+    "keel_version": "0.9.0",
+    "game_version": "0.9.3-261116",
+    "unity_version": "6000.0.85f2",
+    "capture_schema": "1.1",
+    "manual_control": true,
+    "manual_mode": "freeze_on_hitch",
+    "commands": [],
+    "measurement_state": "unverified",
+    "measurement_reason": "snapshot_has_no_provider_evidence"
+  }
+}
+```
+
+Here `can_arm` describes recorder availability. Manual input still follows the focus and Keel gates. `ready` describes command handling. This build publishes snapshots only. The empty command list and unverified measurement state keep planned features and unobserved counters out of the capability claims.
+
+Use the GUIDs to identify the enabled session and its current capture. Returning to Idle clears the capture fields. The session reference remains assigned. A new enable gets a new session GUID and starts at sequence 1. A stale file can survive an interruption. Neither its presence nor a lock filename proves that the owner is running. The [protocol](../design/external-control.md#61--external-control--on-demand-live-verification) assigns live verification to a matching response in a later build.
+
 ## Choose an interface
 
 | Goal | Start with |
@@ -17,7 +69,7 @@ The player continues to render. Automation controls recording. Arrange the game 
 
 1. Take `CLI/Windows/sounding-cli.exe` or `CLI/Linux/sounding-cli` from the complete mod. Run it in place or copy the executable alone to a directory on PATH. Check execute permission on Linux. Replace that copy when updating. No separate game assemblies are needed beside the tool.
 2. Use the actual installation in the Steam library. On Linux, run the native client against the installation used by Proton. Check exact path casing. A Wine drive letter cannot identify a shared directory.
-3. Opt in at game launch with `--sounding-external-control`. See [persistent settings](user-guide.md#cli-reference). Run `sounding-cli version`, `sounding-cli doctor --live`, and `sounding-cli capabilities`. Confirm version compatibility, writable storage, required measurements, and a responsive recorder.
+3. Opt in at game launch with `--sounding-external-control`. See [persistent settings](user-guide.md#publish-recorder-state). Run `sounding-cli version`, `sounding-cli doctor --live`, and `sounding-cli capabilities`. Confirm version compatibility, writable storage, required measurements, and a responsive recorder.
 4. Give each independent workflow a persistent controller name. The example uses `benchmark`. Serialize mutations per controller. A second process using that name can encounter pending work from a previous invocation.
 
 ## One timed recording

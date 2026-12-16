@@ -2,6 +2,10 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 
+if (args is ["--test-control-contender", var installRoot])
+    return ControlFixture.Contend(installRoot);
+if (args is ["--test-control-owner", var controlRoot])
+    return ControlFixture.Child(controlRoot);
 if (args is ["--reserve-test-session", var installation, "compete" or "interrupt"])
     return IdentityFixture.Child(installation, args[2]);
 if (args is ["--interrupt-test-writer", var stage, "before" or "after"])
@@ -16,7 +20,7 @@ if (args is ["--capacity", var scratch, var retry])
 }
 if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
@@ -42,6 +46,12 @@ try
     {
         using var session = WriterFixture.Recording();
         Console.WriteLine(WriterFixture.Save(session, Path.GetFullPath(sampleRoot)));
+        return 0;
+    }
+
+    if (args[0] == "--control")
+    {
+        ControlFixture.Run();
         return 0;
     }
 
@@ -123,6 +133,7 @@ try
 
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
+    ControlFixture.Run();
     IdentityFixture.Run();
     CaptureTimelineFixture.Run();
     CaptureHistoryFixture.Run();

@@ -20,6 +20,9 @@
     <Compile Include="../../src/Sounding/CaptureHistory.cs" Link="CaptureHistory.cs" />
     <Compile Include="../../src/Sounding/HistoryRing.cs" Link="HistoryRing.cs" />
     <Compile Include="../../src/Sounding/SessionClock.cs" Link="SessionClock.cs" />
+    <Compile Include="../../src/Sounding/ControlSnapshot.cs" Link="ControlSnapshot.cs" />
+    <Compile Include="../../src/Sounding/ControlDirectory.cs" Link="ControlDirectory.cs" />
+    <Compile Include="../../src/Sounding/ExternalControl.cs" Link="ExternalControl.cs" />
     <Compile Include="../../src/Sounding/Plugin.cs" Link="Plugin.cs" />
     <Compile Include="../../src/Sounding/KeelUiProbe.cs" Link="KeelUiProbe.cs" />
     <Compile Include="../../src/Sounding/StartupSession.cs" Link="StartupSession.cs" />

@@ -197,7 +197,9 @@ Use one placement owner per window at a time. Apply Sounding’s saved coordinat
 
 ## Headless capture and periodic exports
 
-**External Control** drives the ordinary recorder with the panel closed and the game rendering. It defaults off. Resolve the active BepInEx root, including custom Steam libraries under Proton. Exchange exact-case relative paths with `/` and perform native filesystem operations. See [storage, configuration, and identity](recording.md).
+**Current development build.** [Session publication](../building.md#check-the-external-control-handshake) exposes a last-known snapshot after startup. It advertises no commands. The file alone cannot establish liveness.
+
+**Planned command handling.** External Control drives the ordinary recorder with the panel closed and the game rendering. It defaults off. Resolve the active BepInEx root, including custom Steam libraries under Proton. Exchange exact-case relative paths with `/` and perform native filesystem operations. See [storage, configuration, and identity](recording.md).
 
 With control enabled, one installation owner publishes `Sounding/Control/session.json`. Acquire the shared `request.json` slot and publish by atomic rename. Consume responses from `Responses/<request_guid>.json`. Pin the session GUID, request, controller, sequence, and applicable capture. Only one owner mutates a capture. A confirmed manual takeover preserves samples and excludes further external mutation. Use the [protocol](external-control.md) and [file and CLI contracts](wire-format.md) for exact replay, revision checks, timeouts, stale sessions, quarantine, and recovery.
 
