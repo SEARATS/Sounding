@@ -49,7 +49,7 @@ For v1, check the loaded Keel version and public startup and input APIs before a
 
 ## Capture controls and failure behavior
 
-**Milestone 1** provides [shortcuts](../building.md#check-the-frame-heartbeat-and-controls), [panel controls, and frozen review](../building.md#check-the-in-game-views). Repeated Arm can cancel sampling in this build. **Planned controls** reserve Arm for starting a recording. Require confirmation for Cancel and Discard. Add [configurable defaults](controls.md#28--configurable-key-bindings-before-v1) before 4.3.
+**Milestone 1** provides [shortcuts](../building.md#check-the-frame-heartbeat-and-controls), [panel controls, and frozen review](../building.md#check-the-in-game-views). In the current development build, Arm works only in Idle. Cancel and Discard require confirmation. Add [configurable defaults](controls.md#28--configurable-key-bindings-before-v1) before 4.3.
 
 Give the panel a configurable shortcut distinct from Keel's Ctrl+Shift+K. **Arm** starts global metrics. The discovery and focused presets add selected probes after calibration. **Mark** adds a bookmark. **Freeze** retains history and a short tail. **Review** exposes the frame table, thread lanes, plugin/method tree, and memory checkpoints. Closing the UI leaves capture active. Show the indicator at the start of every recording. Its **X** hides it only for that recording. **Show indicator** in the panel restores it immediately. Record panel and overlay visibility changes.
 
@@ -197,7 +197,7 @@ Use one placement owner per window at a time. Apply Sounding’s saved coordinat
 
 ## Headless capture and periodic exports
 
-**Current development build.** [Session publication](../building.md#check-the-external-control-handshake) exposes a last-known snapshot after startup. [Controlled verification](../building.md#check-shared-command-execution) supports Start with explicit freeze-on-hitch, ordinary Mark, Stop, Finish, live Status, and live Capabilities. The file alone cannot establish liveness. [Exact replay and read-only recovery](../guides/integrators.md#recover-a-mutation) are available in controlled tests. An active retry shares the eventual reply. Replaying a retained result preserves the original outcome, including failures.
+**Current development build.** [Session publication](../building.md#check-the-external-control-handshake) exposes a last-known snapshot after startup. [Controlled verification](../building.md#check-shared-command-execution) supports Start with explicit freeze-on-hitch, ordinary Mark, Freeze, Stop, Finish, confirmed Cancel and Discard, Frozen-only Export, live Status, and live Capabilities. The file alone cannot establish liveness. [Exact replay and read-only recovery](../guides/integrators.md#recover-a-mutation) are available in controlled tests. An active retry shares the eventual reply. Replaying a retained result preserves the original outcome, including failures.
 
 **Planned command handling.** External Control drives the ordinary recorder with the panel closed and the game rendering. It defaults off. Resolve the active BepInEx root, including custom Steam libraries under Proton. Exchange exact-case relative paths with `/` and perform native filesystem operations. See [storage, configuration, and identity](recording.md).
 
