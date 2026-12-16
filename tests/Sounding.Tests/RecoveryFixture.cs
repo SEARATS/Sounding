@@ -234,6 +234,16 @@ internal static class RecoveryFixture
         if (action != "stop")
         {
             Check(session.State == CaptureState.Idle && files.Attempts == 0, "Release failed.");
+            Submit(Request("start", new { checkpoint_interval = 30, checkpoint_limit = 1 }));
+            session.History!.RecordFrame(now, now += 20);
+            now += 30000;
+            Drain(session);
+            string label = CapturePanel.CheckpointLabel(session);
+            Check(label.Contains("Checkpoints 1/1") && label.Contains("Limit reached") &&
+                label.Contains(Reference + " · outcome_write_failed") && label.Contains(OutcomeWarning.Message),
+                "An earlier outcome warning obscured the current checkpoint status or lost its reference.");
+            Check(original == null ? !File.Exists(file) : File.ReadAllBytes(file).SequenceEqual(original),
+                "Rearming retried the earlier write.");
             return;
         }
         Check(reply.GetProperty("reason_code").GetString() == "disk_full" && files.Attempts == 1 &&
