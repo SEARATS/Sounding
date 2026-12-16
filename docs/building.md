@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect nineteen `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect twenty `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Check the External Control handshake
 
@@ -58,6 +58,18 @@ For retail checks, use [the opt-in setting or process flags](guides/user-guide.m
 2. While the first instance holds `session.lock`, verify a second instance reports contention and retains Manual Control. Check that it leaves the owner’s file unchanged and stays manual-only after the first exits. Restart to acquire the lock. A closed lock file may remain.
 3. Disable publication at launch. Use a clean test installation to verify that no control directory appears, including after manual recording. Check both override directions. Keep existing Steam launch arguments intact.
 4. In a disposable copy, protect the numbering state with a future schema. Expect the temporary reference and a warning in the panel. Check that the protected bytes remain intact. Exit and verify that the owned snapshot is gone.
+
+## Check shared command execution
+
+Use [#26](https://github.com/SEARATS/Sounding/issues/26) only in controlled verification. Keep ordinary automation disabled pending [#27](https://github.com/SEARATS/Sounding/issues/27). The packaged build has no CLI yet.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release -- --commands
+```
+
+The [fixture](../tests/Sounding.Tests/CommandFixture.cs) sends files through the actual request slot. Expect 0, 100, and 50 empty polls over 1,001 simulated ticks for disabled control, 100 ms, and 200 ms. It holds Stop in Writing, checks two live observers, rejects premature Finish, blocks the export directory, retries explicitly, and checks for missing or replaced output. A manual takeover must preserve the original cutoff and writer lease.
+
+On each retail rig, use three starts with the same package. Compare a manual capture at the same settled menu with control off, then with `PollIntervalMs` set to 100 and 200 in `[ExternalControl]`. Record frame intervals separately from request, receipt, and application times. Follow the [controlled protocol](guides/integrators.md#controlled-command-verification) with the panel closed. Exercise the unfocused, paused player while its game loop runs. Try conflicting shortcuts, cancel the takeover prompt, confirm takeover, and verify the previous controller can inspect the capture but cannot mark it.
 
 ## Check session and capture identities
 
@@ -117,7 +129,7 @@ From the repository root, run the offline controller fixture with the .NET SDK. 
 dotnet run --project tests/Sounding.Tests -c Release -- --capture-lifecycle
 ```
 
-The manual freeze run requests a tail at tick 100 on a 1 kHz clock. Expect 105 completed frames and three memory reads through tick 2,100, then zero additional samples over 10,000 frozen updates. The fixture also drives freeze-on-hitch, a silent heartbeat, immediate stop in Armed and Tail, cancel, and rollback after partial setup. It counts one live registration after re-arm and checks a delayed callback from the old arm. While a simulated writer holds the frozen data, Finish and Discard must be rejected. Returning the reference permits a retry with the same capture or an explicit release. File publication and the Review window are planned for phases 1.4 and 1.5. [Task 1.2c](https://github.com/SEARATS/Sounding/issues/10) · [Controller fixture](../tests/Sounding.Tests/CaptureLifecycleFixture.cs)
+The manual freeze run requests a tail at tick 100 on a 1 kHz clock. Expect 105 completed frames and three memory reads through tick 2,100, then zero additional samples over 10,000 frozen updates. The fixture also drives freeze-on-hitch, a silent heartbeat, immediate stop in Armed and Tail, cancel, and rollback after partial setup. It counts one live registration after re-arm and checks a delayed callback from the old arm. While a simulated writer holds the frozen data, Finish and Discard must be rejected. Returning the reference permits retry or Discard. Finish also requires successful publication. [Task 1.2c](https://github.com/SEARATS/Sounding/issues/10) · [Controller fixture](../tests/Sounding.Tests/CaptureLifecycleFixture.cs)
 
 To reproduce the failed-detachment regression, use the same controller fixture. It keeps the provider callback registered across repeated cleanup errors and forces collection. Stop and an elapsed tail must retain all three histories for retry. Cancel, failed setup, and unload must release abandoned histories and leave the stale callback inert, including when unload happens inside Stop cleanup.
 
@@ -133,7 +145,7 @@ With the game focused and Keel’s report closed, hold Ctrl+Shift and press one 
 | F9 (configurable) | Show or hide the [Sounding panel](#check-the-in-game-views). |
 | M | Mark the current instant during recording or the tail. |
 | S | Stop immediately and retain the capture, including any markers. |
-| D | Discard a frozen capture. This releases the data permanently. An active recording or writer prevents Discard. |
+| D | Request Discard for a manual frozen capture. Confirm in the panel to abandon unsaved data. An active recording or writer prevents Discard. |
 
 A frame of at least 50 ms starts a two-second tail. Open the panel to review or export the frozen recording. Finish or discard it before arming again.
 
@@ -267,7 +279,7 @@ Press **Ctrl+Shift+F9** to toggle the [panel](../src/Sounding/Views/Panel.xaml).
 4. For the [lifetime check](verification/planned-tests.md#open-cases-and-evidence), hold the writer in a separate test harness. Hide and reopen review during Writing. Verify the selection and the disabled release controls. Let the writer return. Check the selection again, choose **Finish**, and arm a new capture. Keep the previous window and handlers reachable while checking weak references to all five histories.
 5. Look for the overlay and recording indicator along the right edge below the time controls. Use **Move displays** to drag their headers, then **Lock displays** for play. **Reset Sounding layout** should restore Sounding-owned positions, including hidden ones. Use the UI mod’s own layout controls for views it manages. The previous preview’s exact default coordinates move to the new positions. Other saved coordinates remain in effect. Click a header without moving, then drag it and close both the panel and overlay. Reopen them to check that the last drop position survived. Hide the overlay, reset, and show it again. With the native UI at 1920 × 1080, both compact displays should end 18 UI units from the right edge. Placement, input, and compatibility with other UI mods are tracked in [task #21](https://github.com/SEARATS/Sounding/issues/21).
 
-**Finish** and **Discard** release the frozen recording. Export first to keep a copy. An unsuccessful export leaves the recording available for retry.
+**Finish** releases a successfully published frozen recording. An unsuccessful export leaves the recording available for retry. **Discard** asks for confirmation before releasing unsaved data.
 
 Run `dotnet run --project tests/Sounding.Tests -c Release -- --panel` for the [offline control checks](../tests/Sounding.Tests/PanelFixture.cs). They verify button names, shortcut edges, input ownership, visibility markers, frame navigation, export, and rejection of stale commands. Use a retail guest to check actual Noesis rendering and input.
 
