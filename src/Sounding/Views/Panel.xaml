@@ -69,7 +69,13 @@
         </Style>
     </Border.Resources>
     <Grid>
-    <StackPanel x:Name="Controls">
+    <Grid x:Name="Controls">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel>
         <Grid>
             <TextBlock x:Name="Status" FontSize="20" Foreground="#72E2CD"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -112,7 +118,8 @@
                 <Button x:Name="WholeCapture" Content="Whole capture" MinWidth="125"/>
             </StackPanel>
         </Grid>
-        <ScrollViewer x:Name="Details" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="504">
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" x:Name="Details" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,0,5,0">
             <StackPanel x:Name="CapturePage">
                 <Grid Margin="0,0,0,5">
@@ -338,6 +345,7 @@
             </StackPanel>
         </StackPanel>
         </ScrollViewer>
+        <StackPanel Grid.Row="2">
         <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
             <Button x:Name="Export" Content="Export" Background="#156360" MinWidth="70"/>
             <Button x:Name="Finish" Content="Finish" MinWidth="65"/>
@@ -350,7 +358,8 @@
             <Button x:Name="Place" Content="Move displays" MinWidth="140"/>
             <Button x:Name="Reset" Content="Reset Sounding layout" MinWidth="185"/>
         </StackPanel>
-    </StackPanel>
+        </StackPanel>
+    </Grid>
     <Border x:Name="ConfirmationDialog" Visibility="Collapsed" Background="#D4071017">
         <Border Width="448" VerticalAlignment="Center" Padding="20" CornerRadius="5"
                 Background="#142735" BorderBrush="#69879B" BorderThickness="1">

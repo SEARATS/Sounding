@@ -45,6 +45,15 @@ internal static class PanelFixture
                     (string?)labels[key].Attribute("TextAlignment") == "Right", $"Misaligned {key}.");
             if (view == "Panel")
             {
+                var controls = document.Descendants().Single(e => (string?)e.Attribute(name) == "Controls");
+                var rows = controls.Elements().First().Elements().Select(e => (string?)e.Attribute("Height"));
+                var details = controls.Elements().Single(e => (string?)e.Attribute(name) == "Details");
+                var footer = controls.Elements().Single(e => (string?)e.Attribute("Grid.Row") == "2");
+                Check(controls.Name.LocalName == "Grid" && rows.SequenceEqual(new[] { "Auto", "*", "Auto" }) &&
+                    details.Name.LocalName == "ScrollViewer" && (string?)details.Attribute("Grid.Row") == "1" &&
+                    footer.Descendants().Any(e => (string?)e.Attribute(name) == "Export") &&
+                    footer.Descendants().Any(e => (string?)e.Attribute(name) == "Budget"),
+                    "Pop-Out needs a scrolling review between the header and the visible footer.");
                 Check(document.Descendants().Any(e => e.Name.LocalName == "ControlTemplate" &&
                     (string?)e.Attribute("TargetType") == "TextBox" &&
                     e.Descendants().Any(child => (string?)child.Attribute(name) == "PART_ContentHost")),
