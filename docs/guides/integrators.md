@@ -50,9 +50,185 @@ This complete [#25](https://github.com/SEARATS/Sounding/issues/25) example comes
 }
 ```
 
-Here `can_arm` describes recorder availability. Manual input still follows the focus and Keel gates. `ready` describes command handling. This build publishes snapshots only. The empty command list and unverified measurement state keep planned features and unobserved counters out of the capability claims.
+Here `can_arm` describes recorder availability. Manual input still follows the focus and Keel gates. `ready` describes command handling. Build `0.2.3.1` published snapshots only. The empty command list and unverified measurement state keep planned features and unobserved counters out of the capability claims.
 
-Use the GUIDs to identify the enabled session and its current capture. Returning to Idle clears the capture fields. The session reference remains assigned. A new enable gets a new session GUID and starts at sequence 1. A stale file can survive an interruption. Neither its presence nor a lock filename proves that the owner is running. The [protocol](../design/external-control.md#61--external-control--on-demand-live-verification) assigns live verification to a matching response in a later build.
+Use the GUIDs to identify the enabled session and its current capture. Returning to Idle clears the capture fields. The session reference remains assigned. A new enable gets a new session GUID and starts at sequence 1. A stale file can survive an interruption. Neither its presence nor a lock filename proves that the owner is running. The [protocol](../design/external-control.md#61--external-control--on-demand-live-verification) requires a matching response for live verification.
+
+## Controlled command verification
+
+Build `0.2.4.1` accepts six commands for controlled tests on a disposable installation. Keep External Control off for ordinary use until [#27](https://github.com/SEARATS/Sounding/issues/27) adds deterministic replay, recovery, and housekeeping. No client or CLI ships in this build.
+
+1. [Opt in](user-guide.md#publish-recorder-state) before launching. Wait for a fresh session and a successful live `status` or `capabilities` reply. Both are read-only. Use null capture and revision fields, an observer GUID, and empty parameters. The returned snapshot includes provider evidence from the latest retained observations in the current capture.
+2. Send one [request](../design/wire-format.md#73--external-control--common-request-structure) at a time. Keep a stable controller GUID for the recording. Take the current session GUID, sequence, and revision from the snapshot. Use a fresh request GUID, an offset timestamp, and an admission deadline ten seconds later. Close a unique temporary sibling, then rename it to `request.json` without replacement. Wait for the [response](../design/wire-format.md#74--external-control--common-response-structure) under `Responses/<request_guid>.json`. Check all six matching fields before consuming your reply. Stop the test on uncertainty and preserve the evidence.
+3. For `start`, use a null capture GUID and explicit `"mode": "freeze-on-hitch"`. Omitting the mode requests continuous recording, which remains unavailable until #29. The preset defaults to `baseline`. Optional strings include `session_name`, `name`, `scenario`, and `controller_name`. Session naming locks on the first export attempt. The scenario override applies to one capture. The controller name is for display.
+4. Target the allocated GUID for `mark`, `stop`, and `finish`. Mark accepts optional `label`, `category`, and `note`. The current baseline manifest includes bookmark metadata and separate request, receipt, and application timestamps. The CSV marker timeline retains its existing columns. Use empty parameters for Stop and Finish. Stop publishes to the existing GUID-based directory and retains ownership. After a confirmed failure, correct the problem and submit a new Stop. Finish requires success and returns the released identity while the recorder returns to Idle.
+
+These complete examples come from one Ubuntu/Proton menu test. The Start request selected freeze-on-hitch and supplied a scenario override. Mark and Stop followed before Finish.
+
+### Active session
+
+```json
+{
+  "file_type": "sounding.external_control.session",
+  "schema_version": "1.0",
+  "sounding_version": "0.2.4.1",
+  "session_started_at": "2026-12-16T01:14:02.5194681+00:00",
+  "observed_at": "2026-12-16T01:14:57.6702955+00:00",
+  "session_guid": "3ba1d895-35f2-4c1a-bf29-1fde64afdab1",
+  "session_ref": "S0001",
+  "session_name": null,
+  "capture_guid": "922eae2b-f2e3-4de1-9be5-36bbedf52217",
+  "capture_ref": "S0001-C0002",
+  "capture_name": "Test menu",
+  "scenario": "Controlled menu",
+  "mode": "freeze-on-hitch",
+  "preset": "baseline",
+  "capture_started_at": "2026-12-16T01:14:57.6694681+00:00",
+  "elapsed_seconds": 0.0003324,
+  "segment": 1,
+  "frames": 0,
+  "hitches": 0,
+  "bookmarks": 0,
+  "completion": null,
+  "destination": null,
+  "export_error": null,
+  "owner": "external",
+  "controller_guid": "36c9f333-3397-4971-b1d7-bd50929c1618",
+  "controller_name": "Lab",
+  "temporary_numbering": false,
+  "recorder_state": "armed",
+  "state_revision": 7,
+  "recording": true,
+  "can_arm": false,
+  "ready": true,
+  "readiness_reason": null,
+  "poll_interval_ms": 100,
+  "external_control_enabled": true,
+  "saved_enabled": true,
+  "launch_override": null,
+  "next_sequence": 4,
+  "pending_operation": null,
+  "last_completion": {
+    "command": "start",
+    "request_guid": "a93f82b5-5207-4df4-8a8c-db96eec58347",
+    "session_guid": "3ba1d895-35f2-4c1a-bf29-1fde64afdab1",
+    "controller_guid": "36c9f333-3397-4971-b1d7-bd50929c1618",
+    "sequence": 3,
+    "capture_guid": null,
+    "responded_at": "2026-12-16T01:14:57.6702934+00:00",
+    "recorder_state": "armed",
+    "state_revision": 7,
+    "outcome": "succeeded",
+    "reason_code": null
+  },
+  "capabilities": {
+    "keel_version": "0.9.0",
+    "game_version": "0.9.3-261116",
+    "unity_version": "6000.0.85f2",
+    "capture_schema": "1.1",
+    "manual_control": true,
+    "manual_mode": "freeze_on_hitch",
+    "graphics_api": "Direct3D11",
+    "compatibility": "Wine detected (ntdll)",
+    "scripts_sha256": null,
+    "preset": "baseline",
+    "external_mode": "freeze-on-hitch",
+    "controlled_verification_only": true,
+    "commands": [
+      "start",
+      "mark",
+      "stop",
+      "finish",
+      "status",
+      "capabilities"
+    ],
+    "measurement_state": "unverified",
+    "measurement_reason": "no_frame_observed",
+    "measurement": "frame_interval"
+  }
+}
+```
+
+### Successful Start
+
+```json
+{
+  "file_type": "sounding.external_control.response",
+  "schema_version": "1.0",
+  "command": "start",
+  "request_guid": "a93f82b5-5207-4df4-8a8c-db96eec58347",
+  "session_guid": "3ba1d895-35f2-4c1a-bf29-1fde64afdab1",
+  "controller_guid": "36c9f333-3397-4971-b1d7-bd50929c1618",
+  "sequence": 3,
+  "capture_guid": null,
+  "responded_at": "2026-12-16T01:14:57.6702934+00:00",
+  "recorder_state": "armed",
+  "state_revision": 7,
+  "outcome": "succeeded",
+  "reason_code": null,
+  "message": "Recording started.",
+  "guidance": null,
+  "recovery_required": false,
+  "warnings": [],
+  "errors": [],
+  "result": {
+    "session_guid": "3ba1d895-35f2-4c1a-bf29-1fde64afdab1",
+    "session_ref": "S0001",
+    "session_name": null,
+    "capture_guid": "922eae2b-f2e3-4de1-9be5-36bbedf52217",
+    "capture_ref": "S0001-C0002",
+    "capture_name": "Test menu",
+    "scenario": "Controlled menu",
+    "mode": "freeze-on-hitch",
+    "preset": "baseline",
+    "capture_started_at": "2026-12-16T01:14:57.6694681+00:00",
+    "elapsed_seconds": 0.0003226,
+    "segment": 1,
+    "frames": 0,
+    "hitches": 0,
+    "bookmarks": 0,
+    "completion": null,
+    "destination": null,
+    "export_error": null,
+    "owner": "external",
+    "controller_guid": "36c9f333-3397-4971-b1d7-bd50929c1618",
+    "controller_name": "Lab"
+  }
+}
+```
+
+### Successful Finish
+
+```json
+{
+  "file_type": "sounding.external_control.response",
+  "schema_version": "1.0",
+  "command": "finish",
+  "request_guid": "87270af0-c940-4283-8f22-84a9cf2aa923",
+  "session_guid": "3ba1d895-35f2-4c1a-bf29-1fde64afdab1",
+  "controller_guid": "36c9f333-3397-4971-b1d7-bd50929c1618",
+  "sequence": 6,
+  "capture_guid": "922eae2b-f2e3-4de1-9be5-36bbedf52217",
+  "responded_at": "2026-12-16T01:14:58.0774242+00:00",
+  "recorder_state": "idle",
+  "state_revision": 10,
+  "outcome": "succeeded",
+  "reason_code": null,
+  "message": "Recording released.",
+  "guidance": null,
+  "recovery_required": false,
+  "warnings": [],
+  "errors": [],
+  "result": {
+    "session_guid": "3ba1d895-35f2-4c1a-bf29-1fde64afdab1",
+    "session_ref": "S0001",
+    "session_name": null,
+    "capture_guid": "922eae2b-f2e3-4de1-9be5-36bbedf52217",
+    "capture_ref": "S0001-C0002",
+    "capture_name": "Test menu"
+  }
+}
+```
 
 ## Choose an interface
 
