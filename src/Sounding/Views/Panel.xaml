@@ -69,7 +69,13 @@
         </Style>
     </Border.Resources>
     <Grid>
-    <StackPanel x:Name="Controls">
+    <Grid x:Name="Controls">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel>
         <Grid>
             <TextBlock x:Name="Status" FontSize="20" Foreground="#72E2CD"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -104,7 +110,16 @@
                 <Button x:Name="Detection" Content="Auto scenario on" MinWidth="146"/>
             </StackPanel>
         </Grid>
-        <ScrollViewer x:Name="Details" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="540">
+        <Grid x:Name="ScopeBar" Margin="0,0,0,7">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Name="ReviewScope" Foreground="#84DBC9" TextTrimming="CharacterEllipsis"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button x:Name="Scope" Content="Inclusive" MinWidth="99"/>
+                <Button x:Name="WholeCapture" Content="Whole capture" MinWidth="125"/>
+            </StackPanel>
+        </Grid>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" x:Name="Details" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,0,5,0">
             <StackPanel x:Name="CapturePage">
                 <Grid Margin="0,0,0,5">
@@ -236,6 +251,61 @@
                 <Border Height="1" Background="#304857" Margin="0,8,0,8"/>
             </StackPanel>
             <StackPanel x:Name="PhasesPage" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <Button x:Name="ReviewPage" MinWidth="148" Content="Review phases"/>
+                    <Button x:Name="ShowActive" MinWidth="180" Content="Show active phase"/>
+                </StackPanel>
+                <StackPanel x:Name="ReviewBody" Visibility="Collapsed">
+                    <Grid Margin="0,0,0,5">
+                        <TextBlock x:Name="PageNumber" Foreground="#A5BFD0" FontSize="13"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="EarlierPhases" Content="Earlier" Height="25"/>
+                            <Button x:Name="LaterPhases" Content="Later" Height="25"/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="Tree1" Margin="0,0,0,3" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button x:Name="Branch1" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
+                        <Button Grid.Column="1" x:Name="Row1" Height="27" Padding="4,0"/>
+                    </Grid>
+                    <Grid x:Name="Tree2" Margin="0,0,0,3" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button x:Name="Branch2" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
+                        <Button Grid.Column="1" x:Name="Row2" Height="27" Padding="4,0"/>
+                    </Grid>
+                    <Grid x:Name="Tree3" Margin="0,0,0,3" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button x:Name="Branch3" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
+                        <Button Grid.Column="1" x:Name="Row3" Height="27" Padding="4,0"/>
+                    </Grid>
+                    <Grid x:Name="Tree4" Margin="0,0,0,3" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button x:Name="Branch4" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
+                        <Button Grid.Column="1" x:Name="Row4" Height="27" Padding="4,0"/>
+                    </Grid>
+                    <Grid x:Name="Tree5" Margin="0,0,0,3" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button x:Name="Branch5" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
+                        <Button Grid.Column="1" x:Name="Row5" Height="27" Padding="4,0"/>
+                    </Grid>
+                    <TextBlock x:Name="PhaseDetail" Margin="0,4,0,6" TextWrapping="Wrap" Foreground="#84DBC9"/>
+                    <Border Background="#0A161E" Padding="10,6" CornerRadius="4">
+                        <TextBlock x:Name="Measurements" TextWrapping="Wrap" FontSize="14"/>
+                    </Border>
+                    <Grid Margin="0,7,0,4">
+                        <TextBlock Text="BOOKMARKS" FontSize="13" Foreground="#8BB3C9"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="EarlierBookmark" Content="Previous"/>
+                            <Button x:Name="LaterBookmark" Content="Next"/>
+                            <Button x:Name="JumpBookmark" Content="Go to frame" Background="#156360"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="BookmarkDetail" TextWrapping="Wrap" Foreground="#FAE1A7"/>
+                    <Border Height="1" Background="#304857" Margin="0,9,0,7"/>
+                    <TextBlock Text="MEMORY    /    MIN–MAX, COVERAGE, AND CHANGE" FontSize="13" Foreground="#8BB3C9"/>
+                    <TextBlock x:Name="PhaseMemory" Margin="0,4,0,6" TextWrapping="Wrap" FontSize="14"/>
+                </StackPanel>
+                <StackPanel x:Name="MarkBody">
                 <Border Background="#0A161E" CornerRadius="4" Padding="12,10" Margin="0,3,0,10">
                     <StackPanel>
                         <TextBlock x:Name="PhaseCapacity" Foreground="#A5BFD0" FontSize="13"/>
@@ -271,9 +341,11 @@
                     <Button x:Name="EndPhase" Content="End phase" MinWidth="145"/>
                     <TextBlock x:Name="EndHint" Margin="8,0,0,0" Foreground="#A5BFD0"/>
                 </StackPanel>
+                </StackPanel>
             </StackPanel>
         </StackPanel>
         </ScrollViewer>
+        <StackPanel Grid.Row="2">
         <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
             <Button x:Name="Export" Content="Export" Background="#156360" MinWidth="70"/>
             <Button x:Name="Finish" Content="Finish" MinWidth="65"/>
@@ -286,7 +358,8 @@
             <Button x:Name="Place" Content="Move displays" MinWidth="140"/>
             <Button x:Name="Reset" Content="Reset Sounding layout" MinWidth="185"/>
         </StackPanel>
-    </StackPanel>
+        </StackPanel>
+    </Grid>
     <Border x:Name="ConfirmationDialog" Visibility="Collapsed" Background="#D4071017">
         <Border Width="448" VerticalAlignment="Center" Padding="20" CornerRadius="5"
                 Background="#142735" BorderBrush="#69879B" BorderThickness="1">

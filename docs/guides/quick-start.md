@@ -23,7 +23,7 @@ Use this walkthrough with the [verified Milestone 1 build](../verification/miles
 
 ## Record a longer session in the M2 development build
 
-On **Capture**, select **continuous** so hitches leave markers while recording continues. Name the recording and arm once. Use **Ctrl+Shift+B** to begin an interval, **Ctrl+Shift+M** to note a hitch, and **Ctrl+Shift+E** to end the interval. Stop near the event. On **Capture**, check the destination, export, and select **Finish** when the recording is saved. [Phase review, annotation editing, and the CLI](../implementation-plan.md) are still planned. Arm again for another attempt in this session.
+On **Capture**, select **continuous** so hitches leave markers while recording continues. Name the recording and arm once. Use **Ctrl+Shift+B** to begin an interval, **Ctrl+Shift+M** to note a hitch, and **Ctrl+Shift+E** to end the interval. Stop near the event. To inspect a specific interval, [select a phase](user-guide.md#review-a-phase) and choose **Slowest** on **Capture**. Check the destination, export, and select **Finish** when the recording is saved. Annotation editing and the CLI remain planned. Arm again for another attempt in this session.
 
 For a long investigation, enable checkpoints before arming. They preserve summaries if the process ends unexpectedly. Save the final recording to retain available individual frames. [Complete recorder instructions](user-guide.md#record-a-session)
 

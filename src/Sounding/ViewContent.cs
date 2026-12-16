@@ -21,7 +21,9 @@ namespace Sounding
             var frames = frozen?.Frames ?? history?.Frames;
             var segment = frozen?.LastSegment ?? session.CurrentSegment;
             bool review = state == CaptureState.Frozen;
-            var selected = views.Selected(session);
+            var scope = model.Review;
+            var selected = frames != null && scope.SelectedFrame is long number
+                ? CaptureViews.Find(frames, number) : (FrameRecord?)null;
             bool manual = !session.External;
             bool saved = frozen?.PublishedPath != null;
             bool confirming = model.Confirmation != ViewCommand.None;
@@ -116,7 +118,7 @@ namespace Sounding
             s.Enable(ViewCommand.Discard, manual && review, blocked);
             s.Enable(ViewCommand.Takeover, !manual, "No external owner.");
             s.ConfirmationId = model.ConfirmationId;
-            s.Element<StackPanel>("Controls").IsEnabled = !confirming;
+            s.Element<Grid>("Controls").IsEnabled = !confirming;
             s.Element<Border>("ConfirmationDialog").Visibility = confirming ? Visibility.Visible : Visibility.Collapsed;
             if (confirming)
             {
@@ -127,10 +129,16 @@ namespace Sounding
                 s.Caption(ViewCommand.Confirm, cancel ? "Yes, cancel recording" : discard ? "Yes, discard" : "Yes, take control");
                 s.Caption(ViewCommand.Dismiss, cancel ? "No, keep recording" : discard ? "No, keep capture" : "No, keep automation");
             }
-            s.Enable(ViewCommand.Previous, selected.HasValue && selected.Value.Number > frames![0].Number);
-            s.Enable(ViewCommand.Next, selected.HasValue && selected.Value.Number < frames![frames.Count - 1].Number);
-            s.Enable(ViewCommand.Worst, selected.HasValue);
-            s.Enable(ViewCommand.Latest, selected.HasValue);
+            s.Element<Grid>("ScopeBar").Visibility = scope.Phase == 0 ? Visibility.Collapsed : Visibility.Visible;
+            s.Label("ReviewScope", ReviewText.Name(scope));
+            s.Caption(ViewCommand.Scope, scope.Exclusive ? "Exclusive" : "Inclusive");
+            ToolTipService.SetToolTip(s.Element<Button>("Scope"), scope.Exclusive ?
+                "Select to include child phases." : "Select to exclude child phases.");
+            const string unavailable = "No retained frames in this scope.";
+            s.Enable(ViewCommand.Previous, scope.CanPrevious, selected.HasValue ? "First retained frame in scope." : unavailable);
+            s.Enable(ViewCommand.Next, scope.CanNext, selected.HasValue ? "Last retained frame in scope." : unavailable);
+            s.Enable(ViewCommand.Worst, selected.HasValue, unavailable);
+            s.Enable(ViewCommand.Latest, selected.HasValue, unavailable);
             s.Label("Message", closing ? "Cleanup is incomplete. Select Retry to finish releasing resources." :
                 !manual ? "External Control owns this capture. Inspection remains available." :
                 session.DescriptionError != null ? session.DescriptionError :
@@ -151,7 +159,7 @@ namespace Sounding
             s.Label("TailDrops", (frozen?.TailFrameDrops ?? history?.TailFrameDrops ?? 0).ToString("N0"));
             s.Label("FrameBudget", Number(1000.0 / model.Budget, " ms"));
 
-            var frame = selected ?? (frames != null && frames.Count > 0 ? frames[frames.Count - 1] : (FrameRecord?)null);
+            var frame = selected;
             var row = frame.GetValueOrDefault();
             var c = row.Counters;
             var mission = !review && frame.HasValue && segment?.Number != row.Segment.Number ? default : row.Mission;
@@ -204,6 +212,11 @@ namespace Sounding
 
         private static void Phases(Surface s, CapturePanel model, CaptureSession session, string blocked)
         {
+            s.Element<StackPanel>("MarkBody").Visibility = model.Reviewing ? Visibility.Collapsed : Visibility.Visible;
+            s.Element<StackPanel>("ReviewBody").Visibility = model.Reviewing ? Visibility.Visible : Visibility.Collapsed;
+            s.Caption(ViewCommand.ReviewPage, model.Reviewing ? "Phase controls" : "Review phases");
+            s.Caption(ViewCommand.ShowActive, model.ShowActive ? "Hide active phase" : "Show active phase");
+            ToolTipService.SetToolTip(s.Element<Button>("ShowActive"), "Include the innermost active phase on the timing overlay.");
             var phases = (session.History ?? session.Frozen?.History)?.Phases;
             int used = phases?.Count ?? 0, depth = phases?.Depth ?? 0;
             bool manual = session.IsSampling && !session.External;
@@ -220,6 +233,11 @@ namespace Sounding
             s.Label("PhaseCapacity", $"DEPTH  {depth} / 8      PHASES  {used} / 256      REMAINING  {256 - used}");
             s.PaintedPhase = phases?.Active?.Start.Id;
             s.Caption(ViewCommand.EndPhase, s.PaintedPhase == null ? "End phase" : "End " + s.PaintedPhase);
+            if (model.Reviewing)
+            {
+                Review(s, model);
+                return;
+            }
             string active = used == 0 ? "No active phase" : "All phases closed";
             string tree = "";
             if (depth > 0)
@@ -242,8 +260,55 @@ namespace Sounding
             ToolTipService.SetToolTip(s.Element<TextBlock>("Hierarchy"), tree);
         }
 
+        private static void Review(Surface s, CapturePanel model)
+        {
+            var review = model.Review;
+            int start = review.Offset, end = Math.Min(review.VisibleCount, start + PhaseReview.PageSize);
+            s.Label("PageNumber", end == 0 ? "No phases recorded" : $"PHASES   {start + 1}–{end} of {review.VisibleCount} visible");
+            s.Enable(ViewCommand.EarlierPhases, start > 0, "First page.");
+            s.Enable(ViewCommand.LaterPhases, end < review.VisibleCount, "Last page.");
+            for (int i = 0; i < PhaseReview.PageSize; i++)
+            {
+                var container = s.Element<Grid>("Tree" + (i + 1));
+                var row = review.At(start + i);
+                container.Visibility = row.HasValue ? Visibility.Visible : Visibility.Collapsed;
+                if (!(row is PhaseReview.Row item)) continue;
+                var phase = item.Start;
+                var branch = ViewCommand.Branch1 + i;
+                var select = ViewCommand.Row1 + i;
+                s.ReviewTargets[(int)select] = s.ReviewTargets[(int)branch] = phase.Id;
+                container.Margin = new Thickness((phase.Depth - 1) * 12, 0, 0, 3);
+                bool children = review.Branch(phase.Number);
+                s.Element<Button>(branch.ToString()).Visibility = children ? Visibility.Visible : Visibility.Hidden;
+                s.Caption(branch, review.Collapsed(phase.Number) ? "+" : "−");
+                string label = phase.Marker.Label;
+                if (label.Length > 18)
+                    label = label.Substring(0, char.IsHighSurrogate(label[17]) ? 17 : 18) + "…";
+                double seconds = (item.Through - phase.Marker.Ticks) / (double)review.Frequency;
+                s.Caption(select, $"{phase.Id}    {label}    ·    {seconds:0.0} s    ·    {item.State}");
+                var button = s.Element<Button>(select.ToString());
+                button.Background = s.Element<Button>(phase.Number == review.Phase ? "Arm" : "Overlay").Background;
+                ToolTipService.SetToolTip(button, phase.Marker.Label + "  ·  " + phase.Marker.Category);
+            }
+            s.Label("PhaseDetail", ReviewText.Details(review));
+            s.Label("Measurements", ReviewText.Measurements(review, model.Budget));
+            s.Label("PhaseMemory", ReviewText.Memory(review));
+            s.Label("BookmarkDetail", ReviewText.Bookmark(review));
+            s.ReviewTargets[(int)ViewCommand.EarlierBookmark] = review.Before;
+            s.ReviewTargets[(int)ViewCommand.LaterBookmark] = review.After;
+            s.ReviewTargets[(int)ViewCommand.JumpBookmark] = review.BookmarkId;
+            s.Enable(ViewCommand.EarlierBookmark, review.Before != null, "No earlier bookmark.");
+            s.Enable(ViewCommand.LaterBookmark, review.After != null, "No later bookmark.");
+            s.Enable(ViewCommand.JumpBookmark, review.CanJump, review.JumpIssue);
+        }
+
         internal static void Overlay(Surface s, CapturePanel model)
         {
+            var live = s.Element<TextBlock>("LivePhase");
+            live.Visibility = model.OverlayPhase.HasValue ? Visibility.Visible : Visibility.Collapsed;
+            if (model.OverlayPhase is PhaseStart phase)
+                live.Text = $"{phase.Id}    {model.PhaseSeconds:0.0} s    ·    Depth {phase.Depth}\n{phase.Marker.Label}";
+            else live.Text = "";
             var views = model.Views;
             var plot = views.Plot;
             s.Label("Fps", "Game FPS   " + Number(views.LastSecond.Fps));

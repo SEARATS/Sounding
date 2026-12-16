@@ -132,10 +132,10 @@ namespace Sounding
             private long cursorTicks, cursorSegment, countedThrough;
             internal long OwnSegments, Retained, OwnRetained;
 
-            internal Window(InvestigationPhase phase, long through, long segment, ulong observed)
+            internal Window(InvestigationPhase phase, long through, long segment, ulong observed, PhaseTotals totals)
             {
                 this = default;
-                Totals = phase.Own.Copy();
+                Totals = totals;
                 cursorTicks = phase.Start.Marker.Ticks;
                 cursorSegment = phase.Start.Marker.Segment;
                 End = phase.EndTicks ?? through;
@@ -163,6 +163,50 @@ namespace Sounding
             }
         }
 
+        // Review reduces just the displayed scope. Work buffers belong to the panel,
+        // never to a sealed export or a checkpoint being written on another thread.
+        internal static ScopeStatistics Review(CaptureHistory history, ulong frequency, long cutoff, long segment,
+            int number, bool exclusive, PhaseTotals totals, ulong[] work, long retained)
+        {
+            var phases = history.Phases;
+            var observed = history.TotalTicks;
+            var phase = number == 0 ? null : phases[number - 1];
+            var source = phase?.Own ?? history.Measurements.Totals;
+            totals.Frames = source.Frames;
+            source.Memory.CopyTo(totals.Memory, 0);
+            long after = history.StartTicks;
+            ulong elapsed = unchecked((ulong)(cutoff - after)), gaps = elapsed - observed;
+            int last = phases.Count;
+            FramePercentiles ranks = default;
+            if (phase != null)
+            {
+                after = phase.Start.Marker.Ticks;
+                var window = new Window(phase, cutoff, segment, observed, totals);
+                if (phase.EndTicks.HasValue) last = phase.LastDescendant;
+                for (int i = number; i < last; i++)
+                {
+                    var child = phases[i];
+                    if (!exclusive) totals.Include(child.Own);
+                    else if (child.Parent == number)
+                        window.Skip(child.Start, new Window(child, cutoff, segment, observed, child.Own));
+                }
+                elapsed = window.Elapsed - window.ChildElapsed;
+                gaps = window.Gaps - window.ChildGaps;
+                window.CountThrough(window.End, window.Segment);
+                segment = exclusive ? window.OwnSegments : window.Segment - phase.Start.Marker.Segment + 1;
+                if (exclusive) last = number;
+                if (phase.EndTicks.HasValue)
+                {
+                    var saved = exclusive ? phase.ExclusiveRanks : phase.InclusiveRanks;
+                    ranks = saved.Result(totals.Frames.Valid, phase.Closing.TiedFrame(number, last));
+                }
+            }
+            if (!ranks.Complete)
+                ranks = retained == 0 ? default : CompletedRanks.Read(history.Frames, work, number, last, after)
+                    .Result(totals.Frames.Valid);
+            return new ScopeStatistics(totals, frequency, elapsed, gaps, segment, ranks, retained);
+        }
+
         internal PhaseSnapshot(CaptureHistory history, ulong frequency, long cutoff, long segment)
         {
             CutoffTicks = cutoff;
@@ -181,7 +225,7 @@ namespace Sounding
             for (int i = 0; i < rows.Length; i++)
             {
                 var phase = phases[i];
-                windows[i] = new Window(phase, cutoff, segment, total.Frames.Ticks);
+                windows[i] = new Window(phase, cutoff, segment, total.Frames.Ticks, phase.Own.Copy());
                 if (phase.Parent != 0) windows[phase.Parent - 1].Skip(phase.Start, windows[i]);
             }
             // Completed ranks can outlive the raw ring. Count retained observations

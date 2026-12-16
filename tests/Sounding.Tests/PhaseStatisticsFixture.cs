@@ -43,7 +43,12 @@ internal static class PhaseStatisticsFixture
             try
             {
                 Check(Session.Stop(), "Failed to stop accounting fixture.");
-                var actual = CaptureReader.Open(Save(Session, root, selection: null)).Phases;
+                var recovered = RecordingRecovery.Open(Save(Session, root, selection: null));
+                var actual = recovered.Final!.Phases;
+                var disk = OfflineReview.Open(recovered);
+                var panel = new CapturePanel();
+                var live = panel.Review;
+                live.Refresh(Session, panel.Views, true);
                 Check(actual.Count == expected.Count, "Changed phase count.");
                 for (int i = 0; i < actual.Count; i++)
                 {
@@ -53,6 +58,28 @@ internal static class PhaseStatisticsFixture
                         a.ThroughTicks == b.ThroughTicks && a.ThroughSegment == b.ThroughSegment, "Changed boundary.");
                     Compare(a.Inclusive, b.Inclusive);
                     Compare(a.Exclusive, b.Exclusive);
+                    foreach (var model in new[] { live, disk })
+                    {
+                        Select(ViewCommand.SelectPhase, a.Start.Id);
+                        if (model.Exclusive) Select(ViewCommand.Scope);
+                        Compare(model.Statistics!.Value, b.Inclusive);
+                        Select(ViewCommand.Scope);
+                        Compare(model.Statistics!.Value, b.Exclusive);
+
+                        void Select(ViewCommand command, string? id = null)
+                        {
+                            if (model == disk) Check(model.Inspect(command, id), "Offline review command failed.");
+                            else
+                            {
+                                Check(model.Choose(command, id), "Frozen review command failed.");
+                                model.Refresh(Session, panel.Views, true);
+                            }
+                        }
+                    }
+                    foreach (int budget in new[] { 30, 60, 120 })
+                        Check(ReviewText.Measurements(live, budget) == ReviewText.Measurements(disk, budget) &&
+                            ReviewText.Memory(live) == ReviewText.Memory(disk) && live.Slowest == disk.Slowest &&
+                            live.SelectedFrame == disk.SelectedFrame, "Frozen and reopened presentation differ.");
                 }
             }
             finally { Directory.Delete(root, true); }
@@ -61,7 +88,11 @@ internal static class PhaseStatisticsFixture
             {
                 Check(a.ElapsedTicks == b.ElapsedTicks && a.GapTicks == b.GapTicks && a.Segments == b.Segments &&
                     a.RetainedFrames == b.RetainedFrames && a.Percentiles.Equals(b.Percentiles) &&
-                    a.CopyTotals().Frames.Equals(b.CopyTotals().Frames), "Changed frame accounting on reopen.");
+                    a.CopyTotals().Frames.Equals(b.CopyTotals().Frames),
+                    $"Frame accounting changed. Actual vs expected ticks {a.ElapsedTicks}/{b.ElapsedTicks}, " +
+                    $"gaps {a.GapTicks}/{b.GapTicks}, segments {a.Segments}/{b.Segments}, " +
+                    $"frames {a.Frames}/{b.Frames}, retained {a.RetainedFrames}/{b.RetainedFrames}, " +
+                    $"and ranks {a.Percentiles.Count}/{b.Percentiles.Count}.");
                 for (var metric = Metric.GcUsed; metric <= Metric.WorkingSet; metric++)
                 {
                     var x = a.Memory(metric);
