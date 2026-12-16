@@ -21,6 +21,28 @@ While idle, click **Freeze on hitch** to switch to **Continuous**. Click again t
 
 The panel shows the best available game context beside the recording number. Use a short, nonpersonal scenario override for checkpoints and final export if needed. To disable automatic detection, set `DetectScenario = false` under `[Recording]` in Sounding’s configuration before launching.
 
+### Name a recording and mark phases
+
+Open the panel with **Ctrl+Shift+F9**. On **Capture**, leave either name blank to use its generated reference. A session name lasts through successive captures. A capture name lasts for one recording. Each accepts up to 64 characters. Avoid paths, personal details, and line breaks. After Arm, check the destination preview. Hover to see the full path, any checkpoint folder, and whether Sounding shortened the names to fit. The full descriptions stay in the recording.
+
+The first checkpoint or export attempt locks both names and the destination, even if the write fails. A skipped checkpoint leaves them editable. Correct any invalid field before the next checkpoint. Without an attempt, you can still rename a frozen capture before exporting. Finish keeps the session name and clears the capture name.
+
+**Auto scenario** changes the saved detection preference while idle. With detection on, compare the starting and current contexts. A scenario override of up to 128 characters leaves the original context and subsequent changes intact. Clear it to use detection again. **Waiting for clock** means the briefing still reports the previous mission’s paused time.
+
+On **Phases**, prepare a label, a category, and an opening note. Select **Begin phase** or press **Ctrl+Shift+B**. The shortcut can generate a label when the field is blank. Begin clears the label and opening note and keeps the category. **Add bookmark** or **Ctrl+Shift+M** records a point using the prepared fields. Type a separate closing note and press **Ctrl+Shift+E** to end the innermost phase. The stack shows the active path, elapsed time, depth, and remaining phase count. One recording allows 256 phases with up to eight open at once.
+
+Shortcuts also work with the panel closed. Release the keys before another command. Leave the text field first. To change either phase shortcut, edit its letter under `[Controls]` in `BepInEx/config/dev.sewerlabs.sounding.cfg` before launch. Use distinct letters A–Z except M, S, and D. Set either value to `None` to disable just that shortcut.
+
+```ini
+[Controls]
+BeginPhaseKey = B
+EndPhaseKey = E
+```
+
+If you use Pop-Out, return the panel to the main screen before pausing. In one Proton campaign test, the panel was invisible after resuming with it still popped out. It reappeared in the next mission. [Recovery check](../verification/planned-tests.md#open-cases-and-evidence)
+
+During External Control you can inspect the recording and change tabs. To take over the current recording, select **Take Manual Control**, check the reference, and confirm. Active phases stay open.
+
 ### Recording numbers in the development build
 
 The panel starts at **Unassigned**. Your first recording gets a short reference such as `S0042-C0001`. The next recording in that session gets `S0042-C0002`, even if you canceled the first. Gaps are normal. Current exports use the short reference in the folder name and keep the full identifiers in the manifest.

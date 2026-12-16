@@ -21,9 +21,9 @@ Use this walkthrough with the [verified Milestone 1 build](../verification/miles
 
 > **Protect an unsaved baseline recording.** In M1, pressing Arm again during sampling cancels it. Finish and Discard can release unsaved frozen data. Avoid **Ctrl+Shift+D** unless you intend to lose that recording. In the [Milestone 2 development build](../building.md#check-shared-command-execution), Arm works only when idle, Finish requires successful publication, and Cancel and Discard always ask for confirmation.
 
-## Record a longer session in a planned M2 build
+## Record a longer session in the M2 development build
 
-On **Capture**, select **continuous** so hitches leave markers while recording continues. Name the recording and arm once. Use **Ctrl+Shift+B** to begin an interval, **Ctrl+Shift+M** to note a hitch, and **Ctrl+Shift+E** to end the interval. Stop near the event. Review the interval under **Phases**, export, save any edits, and Finish. Check the result with `sounding-cli inspect --capture S0042-C0003` using the reference you received. Arm again for another attempt in this session.
+On **Capture**, select **continuous** so hitches leave markers while recording continues. Name the recording and arm once. Use **Ctrl+Shift+B** to begin an interval, **Ctrl+Shift+M** to note a hitch, and **Ctrl+Shift+E** to end the interval. Stop near the event. On **Capture**, check the destination, export, and select **Finish** when the recording is saved. [Phase review, annotation editing, and the CLI](../implementation-plan.md) are still planned. Arm again for another attempt in this session.
 
 For a long investigation, enable checkpoints before arming. They preserve summaries if the process ends unexpectedly. Save the final recording to retain available individual frames. [Complete recorder instructions](user-guide.md#record-a-session)
 

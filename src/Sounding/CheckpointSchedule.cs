@@ -106,7 +106,7 @@ namespace Sounding
             Skipped += due - last - 1;
             last = due;
             Version++;
-            if (Busy || !CaptureWriter.TryReserve())
+            if (Busy || session.DescriptionError != null || !CaptureWriter.TryReserve())
             {
                 Skipped++;
                 return;

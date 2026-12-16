@@ -7,7 +7,9 @@ namespace Sounding
     {
         internal static NativeWindows? Last;
         internal Action<ViewCommand, Guid> Click => queue;
-        internal string? Scenario => null;
+        internal bool Editing { get; set; }
+        internal string? PaintedPhase => null;
+        internal void ReadEdits(CapturePanel model, CaptureSession session) { }
         internal void Paint(CapturePanel model, CaptureSession session, CaptureView due) { _ = config; Last = this; }
         internal void Reset() { }
         internal void Abandon() { }
@@ -65,7 +67,7 @@ namespace UnityEngine
 
 namespace UnityEngine.InputSystem
 {
-    internal enum Key { F1 = 1, M = 20, S, D }
+    internal enum Key { F1 = 1, A = 20, B, D = 23, E, M = 32, S = 38 }
     internal sealed class Keyboard
     {
         public static Keyboard current { get; } = new();
@@ -115,6 +117,22 @@ namespace UnityEngine.SceneManagement
     }
     internal enum LoadSceneMode { Single, Additive }
     internal readonly struct Scene { public bool isLoaded => SceneManager.InMission; }
+}
+
+namespace SeapowerUI
+{
+    internal sealed class MissionEditorView
+    {
+        internal bool IsLoaded { get; set; }
+    }
+
+    internal sealed class WindowHostManager
+    {
+        internal static bool InstanceExists(bool create) => Instance.CurrentHost != null;
+        internal static WindowHostManager Instance { get; } = new();
+        internal WindowHostManager? CurrentHost { get; set; }
+        internal object? AssociatedObject { get; set; }
+    }
 }
 
 namespace SeapowerUI.ViewModels

@@ -34,7 +34,7 @@ namespace Sounding
     }
 
     // The main thread owns transitions. All captures in this session share one clock.
-    internal sealed class CaptureSession : IDisposable
+    internal sealed partial class CaptureSession : IDisposable
     {
         private readonly Action<CaptureSampling>? attach;
         private CaptureSampling? sampling;
@@ -150,6 +150,7 @@ namespace Sounding
             StartCapture(true, mode, checkpoints, sessionName, captureName);
             Controller = controller;
             ControllerName = controllerName;
+            DescriptionError = null;
             History!.SessionName = SessionName = sessionName ?? SessionName;
             History.CaptureName = CaptureName = captureName;
             History.Scenario = Scenario = scenario;
@@ -179,6 +180,7 @@ namespace Sounding
         {
             Controller = null;
             ControllerName = CaptureName = Scenario = null;
+            DescriptionError = null;
             Destination = planned = null;
             Checkpoints = null;
             Takeover = null;
@@ -215,14 +217,14 @@ namespace Sounding
 
         private ScenarioContext Detect()
         {
-            if (detect == null) return new ScenarioContext(ScenarioKind.Disabled);
+            if (!DetectionEnabled || detect == null) return new ScenarioContext(ScenarioKind.Disabled);
             try { return detect(); }
             catch (Exception) { return default; }
         }
 
         internal void PollScenario()
         {
-            if (!IsSampling || detect == null) return;
+            if (!IsSampling || !DetectionEnabled || detect == null) return;
             var context = Detect();
             if (!context.Confirmed) return;
             long now = Clock.ReadTicks();
@@ -260,6 +262,7 @@ namespace Sounding
             // Finish reservation before reading the recording start tick or attaching any sampling callbacks.
             if (checkpoints.Enabled && (InstallationRoot == null || !checkpoints.Fits(Clock.ReadTicks(), Clock.Frequency)))
                 throw new ArgumentOutOfRangeException(nameof(checkpoints), CheckpointOptions.Guidance);
+            if (!automated) captureName = CaptureName;
             var reservation = Allocate(automated);
             var reference = reservation.CaptureReference(nextCapture);
             planned = null;
@@ -281,7 +284,10 @@ namespace Sounding
             if (checkpoints.Enabled && !checkpoints.Fits(first.StartTicks, Clock.Frequency))
                 throw new ArgumentOutOfRangeException(nameof(checkpoints), CheckpointOptions.Guidance);
             Mode = mode;
-            History = new CaptureHistory(first, Clock.Frequency, mode, Detect()) { SessionName = SessionName };
+            History = new CaptureHistory(first, Clock.Frequency, mode, Detect())
+            {
+                SessionName = SessionName, CaptureName = captureName, Scenario = automated ? null : Scenario
+            };
             CurrentSegment = first;
             generation = nextGeneration;
             lastHeartbeat = null;
@@ -347,6 +353,15 @@ namespace Sounding
             if (CompleteTail(now)) return false;
             if (kind == MarkerKind.Manual) History!.Bookmark(now, Clock.Frequency);
             else History!.Mark(now, kind);
+            return true;
+        }
+
+        internal bool ManualBookmark(Guid target, string? label, string? category, string note)
+        {
+            if (!IsSampling || External || target != CaptureId) return false;
+            long now = Clock.ReadTicks();
+            if (CompleteTail(now)) return false;
+            History!.Bookmark(now, Clock.Frequency, label, category, note);
             return true;
         }
 

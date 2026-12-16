@@ -28,10 +28,10 @@ namespace Sounding
         private bool bindKeel;
         private Task<MissionBinding>? mission;
         private float nextScenarioCheck;
-        private bool detectScenario;
+        private char? beginKey, endKey;
+        private string? pendingEnd;
         private FrameHeartbeat? heartbeat;
-        private Shortcut held;
-        private enum Shortcut { None, Panel, Arm, Mark, Stop, Discard, Conflict }
+        private ShortcutGate shortcuts = new ShortcutGate();
 
         private void OnEnable()
         {
@@ -40,7 +40,7 @@ namespace Sounding
             // Resolve once on the first LateUpdate, after loader initialization.
             bindKeel = true;
             nextStartupCheck = 0;
-            held = Shortcut.None;
+            shortcuts = new ShortcutGate();
             pending = ViewCommand.None;
             uiFailed = false;
         }
@@ -85,8 +85,22 @@ namespace Sounding
                 Logger.LogWarning("Both Sounding External Control flags were supplied. External Control is disabled.");
             Logger.LogInfo($"Sounding External Control saved={controlSettings.Saved}, effective={controlSettings.Enabled}, " +
                 $"override={controlSettings.Override ?? "none"}.");
-            detectScenario = Config.Bind("Recording", "DetectScenario", true,
-                "Detect the current game context and localized mission title during recording.").Value;
+            beginKey = Binding("BeginPhaseKey", "B");
+            endKey = Binding("EndPhaseKey", "E");
+            if (beginKey != null && beginKey == endKey)
+                Logger.LogWarning("Begin and End use the same key. Choose distinct phase shortcuts.");
+            char? Binding(string name, string fallback)
+            {
+                string value = Config.Bind("Controls", name, fallback,
+                    "Letter to press with Ctrl+Shift. Use A-Z excluding M, S, and D, or None to disable.").Value;
+                char? key = ShortcutGate.Binding(value);
+                if (key == null && !string.IsNullOrEmpty(value) && !value.Equals("None", StringComparison.OrdinalIgnoreCase))
+                    Logger.LogWarning(name + " disabled. Choose a valid letter or None.");
+                return key;
+            }
+
+            var detection = Config.Bind("Recording", "DetectScenario", true,
+                "Detect the current game context and localized mission title during recording.");
             session = new StartupSession(() =>
             {
                 var scripts = typeof(MenuSystemViewModel).Assembly;
@@ -97,13 +111,14 @@ namespace Sounding
                 Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations).");
             }, attach: Attach, sessionId: sessionId, reserve: new SessionAllocator(Paths.BepInExRootPath).Reserve,
                 warn: message => Logger.LogWarning(message),
-                detect: detectScenario ? () => RetailScenario.Read(mission) : (Func<ScenarioContext>?)null);
+                detect: () => RetailScenario.Read(mission));
+            session.Captures.DetectionEnabled = detection.Value;
+            session.Captures.SaveDetection = enabled => detection.Value = enabled;
             if (System.IO.Path.IsPathFullyQualified(Paths.BepInExRootPath))
                 session.Captures.InstallationRoot = Paths.BepInExRootPath;
             var format = Config.Bind("Storage", "CaptureFormat", CaptureFormat.Compressed,
                 "Save final recordings as a Compressed ZIP or an Uncompressed directory. Checkpoints stay in directories.");
             session.Captures.ReadFormat = () => format.Value;
-            session.Captures.ReadManualScenario = () => windows?.Scenario ?? panel?.Scenario;
             string interval = Config.Bind("Recording", "CheckpointInterval", "",
                 "Manual checkpoint interval in whole seconds, at least 30. Leave both settings blank to disable.").Value;
             string limit = Config.Bind("Recording", "CheckpointLimit", "",
@@ -152,17 +167,31 @@ namespace Sounding
 
         private void Update() => heartbeat?.Update();
 
-        private Shortcut ReadShortcut()
+        private bool ReadShortcut(out ViewCommand command)
         {
             var keyboard = Keyboard.current;
-            if (keyboard == null || !keyboard.ctrlKey.isPressed || !keyboard.shiftKey.isPressed)
-                return Shortcut.None;
-            var command = keyboard[Key.F1 + (armFunctionKey!.Value - 1)].isPressed ? Shortcut.Arm : Shortcut.None;
-            if (keyboard[Key.F1 + PanelKey - 1].isPressed) command = command == Shortcut.None ? Shortcut.Panel : Shortcut.Conflict;
-            if (keyboard[Key.M].isPressed) command = command == Shortcut.None ? Shortcut.Mark : Shortcut.Conflict;
-            if (keyboard[Key.S].isPressed) command = command == Shortcut.None ? Shortcut.Stop : Shortcut.Conflict;
-            if (keyboard[Key.D].isPressed) command = command == Shortcut.None ? Shortcut.Discard : Shortcut.Conflict;
-            return command;
+            var found = ViewCommand.None;
+            bool conflict = false;
+            if (keyboard != null && keyboard.ctrlKey.isPressed && keyboard.shiftKey.isPressed)
+            {
+                Check(Key.F1 + armFunctionKey!.Value - 1, ViewCommand.Arm);
+                Check(Key.F1 + PanelKey - 1, ViewCommand.Panel);
+                Check(Key.M, ViewCommand.Mark);
+                Check(Key.S, ViewCommand.Stop);
+                Check(Key.D, ViewCommand.Discard);
+                if (beginKey is char begin) Check(Key.A + (begin - 'A'), ViewCommand.BeginPhase);
+                if (endKey is char end) Check(Key.A + (end - 'A'), ViewCommand.EndPhase);
+            }
+            command = found;
+            return shortcuts.Press(found, conflict, found != ViewCommand.None && Application.isFocused,
+                found != ViewCommand.None && windows?.Editing == true);
+
+            void Check(Key key, ViewCommand action)
+            {
+                if (!keyboard![key].isPressed) return;
+                if (found != ViewCommand.None) conflict = true;
+                found = action;
+            }
         }
 
         private void LateUpdate()
@@ -172,10 +201,15 @@ namespace Sounding
                 return;
 
             session.Captures.PollTail();
-            if (detectScenario && session.Captures.IsSampling && Time.unscaledTime >= nextScenarioCheck)
+            if (session.Captures.DetectionEnabled && session.Captures.IsSampling && Time.unscaledTime >= nextScenarioCheck)
             {
                 nextScenarioCheck = Time.unscaledTime + 0.25f;
                 session.Captures.PollScenario();
+            }
+            if (panel != null)
+            {
+                panel.SyncDescriptions(session.Captures);
+                windows?.ReadEdits(panel, session.Captures);
             }
             HandleInput();
             if (control != null && session != null) control.Tick(session.Captures, Time.unscaledTime);
@@ -189,6 +223,7 @@ namespace Sounding
             if (pending != ViewCommand.None) return;
             pending = action;
             pendingTarget = target;
+            pendingEnd = action == ViewCommand.EndPhase ? windows?.PaintedPhase : null;
         }
 
         private void RefreshWindows()
@@ -206,7 +241,14 @@ namespace Sounding
                 panel.ControlNotice = control?.Notice;
                 var due = panel.Refresh(captures);
                 if (due == CaptureView.None) return;
-                windows ??= new NativeWindows(Config, Queue);
+                if (windows == null)
+                {
+                    panel.BeginHint = KeyHint(beginKey) + "  ·  Blank label uses the next ID";
+                    panel.EndHint = KeyHint(endKey) + "  ·  Add bookmark with Ctrl+Shift+M";
+                    windows = new NativeWindows(Config, Queue);
+                }
+                string KeyHint(char? key) => key == null ? "Shortcut off" :
+                    beginKey == endKey ? "Key conflict" : "Ctrl+Shift+" + key;
                 windows.Paint(panel, captures, due);
             }
             catch (Exception error)
@@ -230,12 +272,9 @@ namespace Sounding
             if (session == null || readKeel == null) return;
             var action = pending;
             pending = ViewCommand.None;
-            var command = ReadShortcut();
-            bool pressed = held == Shortcut.None && command != Shortcut.None &&
-                command != Shortcut.Conflict && Application.isFocused;
-            held = command;
-            bool armPressed = pressed && command == Shortcut.Arm;
-            if (pressed) action = command == Shortcut.Panel ? ViewCommand.Panel : ViewCommand.None;
+            bool pressed = ReadShortcut(out var command);
+            bool armPressed = pressed && command == ViewCommand.Arm;
+            if (pressed) action = command == ViewCommand.Panel ? ViewCommand.Panel : ViewCommand.None;
             else if (action != ViewCommand.None) pressed = Application.isFocused;
 
             // Keel updates its report in Update. Read its state here before handling any Sounding input.
@@ -271,16 +310,19 @@ namespace Sounding
                             uiFailed = false;
                             panel.Views.PanelVisible = false;
                         }
-                        if (windows?.Scenario is string scenario) panel.Scenario = scenario;
                         if (action == ViewCommand.Reset) windows?.Reset();
-                        panel.Apply(action, pendingTarget, session, gate, Paths.BepInExRootPath);
+                        panel.Apply(action, pendingTarget, session, gate, Paths.BepInExRootPath, pendingEnd);
                     }
                     catch (Exception error) { Logger.LogWarning("Sounding control failed. " + error); }
                     return;
                 }
-                if (command == Shortcut.Mark && captures.Mark()) Logger.LogInfo("Sounding marker recorded.");
-                if (command == Shortcut.Stop && captures.Stop()) Logger.LogInfo("Sounding capture stopped.");
-                if (command == Shortcut.Discard && !captures.External && captures.State == CaptureState.Frozen)
+                if (command == ViewCommand.Mark || command == ViewCommand.BeginPhase || command == ViewCommand.EndPhase)
+                {
+                    panel ??= new CapturePanel();
+                    panel.Shortcut(command, captures);
+                }
+                if (command == ViewCommand.Stop && captures.Stop()) Logger.LogInfo("Sounding capture stopped.");
+                if (command == ViewCommand.Discard && !captures.External && captures.State == CaptureState.Frozen)
                 {
                     uiFailed = false;
                     panel ??= new CapturePanel();
