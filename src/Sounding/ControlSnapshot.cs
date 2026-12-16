@@ -43,6 +43,8 @@ namespace Sounding
         private readonly long transitions, totalFrames, lostEvents, lostBookmarks, lostFrames;
         private readonly bool shortPrehistory;
         private readonly long checkpointVersion;
+        private readonly int phaseVersion;
+        private readonly PhaseStart[] activePhases;
         private readonly CheckpointOptions checkpoints;
         private readonly bool checkpointWriting, sessionLocked, captureLocked;
         private readonly long? nextCheckpoint;
@@ -91,6 +93,8 @@ namespace Sounding
             generation = session.ExportGeneration;
             var frozen = session.Frozen;
             var history = session.History;
+            phaseVersion = history?.Phases.Version ?? 0;
+            activePhases = history?.Phases.Snapshot() ?? Array.Empty<PhaseStart>();
             mode = session.Mode;
             manualMode = session.ManualMode;
             initial = frozen?.InitialContext ?? history?.InitialContext;
@@ -161,6 +165,7 @@ namespace Sounding
         internal bool Matches(CaptureSession session) =>
             state == session.State && captureId == session.CaptureId && sessionRef == session.SessionRef &&
             controller == session.Controller && generation == session.ExportGeneration &&
+            phaseVersion == (session.History?.Phases.Version ?? 0) &&
             (destination != null) == (session.Frozen?.PublishedPath != null) && exportError == session.Frozen?.ExportError;
 
         internal byte[] Encode(ControlSettings settings, string keel, string game, string unity,
@@ -174,6 +179,13 @@ namespace Sounding
                 json.WriteEndObject();
             }
             return buffer.ToArray();
+        }
+
+        internal static void PhaseIdentity(Utf8JsonWriter json, PhaseStart phase)
+        {
+            json.WriteString("phase_id", phase.Id);
+            json.WriteString("parent_phase_id", phase.ParentId);
+            json.WriteNumber("depth", phase.Depth);
         }
 
         internal void Target(Utf8JsonWriter json)
@@ -258,6 +270,19 @@ namespace Sounding
             json.WriteNumber("bookmarks_overwritten", lostBookmarks);
             json.WriteNumber("hitches", hitches);
             json.WriteNumber("bookmarks", bookmarks);
+            json.WriteStartArray("active_phases");
+            foreach (var phase in activePhases)
+            {
+                json.WriteStartObject();
+                PhaseIdentity(json, phase);
+                json.WriteString("label", phase.Marker.Label);
+                json.WriteString("category", phase.Marker.Category);
+                json.WriteString("start_marker_ref", phase.Marker.Reference);
+                json.WriteNumber("start_segment", phase.Marker.Segment);
+                json.WriteNumber("start_elapsed_seconds", phase.Marker.Elapsed);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
             json.WriteString("completion", completion);
             json.WriteString("destination", destination);
             json.WriteString("export_error", exportError);
@@ -342,6 +367,8 @@ namespace Sounding
             json.WriteString("measurement", "frame_interval");
             if (detailed)
             {
+                json.WriteNumber("phase_capacity", PhaseHistory.Capacity);
+                json.WriteNumber("phase_depth_limit", PhaseHistory.DepthLimit);
                 json.WriteNumber("frame_capacity", CaptureHistory.FrameCapacity);
                 json.WriteNumber("bookmark_capacity", MarkerHistory.Capacity);
                 json.WriteNumber("automatic_event_capacity", MarkerHistory.Capacity);

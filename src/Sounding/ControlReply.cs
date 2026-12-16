@@ -13,6 +13,7 @@ namespace Sounding
         private readonly string outcome, message;
         private readonly string? reason, guidance;
         private readonly Bookmark? bookmark;
+        private readonly PhaseStart? phase;
         private readonly ControlSnapshot? released;
         private readonly double? cancelledDuration;
         private readonly int? native;
@@ -32,7 +33,8 @@ namespace Sounding
         internal ControlReply(ControlRequest request, ControlSnapshot snapshot, string message,
             string outcome = "succeeded", string? reason = null, string? guidance = null,
             Bookmark? bookmark = null, ControlSnapshot? released = null, int? native = null,
-            string? source = null, ControlReply? original = null, string? inferred = null, double? cancelledDuration = null)
+            string? source = null, ControlReply? original = null, string? inferred = null, double? cancelledDuration = null,
+            PhaseStart? phase = null)
         {
             Request = request;
             Snapshot = snapshot;
@@ -41,6 +43,7 @@ namespace Sounding
             this.reason = reason;
             this.guidance = guidance;
             this.bookmark = bookmark;
+            this.phase = phase;
             this.released = released;
             this.cancelledDuration = cancelledDuration;
             this.native = native;
@@ -109,6 +112,12 @@ namespace Sounding
             {
                 var mark = bookmark.Value;
                 Snapshot.Target(json);
+                if (phase.HasValue)
+                {
+                    ControlSnapshot.PhaseIdentity(json, phase.Value);
+                    json.WriteString("phase_action", Request.Phase == PhaseAction.Begin ? "begin" : "end");
+                    json.WriteNumber("segment", mark.Segment);
+                }
                 json.WriteString("marker_ref", mark.Reference);
                 json.WriteString("label", mark.Label);
                 json.WriteString("category", mark.Category);
