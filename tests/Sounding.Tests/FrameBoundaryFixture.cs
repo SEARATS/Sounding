@@ -160,6 +160,9 @@ internal static class FrameBoundaryFixture
         Press(Key.F1 + 7);
         if (!captures.IsTemporary || !plugin.Logger.Warnings.Any(w => w.Contains("TMP-")))
             throw new InvalidDataException("Unavailable installation state must warn and keep manual input usable.");
+        var first = captures.CaptureId;
+        Press(Key.F1 + 7);
+        if (!captures.IsSampling || captures.CaptureId != first) throw new InvalidDataException("Repeated Arm lost the active capture.");
         Report = true;
         Press(Key.S);
         Report = false;
@@ -178,12 +181,33 @@ internal static class FrameBoundaryFixture
             Press(Key.D);
             if (captures.State != CaptureState.Writing) throw new InvalidDataException("Discard interrupted writing.");
         }
+        Press(Key.F1 + 7);
+        Report = true;
+        Press(Key.D);
+        Report = false;
+        Application.Focused = false;
+        Press(Key.D);
+        Application.Focused = true;
+        if (captures.Frozen != frozen || ((CapturePanel?)typeof(Plugin).GetField("panel", flags)!.GetValue(plugin))?.Visible == true)
+            throw new InvalidDataException("Repeated Arm or a gated Discard affected the closed panel.");
         Press(Key.D);
         var panel = (CapturePanel)typeof(Plugin).GetField("panel", flags)!.GetValue(plugin)!;
         if (captures.State != CaptureState.Frozen || !panel.Views.PanelVisible || panel.Confirmation != ViewCommand.Discard)
             throw new InvalidDataException("Unsaved discard bypassed confirmation.");
         var queue = typeof(Plugin).GetMethod("Queue", flags)!.CreateDelegate<Action<ViewCommand, Guid>>(plugin);
-        queue(ViewCommand.Discard, frozen.LastSegment.CaptureId);
+        var firstPrompt = panel.ConfirmationId;
+        Press(Key.D);
+        if (panel.ConfirmationId != firstPrompt || captures.Frozen != frozen)
+            throw new InvalidDataException("Repeated or held Discard confirmed a prompt.");
+        queue(ViewCommand.Dismiss, firstPrompt);
+        update();
+        if (panel.Confirmation != ViewCommand.None || captures.Frozen != frozen)
+            throw new InvalidDataException("Refusing Discard lost the capture.");
+        Press(Key.D);
+        queue(ViewCommand.Confirm, firstPrompt);
+        update();
+        if (captures.Frozen != frozen) throw new InvalidDataException("A stale confirmation was accepted.");
+        queue(ViewCommand.Confirm, panel.ConfirmationId);
         update();
         Press(Key.F1 + 7);
         if (captures.CurrentSegment?.Generation != 2) throw new InvalidDataException("Could not re-arm.");

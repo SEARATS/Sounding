@@ -14,11 +14,9 @@ namespace Sounding
     {
         None,
         Armed,
-        Disarmed,
         WaitingForStartup,
         ReportOwnsInput,
         CaptureRetained,
-        CleanupRetried,
         Unreadable
     }
 
@@ -63,14 +61,6 @@ namespace Sounding
 
             if (!armPressed || Captures.External)
                 return ArmResult.None;
-
-            if (Captures.State == CaptureState.Closing)
-            {
-                Captures.RetryCleanup();
-                return ArmResult.CleanupRetried;
-            }
-            if (Captures.Cancel())
-                return ArmResult.Disarmed;
 
             if (Captures.State != CaptureState.Idle)
                 return ArmResult.CaptureRetained;

@@ -122,7 +122,17 @@ namespace Sounding
         {
             string guidance = reason switch
             {
-                "publication_required" => "Publish with Stop before Finish, or take manual control to discard.",
+                "publication_required" => "Publish with Export or Stop before Finish, or confirm Discard to release unsaved data.",
+                "invalid_recorder_state" when request.Command == "cancel" && Current.State == "frozen" =>
+                    "The capture is already frozen. Use Export to save it or confirm Discard.",
+                "invalid_recorder_state" when request.Command == "discard" && (Current.State == "armed" || Current.State == "tail") =>
+                    "Use Cancel to abandon an active recording.",
+                "invalid_recorder_state" when request.Command == "export" =>
+                    "Export requires a frozen recording. To stop and publish an active recording, use Stop.",
+                "invalid_recorder_state" when request.Command == "finish" && (Current.State == "armed" || Current.State == "tail") =>
+                    "Stop and publish the recording, or confirm Cancel.",
+                "invalid_parameters" when (request.Command == "cancel" || request.Command == "discard") && !request.Confirmed =>
+                    "Confirm the selected recording explicitly before submitting this command.",
                 "recorder_not_ready" => "Select freeze-on-hitch explicitly. Continuous recording is unavailable.",
                 "manual_control_active" => "Use the in-game controls for this recording.",
                 "session_name_locked" => "Keep the current session name.",
@@ -144,6 +154,7 @@ namespace Sounding
 
         private ControlReply? Check(ControlRequest request, CaptureSession session)
         {
+            if (request.Session != session.Id) return Reject(request, "session_mismatch");
             if (request.Expires <= clock()) return Reject(request, "request_expired", "expired");
             if (request.Observer) return null;
             if (request.Expected != Current.Revision) return Reject(request, "state_revision_mismatch");
@@ -155,14 +166,27 @@ namespace Sounding
                 return null;
             }
             if (session.State == CaptureState.Idle) return Reject(request, "invalid_recorder_state");
+            if ((request.Command == "cancel" || request.Command == "discard") && !request.Confirmed)
+                return Reject(request, "invalid_parameters");
             if (request.Capture == null || request.Capture != session.CaptureId) return Reject(request, "capture_mismatch");
             if (!session.External) return Reject(request, "manual_control_active");
             if (request.Controller != session.Controller) return Reject(request, "controller_mismatch");
             if (session.State == CaptureState.Closing) return Reject(request, "finalization_in_progress", "busy");
             if (publication != null || session.State == CaptureState.Writing)
-                return request.Command == "stop" ? Reject(request, "export_in_progress", "busy") : Reject(request, "invalid_recorder_state");
-            if (request.Command == "mark" && !session.IsSampling ||
-                request.Command == "finish" && session.State != CaptureState.Frozen) return Reject(request, "invalid_recorder_state");
+                return request.Command == "stop" || request.Command == "freeze" || request.Command == "export"
+                    ? Reject(request, "export_in_progress", "busy") : Reject(request, "invalid_recorder_state");
+            bool eligible = request.Command switch
+            {
+                "cancel" => session.IsSampling,
+                "mark" => session.IsSampling,
+                "export" => session.State == CaptureState.Frozen,
+                "finish" => session.State == CaptureState.Frozen,
+                "discard" => session.State == CaptureState.Frozen,
+                "freeze" => session.IsSampling || session.State == CaptureState.Frozen,
+                "stop" => session.IsSampling || session.State == CaptureState.Frozen,
+                _ => false
+            };
+            if (!eligible) return Reject(request, "invalid_recorder_state");
             if (request.Command == "finish" && session.Frozen!.PublishedPath == null) return Reject(request, "publication_required");
             return null;
         }
@@ -174,13 +198,7 @@ namespace Sounding
             if (request.Observer) return error ?? new ControlReply(request,
                 new ControlSnapshot(session, Current.Revision), "Live recorder observation.");
             if (Pending != request) throw new InvalidOperationException();
-            if (error != null)
-            {
-                Pending = null;
-                refusal = error;
-                return error;
-            }
-            retained = null;
+            if (error != null) return Refuse(error);
             try
             {
                 switch (request.Command)
@@ -194,22 +212,48 @@ namespace Sounding
                         var mark = session.MarkControlled(request.Controller, request.Capture!.Value, request.Label,
                             request.Category, request.Note, request.Created, request.Received);
                         Observe(session);
-                        return Complete(mark.HasValue ? new ControlReply(request, Current, "Bookmark inserted.", bookmark: mark)
-                            : Reject(request, "invalid_recorder_state"));
+                        return mark.HasValue ? Complete(new ControlReply(request, Current, "Bookmark inserted.", bookmark: mark))
+                            : Refuse(Reject(request, "invalid_recorder_state"));
+                    case "freeze":
+                        if (session.State == CaptureState.Armed)
+                            session.Freeze(request.Controller);
+                        else if (session.State == CaptureState.Tail)
+                            session.PollTail();
+                        Observe(session);
+                        return Complete(new ControlReply(request, new ControlSnapshot(session, Current.Revision),
+                            session.State == CaptureState.Tail ? "Recording tail in progress." : "Recording already frozen."));
                     case "stop":
-                        if (session.IsSampling) session.Stop(request.Controller);
+                    case "export":
+                        // Export must never cause a cutoff, even though the writer is shared.
+                        if (request.Command == "stop" && session.IsSampling) session.Stop(request.Controller);
+                        retained = null;
                         var frozen = session.Frozen!;
                         validating = frozen.PublishedPath != null;
                         publication = validating ? Validate(frozen, frozen.PublishedPath!) :
                             writer.ExportAsync(session, request.Capture!.Value, root, "Unspecified", controller: request.Controller);
                         Observe(session);
                         return null;
+                    case "cancel":
+                    case "discard":
                     case "finish":
                         var released = Current;
-                        if (!session.Finish(request.Capture!.Value, request.Controller))
-                            return Complete(Reject(request, "invalid_recorder_state"));
+                        double elapsed = 0;
+                        bool success = request.Command switch
+                        {
+                            "cancel" => session.Cancel(request.Controller, out elapsed),
+                            "discard" => session.Discard(request.Capture!.Value, request.Controller),
+                            _ => session.Finish(request.Capture!.Value, request.Controller)
+                        };
                         Observe(session);
-                        return Complete(new ControlReply(request, Current, "Recording released.", released: released));
+                        if (!success) return Refuse(Reject(request, "invalid_recorder_state"));
+                        string message = request.Command switch
+                        {
+                            "cancel" => "Recording cancelled without a final export.",
+                            "discard" => "Recording discarded. Saved files are unchanged.",
+                            _ => "Recording released."
+                        };
+                        return Complete(new ControlReply(request, Current, message, released: released,
+                            cancelledDuration: request.Command == "cancel" ? elapsed : (double?)null));
                     default: return Complete(Reject(request, "unknown_command"));
                 }
             }
@@ -248,6 +292,15 @@ namespace Sounding
             string reason = validating && failure is InvalidDataException ? "publication_mismatch" :
                 SessionAllocationException.StorageReason(failure);
             return Complete(Reject(Pending!, reason, "failed", failure.HResult));
+        }
+
+        // Eligibility can change at the monotonic cutoff even after the revision check.
+        // A refusal does not supersede the last accepted mutation.
+        private ControlReply Refuse(ControlReply reply)
+        {
+            Pending = null;
+            refusal = reply;
+            return reply;
         }
 
         private ControlReply Complete(ControlReply reply)

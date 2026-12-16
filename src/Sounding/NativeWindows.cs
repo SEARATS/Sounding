@@ -108,7 +108,9 @@ namespace Sounding
             if (overlay?.Detached == false) ViewContent.Overlay(overlay, model);
             if (panel?.Detached == false)
             {
-                model.Scenario = panel.Scenario;
+                if (panel.PreviousTarget != Guid.Empty && panel.PreviousTarget != panel.Target)
+                    panel.Element<TextBox>("Scenario").Text = model.Scenario;
+                else model.Scenario = panel.Scenario;
                 ViewContent.Panel(panel, model, session);
             }
 
@@ -146,6 +148,7 @@ namespace Sounding
                         fallback!.Children.Add(surface.Window);
                     }
                 }
+                surface.PreviousTarget = surface.Target;
                 surface.Target = CapturePanel.Identity(session);
                 surface.Show(model.Placing, bounds, IsAway(surface));
             }
@@ -269,7 +272,7 @@ namespace Sounding
     {
         internal readonly Window Window;
         internal object Item { get; private set; }
-        internal Guid Target;
+        internal Guid Target, PreviousTarget, ConfirmationId;
         private readonly FrameworkElement root;
         private readonly ViewPlacement placement;
         private float hostWidth, hostHeight, windowHeight;
@@ -437,7 +440,12 @@ namespace Sounding
             args.Handled = true;
             if (Detached || !visible) return;
             for (int i = 1; i < buttons.Length; i++)
-                if (buttons[i] == sender as Button) { queue?.Invoke((ViewCommand)i, Target); return; }
+            {
+                if (buttons[i] != sender as Button) continue;
+                var command = (ViewCommand)i;
+                queue?.Invoke(command, command == ViewCommand.Confirm || command == ViewCommand.Dismiss ? ConfirmationId : Target);
+                return;
+            }
         }
 
         internal void InitializePosition(FrameworkElement bounds)

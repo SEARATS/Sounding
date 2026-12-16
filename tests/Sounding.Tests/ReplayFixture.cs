@@ -66,9 +66,15 @@ internal sealed class ReplayFixture : IDisposable
                 }
                 prior = first.Lifecycle();
             }
-            using var restarted = new ReplayFixture(root);
-            restarted.Tick();
-            restarted.Recovery(prior);
+            using (var restarted = new ReplayFixture(root))
+            {
+                restarted.Tick();
+                restarted.Recovery(prior);
+            }
+            using (var actions = new ReplayFixture(Directory.CreateDirectory(Path.Combine(root, "actions")).FullName))
+                actions.TailActions();
+            using (var exports = new ReplayFixture(Directory.CreateDirectory(Path.Combine(root, "export")).FullName))
+                exports.ExplicitExport();
             Console.WriteLine("PASS deterministic replay, sequencing, recovery, and lost acknowledgements");
         }
         finally { Directory.Delete(root, true); }
@@ -118,13 +124,14 @@ internal sealed class ReplayFixture : IDisposable
             Epoch.AddSeconds(now + 10), parameters ?? new { });
     }
 
-    private void Tick(double seconds = .25)
+    private void Tick(double seconds = .125)
     {
         now += seconds;
         var before = session.State;
+        session.PollTail();
         control.Tick(session, now);
         control.Complete(now);
-        if (before == CaptureState.Frozen && session.State == CaptureState.Idle) releases++;
+        if (before != CaptureState.Idle && session.State == CaptureState.Idle) releases++;
     }
 
     private void Until(Func<bool> done, string step)
@@ -263,9 +270,9 @@ internal sealed class ReplayFixture : IDisposable
         Check(session.History!.Bookmarks.Count == 1 &&
             marked.Body.GetProperty("result").GetProperty("marker_ref").GetString() == "M0001",
             "A retry inserted another bookmark.");
-        FailedStop();
+        FailedPublication("stop");
         var frozen = Revision;
-        var success = BeginStop();
+        var success = BeginPublication("stop");
         Recover(success, "active_request", "in_progress", "operation_in_progress");
         Reject(New("stop"), "export_in_progress", outcome: "busy");
         var finishDuringWrite = New("finish");
@@ -316,27 +323,27 @@ internal sealed class ReplayFixture : IDisposable
         return start;
     }
 
-    private Request BeginStop()
+    private Request BeginPublication(string command)
     {
-        var stop = New("stop");
+        var request = New(command);
         var state = session.State;
-        Send(stop);
-        Until(() => !File.Exists(slot), "Stop admission");
-        Check(Snapshot.GetProperty("pending_operation").GetProperty("request_guid").GetGuid() == stop.Id &&
-            session.State == state && writer == null && Next == stop.Sequence + 1, "Stop ran before visible admission.");
+        Send(request);
+        Until(() => !File.Exists(slot), command + " admission");
+        Check(Snapshot.GetProperty("pending_operation").GetProperty("request_guid").GetGuid() == request.Id &&
+            session.State == state && writer == null && Next == request.Sequence + 1, "Write ran before visible admission.");
         Until(() => writer != null, "deferred publication");
         Tick(121);
         var before = Effects;
-        foreach (var retry in new[] { stop, stop with { Controller = observer } })
+        foreach (var retry in new[] { request, request with { Controller = observer } })
         {
             Send(retry);
             Until(() => !File.Exists(slot), "pending duplicate");
             Tick();
-            Check(!File.Exists(Response(stop)) && session.State == CaptureState.Writing && before == Effects &&
-                Snapshot.GetProperty("pending_operation").GetProperty("request_guid").GetGuid() == stop.Id &&
-                Next == stop.Sequence + 1, "Pending request lost ownership of its reply.");
+            Check(!File.Exists(Response(request)) && session.State == CaptureState.Writing && before == Effects &&
+                Snapshot.GetProperty("pending_operation").GetProperty("request_guid").GetGuid() == request.Id &&
+                Next == request.Sequence + 1, "Pending request lost ownership of its reply.");
         }
-        return stop;
+        return request;
     }
 
     private void CompleteWrite()
@@ -346,10 +353,10 @@ internal sealed class ReplayFixture : IDisposable
         run(null);
     }
 
-    private void FailedStop()
+    private void FailedPublication(string command)
     {
         AdvanceTo42();
-        var stop = BeginStop();
+        var request = BeginPublication(command);
         var status = New("status", observer);
         var capabilities = New("capabilities");
         Send(status);
@@ -358,24 +365,25 @@ internal sealed class ReplayFixture : IDisposable
         Until(() => File.Exists(Response(status)), "delayed Status reader");
         var saved = File.ReadAllBytes(Response(status));
         var live = Exchange(capabilities with { Sequence = Next });
-        Check(Next == 45 && !File.Exists(Response(stop)) && session.State == CaptureState.Writing,
-            "Observers failed to complete ahead of Stop.");
+        Check(Next == 45 && !File.Exists(Response(request)) && session.State == CaptureState.Writing,
+            "Observers failed to complete ahead of publication.");
         CompleteWrite();
-        var failed = Receive(stop, "failed", "disk_full");
+        var failed = Receive(request, "failed", "disk_full");
         var delayed = Receive(status);
         foreach (var reply in new[] { delayed, live })
         {
             var result = reply.Body.GetProperty("result");
-            Check(result.GetProperty("pending_operation").GetProperty("request_guid").GetGuid() == stop.Id &&
-                result.GetProperty("recorder_state").GetString() == "writing", "Observer lost the pending Stop.");
+            var pending = result.GetProperty("pending_operation");
+            Check(pending.GetProperty("request_guid").GetGuid() == request.Id && pending.GetProperty("command").GetString() == command &&
+                result.GetProperty("recorder_state").GetString() == "writing", "Observer lost the pending publication.");
         }
         Check(Next == 45 && saved.SequenceEqual(delayed.Bytes) && session.State == CaptureState.Frozen &&
             session.Controller == owner && files.Attempts == 1 && files.Published == 0 && writes == 1,
             "Publication failure changed progress or lost ownership.");
-        Replay(stop, failed, "failed", "disk_full");
+        Replay(request, failed, "failed", "disk_full");
         Check(Next == 46 && writes == 1, "Failure replay started another write or consumed another sequence.");
         Reject(New("finish"), "publication_required");
-        Console.WriteLine("  Status 43 and Capabilities 44 completed before Stop 42. Lookup 45 recovered disk_full.");
+        Console.WriteLine($"  Status 43 and Capabilities 44 completed before {command} 42. Lookup 45 recovered disk_full.");
     }
 
     private void AdvanceTo42()
@@ -383,6 +391,187 @@ internal sealed class ReplayFixture : IDisposable
         long revision = Revision;
         for (long i = Next; i < 42; i++) Exchange(New("status", observer));
         Check(Next == 42 && Revision == revision, "Observation changed the recorder or lost sequence continuity.");
+    }
+
+    private Request Confirmed(string command) => New(command, parameters: new { confirmed = true });
+
+    private Guid Arm()
+    {
+        Exchange(New("start", parameters: new
+        {
+            mode = "freeze-on-hitch", session_name = "Run", name = "Trial", scenario = "Map"
+        }));
+        Check(session.State == CaptureState.Armed && session.Controller == owner && starts == releases + 1 &&
+            session.CaptureRef == $"S0001-C{starts:D4}", "Re-arm lost ownership or reused a capture number.");
+        return session.CaptureId!.Value;
+    }
+
+    private void CheckConfirmation(string command)
+    {
+        Reject(New(command), "invalid_parameters");
+        Reject(New(command, parameters: new { confirmed = false }), "invalid_parameters");
+        Reject(New(command, parameters: new { confirmed = "true" }), "invalid_parameters");
+        Reject(Confirmed(command) with { Controller = observer }, "controller_mismatch");
+    }
+
+    private Request Release(string command, string? destination = null, string? error = null)
+    {
+        var request = Confirmed(command);
+        int queued = writes;
+        long start = session.Frozen?.StartTicks ?? session.History!.StartTicks;
+        long? cutoff = session.Frozen?.CutoffTicks;
+        var released = Exchange(request);
+        var result = released.Body.GetProperty("result");
+        double duration = ((cutoff ?? session.Clock.ReadTicks()) - start) / (double)session.Clock.Frequency;
+        Check(released.Body.GetProperty("recorder_state").GetString() == "idle" &&
+            result.GetProperty("capture_guid").GetGuid() == request.Target &&
+            result.GetProperty("elapsed_seconds").GetDouble() == duration && duration > 0 &&
+            result.GetProperty("publication").GetString() ==
+                (destination != null ? "published" : error != null ? "failed" : "unpublished") &&
+            result.GetProperty("destination").GetString() == destination &&
+            result.GetProperty("export_error").GetString() == error &&
+            result.GetProperty("checkpoints_preserved").GetInt32() == 0 &&
+            result.GetProperty("ownership_released").GetBoolean() &&
+            !result.GetProperty("annotations_discarded").GetBoolean(), released.Body.ToString());
+        Replay(request, released);
+        Check(session.State == CaptureState.Idle && releases == starts && writes == queued &&
+            session.SessionName == "Run" && session.SessionRef == "S0001" && session.Controller == null &&
+            session.CaptureId == null && session.CaptureName == null && session.Scenario == null &&
+            session.History == null && session.Frozen == null &&
+            Snapshot.GetProperty("session_guid").GetGuid() == session.Id &&
+            Snapshot.GetProperty("capture_guid").ValueKind == JsonValueKind.Null &&
+            Snapshot.GetProperty("owner").ValueKind == JsonValueKind.Null, "Release lost the session or retained capture state.");
+        return request;
+    }
+
+    private long BeginTail(bool throughExpiry = false)
+    {
+        var freeze = New("freeze");
+        var initiated = Exchange(freeze);
+        var history = session.History!;
+        long trigger = history.TriggerTicks!.Value;
+        long cutoff = trigger + 2 * session.Clock.Frequency;
+        var coverage = initiated.Body.GetProperty("result");
+        Check(initiated.Body.GetProperty("recorder_state").GetString() == "tail" &&
+            coverage.GetProperty("short_prehistory").GetBoolean() && coverage.GetProperty("tail_frame_drops").GetInt64() == 0 &&
+            Snapshot.GetProperty("pending_operation").ValueKind == JsonValueKind.Null &&
+            history.TailEndTicks == cutoff && session.Controller == owner && writer == null,
+            "Freeze held the slot or skipped the two-second Tail.");
+        Replay(freeze, initiated);
+        Check(history.TriggerTicks == trigger && history.TailEndTicks == cutoff, "Replay extended the Tail.");
+        if (throughExpiry)
+        {
+            Tick(11);
+            Replay(freeze, initiated);
+            Check(session.Frozen?.CutoffTicks == cutoff && writes == 0, "Late replay changed the frozen capture.");
+        }
+        return cutoff;
+    }
+
+    private void TailActions()
+    {
+        Tick();
+        foreach (var request in new[] { New("freeze"), New("export"), Confirmed("cancel"), Confirmed("discard") })
+            Reject(request with { Sequence = Next, Target = Guid.NewGuid() }, "invalid_recorder_state");
+
+        Guid first = Arm();
+        Reject(New("export"), "invalid_recorder_state");
+        Reject(Confirmed("discard"), "invalid_recorder_state");
+        Reject(New("freeze", observer), "controller_mismatch");
+        CheckConfirmation("cancel");
+        var cancelled = Release("cancel");
+        Check(Arm() != first, "Cancel reused a capture GUID.");
+        Reject(cancelled, "sequence_mismatch", consume: false);
+        Recover(cancelled, "none", "unconfirmed", "insufficient_evidence");
+        Reject(Confirmed("cancel") with { Target = first }, "capture_mismatch");
+
+        // Each three-tick exchange takes 375 ms. Intervene before the original two-second deadline.
+        long cutoff = BeginTail();
+        var history = session.History!;
+        long end = session.Clock.ReadTicks();
+        Check(history.RecordFrame(end - 75, end), "Expected an additional hitch.");
+        Exchange(New("freeze"));
+        Exchange(New("mark"));
+        Check(history.Trigger == CaptureTrigger.Manual && history.TailEndTicks == cutoff && history.Bookmarks.Count == 1,
+            "A hitch, repeated Freeze, or bookmark changed the Tail.");
+        Release("cancel");
+
+        Arm();
+        cutoff = BeginTail();
+        Reject(New("export"), "invalid_recorder_state");
+        Reject(Confirmed("discard"), "invalid_recorder_state");
+        Check(session.IsSampling && session.History!.TailEndTicks == cutoff, "Rejection changed the Tail.");
+        Tick(2);
+        var frozen = session.Frozen!;
+        Exchange(New("freeze"));
+        Check(session.State == CaptureState.Frozen && session.Frozen == frozen && frozen.CutoffTicks == cutoff &&
+            frozen.Completion == CaptureCompletion.TailElapsed && session.Controller == owner && writes == 0,
+            "Freeze changed the cutoff, lost ownership, or published automatically.");
+        Reject(Confirmed("cancel"), "invalid_recorder_state");
+        CheckConfirmation("discard");
+        var discarded = Release("discard");
+        Check(!Directory.Exists(Path.Combine(root, "PerformanceAnalyzer")), "Cancel or Discard created an export folder.");
+
+        Arm();
+        Reject(discarded, "sequence_mismatch", consume: false);
+        Recover(discarded, "none", "unconfirmed", "insufficient_evidence");
+        cutoff = BeginTail();
+        var stop = BeginPublication("stop");
+        Check(session.Frozen!.CutoffTicks < cutoff && session.Frozen.Completion == CaptureCompletion.Stopped,
+            "Stop waited for the Tail deadline.");
+        CompleteWrite();
+        Receive(stop, "failed", "disk_full");
+        Release("discard", error: "disk_full");
+        Check(starts == 4 && releases == 4 && writes == 1 && files.Published == 0, "Unexpected release or export.");
+        Console.WriteLine("  Cancel released Armed and Tail. Discard released unpublished and failed captures.");
+    }
+
+    private void ExplicitExport()
+    {
+        Tick();
+        Guid target = Arm();
+        long cutoff = BeginTail(throughExpiry: true);
+        var frozen = session.Frozen!;
+        Reject(New("export", observer), "controller_mismatch");
+        Reject(New("export", parameters: new { destination = "other" }), "invalid_parameters");
+        FailedPublication("export");
+        var export = BeginPublication("export");
+        Recover(export, "active_request", "in_progress", "operation_in_progress");
+        foreach (string command in new[] { "freeze", "stop", "export" })
+            Reject(New(command), "export_in_progress", outcome: "busy");
+        Reject(New("finish"), "invalid_recorder_state");
+        Reject(Confirmed("cancel"), "invalid_recorder_state");
+        var early = Confirmed("discard");
+        var refusal = Reject(early, "invalid_recorder_state");
+
+        Directory.CreateDirectory(Response(export));
+        CompleteWrite();
+        Tick();
+        Check(Directory.Exists(Response(export)) && session.State == CaptureState.Frozen && session.Controller == owner &&
+            session.Frozen == frozen && frozen.CutoffTicks == cutoff && frozen.PublishedPath != null && releases == 0,
+            "Losing the Export reply released or replaced the recording.");
+        Directory.Delete(Response(export));
+        Replay(early, refusal, "rejected", "invalid_recorder_state");
+        var recovered = Recover(export, "retained_result", "succeeded");
+        var published = Exchange(export, consume: false);
+        Check(JsonElement.DeepEquals(recovered, published.Body), "Explicit Export recovery lost the saved result.");
+        Replay(export, published);
+        var result = published.Body.GetProperty("result");
+        Check(result.GetProperty("format").GetString() == "directory" && !result.GetProperty("checksums_generated").GetBoolean() &&
+            result.GetProperty("capture_guid").GetGuid() == target && result.GetProperty("owner").GetString() == "external",
+            "Export misreported publication or ownership.");
+        string destination = result.GetProperty("destination").GetString()!;
+        string path = Path.Combine(root, destination);
+        var saved = Directory.GetFiles(path, "*", SearchOption.AllDirectories).ToDictionary(file => file, File.ReadAllBytes);
+        Release("discard", destination);
+        Check(Arm() != target, "Discard reused a capture GUID.");
+        foreach (var request in new[] { New("freeze"), New("export"), Confirmed("cancel"), Confirmed("discard") })
+            Reject(request with { Sequence = Next, Target = target }, "capture_mismatch");
+        Check(writes == 2 && files.Attempts == 2 && files.Published == 1 &&
+            saved.Count == Directory.GetFiles(path, "*", SearchOption.AllDirectories).Length &&
+            saved.All(file => File.ReadAllBytes(file.Key).SequenceEqual(file.Value)) &&
+            CaptureReader.Open(path).Manifest.CaptureId == target.ToString("N"), "Discard changed published data.");
+        Console.WriteLine("  Explicit Export retried once after disk_full. Discard preserved every saved byte.");
     }
 
     private void Recovery(Request prior)
@@ -428,7 +617,7 @@ internal sealed class ReplayFixture : IDisposable
             Tick(4.75);
             Check(control.Attempts == attempts && File.ReadAllBytes(slot).SequenceEqual(stale.Encode()),
                 "Retried early or released the request before publication.");
-            Tick();
+            Tick(.25);
             Check(control.Attempts == attempts + 1 && starts == 0, "Wrong retry cadence or premature Start.");
         }
         Tick(5);
@@ -465,8 +654,6 @@ internal sealed class ReplayFixture : IDisposable
         Check(session.State == CaptureState.Tail, "Missing automatic tail.");
         Replay(start, reply);
         Tick(2);
-        session.PollTail();
-        Tick();
         Check(session.State == CaptureState.Frozen && session.CaptureId == target &&
             starts == 1 && writes == 0, "A Start retry interrupted the hitch tail.");
         Replay(start, reply);

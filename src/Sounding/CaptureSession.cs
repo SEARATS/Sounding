@@ -41,6 +41,8 @@ namespace Sounding
         private bool disposed;
         private bool releasing;
         private long? pendingCutoff;
+        // A failed cancellation may need another detach attempt after dropping its buffers.
+        private CaptureSegment? closingTarget;
         private CaptureCompletion completion;
         private readonly Func<SessionAllocation>? reserve;
         private readonly Action<string>? warn;
@@ -114,7 +116,7 @@ namespace Sounding
         internal string? SessionRef => allocation?.Reference;
         internal string? IdentityWarning => allocation?.Warning;
         internal bool IsTemporary => allocation?.Failure != null;
-        private CaptureSegment? Active => phase == CaptureState.Arming ? null : Frozen?.LastSegment ?? CurrentSegment;
+        private CaptureSegment? Active => phase == CaptureState.Arming ? null : Frozen?.LastSegment ?? CurrentSegment ?? closingTarget;
         internal Guid? CaptureId => Active?.CaptureId;
         internal string? CaptureRef => Active?.CaptureRef;
         internal SessionClock Clock { get; }
@@ -284,9 +286,9 @@ namespace Sounding
                 CompleteTail(now);
         }
 
-        internal bool Freeze()
+        internal bool Freeze(Guid? controller = null)
         {
-            if (External || State != CaptureState.Armed)
+            if (Controller != controller || State != CaptureState.Armed)
                 return false;
             History!.BeginTail(Clock.ReadTicks());
             return true;
@@ -302,12 +304,16 @@ namespace Sounding
             return true;
         }
 
-        internal bool Cancel()
+        internal bool Cancel() => Cancel(null, out _);
+
+        internal bool Cancel(Guid? controller, out double elapsed)
         {
-            if (External || !IsSampling)
-                return false;
-            if (History!.TailEndTicks.HasValue && CompleteTail(Clock.ReadTicks()))
-                return false;
+            elapsed = 0;
+            if (Controller != controller || !IsSampling) return false;
+            // Use one monotonic observation for eligibility and the released duration.
+            long now = Clock.ReadTicks();
+            if (CompleteTail(now)) return false;
+            elapsed = (now - History!.StartTicks) / (double)Clock.Frequency;
             Retire(null);
             return true;
         }
@@ -354,6 +360,7 @@ namespace Sounding
 
         private void Retire(long? cutoff, CaptureCompletion reason = CaptureCompletion.Stopped)
         {
+            if (IsSampling) closingTarget = CurrentSegment;
             pendingCutoff = cutoff;
             completion = reason;
             phase = CaptureState.Closing;
@@ -385,6 +392,7 @@ namespace Sounding
                 CurrentSegment = null;
                 History = null;
                 pendingCutoff = null;
+                closingTarget = null;
                 phase = Frozen == null ? CaptureState.Idle : CaptureState.Frozen;
                 if (Frozen == null) ClearOwnership();
                 if (disposed)
@@ -409,7 +417,8 @@ namespace Sounding
 
         internal bool Finish(Guid captureId, Guid? controller = null) =>
             Controller == controller && Frozen?.PublishedPath != null && ReleaseFrozen(captureId);
-        internal bool Discard(Guid captureId) => !External && ReleaseFrozen(captureId);
+        internal bool Discard(Guid captureId, Guid? controller = null) =>
+            Controller == controller && ReleaseFrozen(captureId);
 
         private bool ReleaseFrozen(Guid captureId)
         {
