@@ -132,6 +132,7 @@ namespace Sounding
             string guidance = reason switch
             {
                 "publication_required" => "Publish with Export or Stop before Finish, or confirm Discard to release unsaved data.",
+                "unsaved_annotations" => "Save the annotations before Finish, or confirm Discard to abandon unsaved edits.",
                 "invalid_recorder_state" when request.Command == "cancel" && Current.State == "frozen" =>
                     "The capture is already frozen. Use Export to save it or confirm Discard.",
                 "invalid_recorder_state" when request.Command == "discard" && (Current.State == "armed" || Current.State == "tail") =>
@@ -211,6 +212,7 @@ namespace Sounding
                 session.History!.Phases.Check(request.Phase, request.PhaseId, request.Label) is string issue)
                 return Reject(request, issue);
             if (request.Command == "finish" && session.Frozen!.PublishedPath == null) return Reject(request, "publication_required");
+            if (request.Command == "finish" && session.Frozen!.Annotations.Dirty) return Reject(request, "unsaved_annotations");
             return null;
         }
 
@@ -405,8 +407,13 @@ namespace Sounding
             publication = null;
             Observe(session);
             if (task.IsCompletedSuccessfully)
+            {
+                if (target?.Annotations.Error != null)
+                    return Complete(new ControlReply(Pending!, Current, "Final capture published. Annotation save failed.",
+                        guidance: "Preserve the published recording and resolve the unsaved annotations before Finish."));
                 return Complete(new ControlReply(Pending!, Current, "Final capture published.",
                     guidance: session.External ? "Use Finish to release the recording." : "Use the panel to release the recording."));
+            }
             var failure = task.Exception == null ? new IOException() : CaptureWriter.PrimaryFailure(task.Exception);
             string reason = validating && failure is InvalidDataException ? "publication_mismatch" :
                 SessionAllocationException.StorageReason(failure);

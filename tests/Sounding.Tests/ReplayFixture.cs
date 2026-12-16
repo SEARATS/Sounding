@@ -418,7 +418,7 @@ internal sealed class ReplayFixture : IDisposable
         Reject(Confirmed(command) with { Controller = observer }, "controller_mismatch");
     }
 
-    private Request Release(string command, string? destination = null, string? error = null)
+    private Request Release(string command, string? destination = null, string? error = null, bool annotations = false)
     {
         var request = Confirmed(command);
         int queued = writes;
@@ -436,7 +436,7 @@ internal sealed class ReplayFixture : IDisposable
             result.GetProperty("export_error").GetString() == error &&
             result.GetProperty("checkpoints_preserved").GetInt32() == 0 &&
             result.GetProperty("ownership_released").GetBoolean() &&
-            !result.GetProperty("annotations_discarded").GetBoolean(), released.Body.ToString());
+            result.GetProperty("annotations_discarded").GetBoolean() == annotations, released.Body.ToString());
         Replay(request, released);
         Check(session.State == CaptureState.Idle && releases == starts && writes == queued &&
             session.SessionName == "Run" && session.SessionRef == "S0001" && session.Controller == null &&
@@ -568,7 +568,15 @@ internal sealed class ReplayFixture : IDisposable
         string path = Path.Combine(root, destination);
         Check(path.EndsWith(".zip", StringComparison.Ordinal), "Expected a compressed publication.");
         var saved = File.ReadAllBytes(path);
-        Release("discard", destination);
+        // A controller cannot use the panel to change a draft. Inject one below the
+        // gate to exercise the recorder's independent protection against data loss.
+        var stale = Confirmed("discard");
+        frozen.Annotations.Set("", "note", "Keep this draft");
+        Until(() => Snapshot.GetProperty("unsaved_annotations").GetBoolean(), "annotation status");
+        Reject(stale, "state_revision_mismatch");
+        Reject(New("finish"), "unsaved_annotations");
+        Check(session.Frozen == frozen && frozen.Annotations.Dirty && session.External, "Finish lost an external draft.");
+        Release("discard", destination, annotations: true);
         Check(Arm() != target, "Discard reused a capture GUID.");
         foreach (var request in new[] { New("freeze"), New("export"), Confirmed("cancel"), Confirmed("discard") })
             Reject(request with { Sequence = Next, Target = target }, "capture_mismatch");

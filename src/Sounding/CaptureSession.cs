@@ -202,7 +202,7 @@ namespace Sounding
             {
                 if (IsSampling && History!.TriggerTicks.HasValue)
                     return CaptureState.Tail;
-                if (phase == CaptureState.Frozen && writer?.Active == true)
+                if (phase == CaptureState.Frozen && (writer?.Active == true || Frozen?.AnnotationWrite?.IsCompleted == false))
                     return CaptureState.Writing;
                 return phase;
             }
@@ -595,7 +595,10 @@ namespace Sounding
         }
 
         internal bool Finish(Guid captureId, Guid? controller = null) =>
-            Controller == controller && Frozen?.PublishedPath != null && ReleaseFrozen(captureId);
+            Controller == controller && Frozen?.PublishedPath != null && !Frozen.Annotations.Dirty && ReleaseFrozen(captureId);
+        // Only the explicit third choice in the manual Finish prompt may skip saving.
+        internal bool FinishWithoutChanges(Guid captureId) =>
+            !External && Frozen?.PublishedPath != null && ReleaseFrozen(captureId);
         internal bool Discard(Guid captureId, Guid? controller = null) =>
             Controller == controller && ReleaseFrozen(captureId, discard: true);
 

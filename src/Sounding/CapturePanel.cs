@@ -10,7 +10,9 @@ namespace Sounding
         CaptureTab, PhasesTab, BeginPhase, EndPhase, Detection,
         ReviewPage, ShowActive, Scope, WholeCapture, EarlierPhases, LaterPhases,
         Branch1, Branch2, Branch3, Branch4, Branch5, Row1, Row2, Row3, Row4, Row5,
-        EarlierBookmark, LaterBookmark, JumpBookmark, Discard,
+        EarlierBookmark, LaterBookmark, JumpBookmark,
+        NotesTab, AnnotationView, NotePhase, NoteBookmark, AddRetrospective,
+        RestoreLabel, RestoreCategory, RestoreNote, RestoreClosing, RestoreInvestigation, SaveNotes, DropChanges, Discard,
         ClosePanel, CloseOverlay, CloseIndicator, SelectPhase, Expand, SelectBookmark
     }
 
@@ -38,15 +40,18 @@ namespace Sounding
         internal Guid Target { get; private set; }
         internal ViewCommand Confirmation { get; private set; }
         internal Guid ConfirmationId { get; private set; }
-        private (Guid Session, Guid Capture, CaptureState State, Guid? Controller, long Export) confirming;
+        private (Guid Session, Guid Capture, CaptureState State, Guid? Controller, long Export, long Edits) confirming;
 
-        private static (Guid, Guid, CaptureState, Guid?, long) Context(CaptureSession session) =>
-            (session.Id, Identity(session), session.State, session.Controller, session.ExportGeneration);
+        private static (Guid, Guid, CaptureState, Guid?, long, long) Context(CaptureSession session) =>
+            (session.Id, Identity(session), session.State, session.Controller, session.ExportGeneration,
+                session.Frozen?.Annotations.Version ?? 0);
 
         private static bool Eligible(ViewCommand action, CaptureSession session) => action switch
         {
             ViewCommand.Cancel => !session.External && session.IsSampling,
             ViewCommand.Discard => !session.External && session.State == CaptureState.Frozen,
+            ViewCommand.Finish => !session.External && session.State == CaptureState.Frozen &&
+                session.Frozen?.PublishedPath != null && session.Frozen.Annotations.Dirty,
             ViewCommand.Takeover => session.External,
             _ => false
         };
@@ -71,6 +76,9 @@ namespace Sounding
 
         internal string Warning(CaptureSession session)
         {
+            if (Confirmation == ViewCommand.Finish)
+                return $"The recording is saved. Save the edits for {session.CaptureRef} before releasing it? " +
+                    "Discard Changes keeps the last saved annotations.";
             if (Confirmation == ViewCommand.Takeover)
                 return $"Interrupt automation for {session.CaptureRef}? Manual control lasts until release.";
             var frozen = session.Frozen;
@@ -83,13 +91,15 @@ namespace Sounding
                 publication + " " + (session.Checkpoints is CheckpointSchedule checkpoints ?
                     $"Checkpoints preserved: {checkpoints.Completed}." +
                     (checkpoints.Busy ? " A sealed checkpoint will finish." : "") : "Checkpoints disabled.") + "\n" +
-                "You will lose all unsaved measurements and bookmarks.";
+                (frozen?.Annotations.Dirty == true ? "You will also lose unsaved annotations. Saved annotations stay on disk." :
+                    "You will lose all unsaved measurements and bookmarks.");
         }
 
         internal bool Visible => Views.PanelVisible || Views.OverlayVisible;
 
         internal CaptureView Refresh(CaptureSession session)
         {
+            PollNotes(session);
             if (Confirmation != ViewCommand.None && confirming != Context(session)) Dismiss();
             CaptureView due = Views.Refresh(session);
             if ((due & CaptureView.Overlay) != 0)
@@ -106,6 +116,7 @@ namespace Sounding
                 SyncDescriptions(session);
                 Target = id;
                 Reviewing = wasFrozen = false;
+                NotesTab = editingBookmark = false;
                 Message = "";
             }
             if (frozen != null && !wasFrozen) Reviewing = true;
@@ -118,7 +129,8 @@ namespace Sounding
                     if (export.IsFaulted)
                         Message = "Export failed. " + export.Exception!.GetBaseException().Message;
                     else
-                        Message = export.IsCanceled ? "Export canceled." : "Saved to " + export.Result;
+                        Message = export.IsCanceled ? "Export canceled." : frozen?.Annotations.Error != null ?
+                            SaveProblem(frozen.Annotations) : "Saved to " + export.Result;
                 }
                 export = null;
             }
@@ -204,7 +216,8 @@ namespace Sounding
             if (!Views.PanelVisible) return;
             if (Confirmation != ViewCommand.None)
             {
-                if (target != ConfirmationId || command != ViewCommand.Confirm && command != ViewCommand.Dismiss) return;
+                if (target != ConfirmationId || command != ViewCommand.Confirm && command != ViewCommand.Dismiss &&
+                    !(command == ViewCommand.DropChanges && Confirmation == ViewCommand.Finish)) return;
                 var action = Confirmation;
                 Dismiss();
                 if (command == ViewCommand.Dismiss || confirming != Context(session) || !Eligible(action, session)) return;
@@ -212,11 +225,20 @@ namespace Sounding
                 {
                     case ViewCommand.Cancel: session.Cancel(); break;
                     case ViewCommand.Discard: session.Discard(confirming.Capture); break;
+                    case ViewCommand.Finish:
+                        if (command == ViewCommand.DropChanges) session.FinishWithoutChanges(confirming.Capture);
+                        else SaveNotes(session, true);
+                        break;
                     case ViewCommand.Takeover: session.TakeManualControl(confirming.Capture); break;
                 }
                 return;
             }
             if (target != Identity(session)) return;
+            if (command >= ViewCommand.NotesTab && command <= ViewCommand.SaveNotes)
+            {
+                if (target == Target && session.Frozen != null) Annotate(command, session);
+                return;
+            }
 
             if (command >= ViewCommand.Row1 && command <= ViewCommand.Row5) command = ViewCommand.SelectPhase;
             if (command >= ViewCommand.Branch1 && command <= ViewCommand.Branch5) command = ViewCommand.Expand;
@@ -272,8 +294,8 @@ namespace Sounding
                 case ViewCommand.Retry:
                     if (session.State == CaptureState.Closing) session.RetryCleanup();
                     return;
-                case ViewCommand.CaptureTab: PhasesTab = false; return;
-                case ViewCommand.PhasesTab: PhasesTab = true; return;
+                case ViewCommand.CaptureTab: NotesTab = PhasesTab = false; return;
+                case ViewCommand.PhasesTab: NotesTab = false; PhasesTab = true; return;
                 case ViewCommand.Detection:
                     if (!session.External && session.State == CaptureState.Idle) session.ToggleDetection();
                     return;
@@ -290,7 +312,10 @@ namespace Sounding
             if (frozen == null) return;
             switch (command)
             {
-                case ViewCommand.Finish: session.Finish(target); return;
+                case ViewCommand.Finish:
+                    if (frozen.Annotations.Dirty) Prompt(command, session);
+                    else session.Finish(target);
+                    return;
                 case ViewCommand.Export:
                     if (session.External || session.State != CaptureState.Frozen || export != null || frozen.PublishedPath != null) return;
                     if (session.DescriptionError != null || !string.IsNullOrWhiteSpace(Scenario) && !ScenarioContext.SafeTitle(Scenario))
