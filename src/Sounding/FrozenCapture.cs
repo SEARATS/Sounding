@@ -18,6 +18,11 @@ namespace Sounding
             Completion = completion;
         }
 
+        internal CaptureHistory History => history;
+        internal CheckpointMeasurements Measurements => history.Measurements;
+        internal Guid? Controller { get; set; }
+        internal string? ControllerName { get; set; }
+        internal CaptureSession.Transfer? Takeover { get; set; }
         internal CheckpointSchedule? Checkpoints { get; set; }
         internal CheckpointDestination? Destination { get; set; }
         internal volatile string? PublishedPath;

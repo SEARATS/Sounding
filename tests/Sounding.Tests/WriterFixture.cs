@@ -22,7 +22,7 @@ internal static class WriterFixture
 
     internal static string Scratch()
     {
-        string path = Path.GetFullPath(Path.Combine("artifacts", "capture-tests", Guid.NewGuid().ToString("N")));
+        string path = Path.GetFullPath(Path.Combine("artifacts", "capture-tests", Guid.NewGuid().ToString("N")[..16]));
         Directory.CreateDirectory(path);
         return path;
     }
@@ -124,8 +124,9 @@ internal static class WriterFixture
             foreach (char prefix in "=+-@")
             {
                 string sample = Save(session, Path.Combine(root, ((int)prefix).ToString()), "  " + prefix + "42");
-                Check(File.ReadLines(Path.Combine(sample, "summary.csv")).Last().StartsWith("\"'  " + prefix,
-                    StringComparison.Ordinal), "Unsafe formula prefix.");
+                Check(!File.Exists(Path.Combine(sample, "summary.csv")) &&
+                    CaptureReader.Open(sample).Manifest.Scenario == "  " + prefix + "42",
+                    "Scenario should remain literal in JSON.");
             }
 
             using var gate = new GateFiles();
@@ -142,26 +143,30 @@ internal static class WriterFixture
             }
             finally { gate.Allow.Set(); }
             string saved = task.GetAwaiter().GetResult();
-            Check(gate.Opened == 7 && gate.Closed == 7 && gate.Published == 1 && session.State == CaptureState.Frozen &&
+            Check(gate.Opened == 9 && gate.Closed == 9 && gate.Published == 1 && session.State == CaptureState.Frozen &&
                 ReferenceEquals(capture, session.Frozen), "Writer did not close everything before rename.");
             using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(saved, "manifest.json")));
             var manifest = json.RootElement;
-            Check(manifest.GetProperty("schema_major").GetInt32() == 1 &&
-                manifest.GetProperty("capture_id").GetString() == id.ToString("N") &&
+            Check(manifest.GetProperty("schema_version").GetString() == "2.0" &&
+                manifest.GetProperty("capture_guid").GetGuid() == id &&
                 manifest.GetProperty("sounding_version").GetString() == typeof(WriterFixture).Assembly.GetName().Version!.ToString() &&
                 manifest.GetProperty("writer_assembly").GetString() == "Sounding.Tests" &&
                 manifest.GetProperty("scenario").GetString() == Label &&
                 manifest.GetProperty("segments")[1].GetProperty("frame_boundary").GetString() == "update_fallback" &&
                 manifest.GetProperty("bepinex_plugin_ids").GetArrayLength() == 1 &&
-                manifest.GetProperty("counters").GetArrayLength() == 15, "Manifest lost identity, sources, or text.");
-            string summary = File.ReadLines(Path.Combine(saved, "summary.csv"), Encoding.UTF8).Last();
-            Check(summary.StartsWith("\"'  =1+2, \"\"Café\"\"\",2,603334,103333,500001,500001,500001,1,1,", StringComparison.Ordinal),
-                "Invalid quoted summary or timing.");
+                manifest.GetProperty("capabilities").GetProperty("providers").GetArrayLength() == 15, "Manifest lost identity, sources, or text.");
+            var summary = manifest.GetProperty("summary");
+            var ranks = manifest.GetProperty("percentiles");
+            Check(summary.GetProperty("frames").GetInt32() == 2 && summary.GetProperty("total_ticks").GetInt64() == 603334 &&
+                ranks.GetProperty("p50_ticks").GetInt64() == 103333 && ranks.GetProperty("p95_ticks").GetInt64() == 500001 &&
+                ranks.GetProperty("p99_ticks").GetInt64() == 500001 && summary.GetProperty("max_ticks").GetInt64() == 500001 &&
+                summary.GetProperty("over_60fps_budget").GetInt32() == 1 && summary.GetProperty("hitches").GetInt32() == 1,
+                "Invalid retained summary or timing.");
             string frames = File.ReadAllText(Path.Combine(saved, "frames.csv"));
             Check(frames.Contains(",Playing,1.25,2,1.99999999999,") && frames.Contains(",NoSample,0,,") &&
                 frames.Contains(",Paused,2.5,0,,"), "Decimal culture, missing reason, or valid zero was lost.");
             Check(session.Finish(id) && Directory.Exists(saved), "Finish removed the recording.");
-            Console.WriteLine("PASS writer: 7 streams closed before one rename, invariant UTF-8, 4 formula prefixes, queue and wait cancellation, write/flush/close failures, cleanup failure, and retry");
+            Console.WriteLine("PASS writer: 9 streams closed before one rename, invariant UTF-8, 4 formula prefixes, queue and wait cancellation, write/flush/close failures, cleanup failure, and retry");
         }
         finally
         {

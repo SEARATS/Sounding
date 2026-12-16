@@ -53,9 +53,17 @@ internal static class ReopenFixture
             change.Current.Title == "Benchmark", "Reopen lost independent, ordered event evidence.");
         var metadata = Path.Combine(path, "manifest.json");
         var json = JsonNode.Parse(File.ReadAllText(metadata))!;
-        json["recording"]!["event_details"]![0]!["start_ticks"] = 264;
+        json["observed_ticks"] = 264;
         File.WriteAllText(metadata, json.ToJsonString());
         Throws<InvalidDataException>(() => CaptureReader.Open(path));
+    }
+
+    internal static void Refresh(string directory)
+    {
+        File.WriteAllLines(Path.Combine(directory, "checksums.sha256"),
+            Directory.GetFiles(directory).Where(f => Path.GetFileName(f) != "checksums.sha256").Select(f =>
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f))).ToLowerInvariant() +
+                "  " + Path.GetFileName(f)));
     }
 
     internal static void Run()
@@ -81,12 +89,14 @@ internal static class ReopenFixture
             string manifest = Path.Combine(path, "manifest.json");
             var bytes = File.ReadAllBytes(manifest);
             var historical = JsonNode.Parse(bytes)!;
-            historical["sounding_version"] = "0.1.0";
+            historical["sounding_version"] = "0.2.10.0";
             File.WriteAllText(manifest, historical.ToJsonString());
+            Refresh(path);
             var previous = File.ReadAllBytes(manifest);
-            Check(CaptureReader.Open(path).Manifest.Version == "0.1.0" &&
-                previous.SequenceEqual(File.ReadAllBytes(manifest)), "Reading an M1 version rewrote its manifest.");
+            Check(CaptureReader.Open(path).Manifest.Version == "0.2.10.0" &&
+                previous.SequenceEqual(File.ReadAllBytes(manifest)), "Reading a previous version rewrote its manifest.");
             File.WriteAllBytes(manifest, bytes);
+            Refresh(path);
             if (OperatingSystem.IsWindows())
             {
                 using var locked = File.Open(manifest, FileMode.Open, FileAccess.Read, FileShare.None);
@@ -128,13 +138,14 @@ internal static class ReopenFixture
             foreach (string file in original.Keys) File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
             string metadata = Path.Combine(copy, "manifest.json");
             var json = JsonNode.Parse(File.ReadAllText(metadata))!.AsObject();
-            json["schema_minor"] = 9;
+            json["schema_version"] = "2.9";
             json["extension"] = new JsonObject { ["optional"] = 1 };
             File.WriteAllText(metadata, json.ToJsonString());
             string csv = Path.Combine(copy, "frames.csv");
             string[] lines = File.ReadAllLines(csv);
             for (int i = 0; i < lines.Length; i++) lines[i] = (i == 0 ? "extra," : "\"new,\"\"value\"\"\",") + lines[i];
             File.WriteAllLines(csv, lines);
+            Refresh(copy);
             Compare(frozen, CaptureReader.Open(copy));
             File.WriteAllText(metadata, "{\"schema_major\":2}");
             var error = Throws<InvalidDataException>(() => CaptureReader.Open(copy));
@@ -312,7 +323,7 @@ internal static class ReopenFixture
         var path = Directory.GetDirectories(folder).Single();
         if (moment == "before")
         {
-            Check(path.EndsWith(".partial") && !CaptureReader.Published(folder).Any() && Directory.GetFiles(path).Length == 7,
+            Check(path.EndsWith(".partial") && !CaptureReader.Published(folder).Any() && Directory.GetFiles(path).Length == 9,
                 "Staging became visible before publication.");
             Throws<InvalidDataException>(() => CaptureReader.Open(path));
         }

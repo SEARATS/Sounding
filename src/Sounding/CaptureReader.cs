@@ -6,9 +6,12 @@ using System.Linq;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
+using System.Text.Json;
 
 namespace Sounding
 {
+    internal enum RecordingValidity { Valid, ValidWithWarnings, Invalid, Incompatible, UnableToValidate }
+
     internal sealed class CaptureReader
     {
         private readonly string directory;
@@ -33,39 +36,81 @@ namespace Sounding
                     yield return path;
         }
 
+        // Strictness affects acceptance, never the evidence classification.
+        internal static RecordingValidity Validate(string path)
+        {
+            try
+            {
+                return Open(path, distinguishSchema: true).CapabilityWarning ?
+                    RecordingValidity.ValidWithWarnings : RecordingValidity.Valid;
+            }
+            catch (NotSupportedException) { return RecordingValidity.Incompatible; }
+            catch (InvalidDataException) { return RecordingValidity.Invalid; }
+            catch (FileNotFoundException) { return RecordingValidity.Invalid; }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                return RecordingValidity.UnableToValidate;
+            }
+        }
+
         internal static CaptureReader Open(string path, bool distinguishSchema = false)
         {
             try { return new CaptureReader(new DirectoryInfo(path), distinguishSchema); }
             catch (Exception error) when (error is SerializationException || error is FormatException ||
-                error is OverflowException || error is DecoderFallbackException)
+                error is OverflowException || error is ArgumentException || error is JsonException ||
+                error is InvalidOperationException || error is KeyNotFoundException)
             {
                 throw new InvalidDataException("Invalid capture data. " + error.Message, error);
             }
         }
 
-        // Probe the major first. A future major need not carry any of today's required fields.
-        [DataContract]
-        private sealed class Schema
-        {
-            [DataMember(Name = "schema_major", IsRequired = true)] internal int Major = 0;
-        }
+        internal JsonElement? Capabilities { get; }
+        internal bool CapabilityWarning => Manifest.Major == 2 && Capabilities == null;
+        internal JsonElement? FinalManifest { get; }
 
         private CaptureReader(DirectoryInfo folder, bool distinguishSchema)
         {
             directory = folder.FullName;
             bool named = CheckpointDestination.TryParseFinal(folder.Name, out var reference);
             Require(CaptureDirectory.TryParse(folder.Name, out Guid id, out var timestamp) || named, "Choose a published capture directory.");
-            using (var file = File.OpenRead(Path.Combine(directory, "manifest.json")))
+            var manifestPath = Path.Combine(directory, "manifest.json");
+            Require(((folder.Attributes | File.GetAttributes(manifestPath)) & FileAttributes.ReparsePoint) == 0,
+                "Expected a local directory and manifest.");
+            using (var file = File.OpenRead(manifestPath))
             {
                 Require(file.Length <= 8 * 1024 * 1024, "Oversized manifest.");
-                var schema = (Schema?)new DataContractJsonSerializer(typeof(Schema)).ReadObject(file);
-                if (distinguishSchema && schema != null && schema.Major > 1)
-                    throw new NotSupportedException("Unsupported final recording schema.");
-                Require(schema?.Major == 1, $"Unsupported capture schema major {schema?.Major}. This reader supports 1.");
-                file.Position = 0;
-                var serializer = new DataContractJsonSerializer(typeof(CaptureManifest),
-                    new DataContractJsonSerializerSettings { MaxItemsInObjectGraph = 200_000 });
-                Manifest = serializer.ReadObject(file) as CaptureManifest ?? throw new InvalidDataException("No manifest.");
+                using var doc = JsonDocument.Parse(file);
+                var root = doc.RootElement;
+                CheckpointReader.Unique(root);
+                if (root.TryGetProperty("schema_version", out var field))
+                {
+                    string? schema = field.GetString();
+                    Require(Version.TryParse(schema, out var version) && version.Build == -1 && version.ToString() == schema,
+                        "Invalid final schema version.");
+                    if (version!.Major != 2) Unsupported(version.Major);
+                    Require(!root.TryGetProperty("schema_major", out _) && root.GetProperty("kind").GetString() == "final",
+                        "Conflicting schema or recording kind.");
+                    bool report = FinalIntegrity.Verify(directory);
+                    Manifest = FinalFormat.Read(directory, root, version);
+                    FinalManifest = root.Clone();
+                    if (report) Capabilities = FinalCapabilities.Read(Path.Combine(directory, "capabilities.json"), Manifest, root);
+                }
+                else
+                {
+                    int major = root.GetProperty("schema_major").GetInt32();
+                    if (major != 1) Unsupported(major);
+                    file.Position = 0;
+                    var serializer = new DataContractJsonSerializer(typeof(CaptureManifest),
+                        new DataContractJsonSerializerSettings { MaxItemsInObjectGraph = 200_000 });
+                    Manifest = serializer.ReadObject(file) as CaptureManifest ?? throw new InvalidDataException("No manifest.");
+                }
+
+                void Unsupported(int major)
+                {
+                    string message = $"Unsupported capture schema major {major}.";
+                    if (distinguishSchema) throw new NotSupportedException(message);
+                    throw new InvalidDataException(message);
+                }
             }
             var m = Manifest;
             Require(m.Minor >= 0 && m.Kind == "final" && m.Mode == "baseline", "Expected a final baseline capture.");
@@ -127,26 +172,41 @@ namespace Sounding
             var info = m.Recording;
             if (info != null && (info.Details == null || info.Details.Length > MarkerHistory.Capacity))
                 throw new InvalidDataException("Invalid recording event count.");
-            Markers = Read("markers.csv", CaptureTables.Markers, info == null ? 512 : 2 * MarkerHistory.Capacity, row =>
+            var bookmarks = new List<Bookmark>();
+            var details = new List<EventDetail>();
+            Markers = Read("markers.csv", FinalManifest.HasValue ? CheckpointSnapshot.MarkerHeader : CaptureTables.Markers, info == null ? 512 : 2 * MarkerHistory.Capacity, row =>
             {
                 int position = index++;
                 var segment = Segment(row);
                 long ticks = Ticks(row, "ticks", "time_us");
                 var kind = row.Token<MarkerKind>("kind");
+                if (FinalManifest.HasValue)
+                {
+                    var marker = FinalFormat.Marker(row, position, segment, ticks, kind, bookmarks);
+                    if (kind == MarkerKind.Hitch || kind == MarkerKind.ScenarioChanged)
+                        details.Add(new EventDetail(position, marker, m.Start, m.Frequency));
+                    return marker;
+                }
                 if (info == null || kind != MarkerKind.Hitch && kind != MarkerKind.ScenarioChanged)
                     return new CaptureMarker(segment, ticks, kind, position);
                 Require(detail < info.Details.Length && info.Details[detail] != null, "Missing recording event.");
                 return info.Details[detail++].Read(position, segment, ticks, kind, m);
             });
-            Require(info == null || detail == info.Details.Length, "Extra recording events.");
+            if (FinalManifest.HasValue)
+            {
+                info!.Details = details.ToArray();
+                m.Bookmarks = bookmarks.ToArray();
+            }
+            else Require(info == null || detail == info.Details.Length, "Extra recording events.");
             Gpu = Read("gpu.csv", CaptureTables.Gpu, CaptureHistory.GpuCapacity, row =>
                 new GpuObservation(Ticks(row, "received_ticks", "received_us"), row.Counter("duration_ns", "reason")));
             CheckOrder(Memory, sample => sample.Ticks, sample => sample.Segment);
             CheckOrder(Markers, marker => marker.Ticks, marker => marker.Segment);
             CheckOrder(Gpu, gpu => gpu.ReceivedTicks, _ => null);
             Statistics = new CaptureReducer().Frames(Frames, m.Frequency);
-            Read("summary.csv", CaptureTables.Summary, 1, CheckSummary);
             info?.Validate(this);
+            if (FinalManifest.HasValue) FinalFormat.Validate(this, FinalManifest.Value);
+            else Read("summary.csv", CaptureTables.Summary, 1, CheckSummary);
         }
 
         private void CheckOrder<T>(IHistoryView<T> rows, Func<T, long> time, Func<T, CaptureSegment?> owner) where T : struct

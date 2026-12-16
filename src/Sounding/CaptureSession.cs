@@ -157,6 +157,12 @@ namespace Sounding
             var transfer = new Transfer(Controller!.Value, State);
             if (IsSampling) History!.Mark(now, MarkerKind.ManualTakeover);
             Takeover = transfer;
+            if (Frozen != null)
+            {
+                Frozen.Controller = null;
+                Frozen.ControllerName = null;
+                Frozen.Takeover = transfer;
+            }
             Controller = null;
             ControllerName = null;
             warn?.Invoke($"Manual takeover {SessionRef} {CaptureRef} at {transfer.At:O} from {transfer.Previous:D} in {transfer.State}.");
@@ -268,7 +274,7 @@ namespace Sounding
             if (checkpoints.Enabled && !checkpoints.Fits(first.StartTicks, Clock.Frequency))
                 throw new ArgumentOutOfRangeException(nameof(checkpoints), CheckpointOptions.Guidance);
             Mode = mode;
-            History = new CaptureHistory(first, Clock.Frequency, mode, Detect(), checkpoints.Enabled) { SessionName = SessionName };
+            History = new CaptureHistory(first, Clock.Frequency, mode, Detect()) { SessionName = SessionName };
             CurrentSegment = first;
             generation = nextGeneration;
             lastHeartbeat = null;
@@ -500,6 +506,9 @@ namespace Sounding
                 if (pendingCutoff.HasValue && !disposed)
                     Frozen = new FrozenCapture(CurrentSegment!, History!, Clock.Timebase, pendingCutoff.Value, completion)
                     {
+                        Controller = Controller,
+                        ControllerName = ControllerName,
+                        Takeover = Takeover,
                         Checkpoints = Checkpoints,
                         Destination = Destination
                     };

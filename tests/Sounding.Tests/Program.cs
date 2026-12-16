@@ -23,19 +23,33 @@ if (args is ["--capacity", var scratch, var retry])
     ReopenFixture.Capacity(scratch, retry);
     return 0;
 }
-if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _] && args is not ["--recover", _])
+if (args.Length != 1 && args is not ["--validate", _] && args is not ["--validate", _, "--strict"] && args is not ["--open", _] && args is not ["--sample", _] && args is not ["--recover", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --final | --validate <final> [--strict] | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
 try
 {
+    if (args is ["--validate", var target, ..])
+    {
+        var status = Sounding.CaptureReader.Validate(target);
+        Console.WriteLine(status switch
+        {
+            Sounding.RecordingValidity.ValidWithWarnings => "Valid with warnings. Supplementary capability report missing or damaged.",
+            Sounding.RecordingValidity.UnableToValidate => "Unable to validate",
+            _ => status.ToString()
+        });
+        return status == Sounding.RecordingValidity.Valid ||
+            (args.Length == 2 && status == Sounding.RecordingValidity.ValidWithWarnings) ? 0 : 1;
+    }
     if (args is ["--recover", var path])
     {
         var result = Sounding.RecordingRecovery.Open(path);
         Console.WriteLine($"Outcome {result.Outcome}, availability {result.Availability}, publication {result.Publication}, " +
             $"failure {result.Failure ?? "none"}, outcome issue {result.OutcomeProblem ?? "none"}");
+        if (result.Final?.CapabilityWarning == true)
+            Console.WriteLine("Supplementary capabilities are missing or damaged.");
         if (result.Checkpoint is { } saved)
             Console.WriteLine($"{saved.CaptureRef}/{saved.Sequence:D4}, {saved.Scenario}, {saved.Transitions} transitions, " +
                 $"{saved.Manifest.GetProperty("total_frames")} frames, {saved.MarkerRows.Length} markers");
@@ -48,6 +62,7 @@ try
     if (args is ["--open", var directory])
     {
         var capture = Sounding.CaptureReader.Open(directory);
+        if (capture.CapabilityWarning) Console.WriteLine("Supplementary capabilities are missing or damaged.");
         var stats = capture.Statistics;
         if (capture.Manifest.GpuTimingIssue is string issue)
             Console.WriteLine($"GPU timing unavailable ({issue}). Raw observations are diagnostic only.");
@@ -71,6 +86,13 @@ try
         return 0;
     }
 
+    if (args[0] == "--final")
+    {
+        FinalIntegrityFixture.Run();
+        FinalCapabilitiesFixture.Run();
+        FinalFormatFixture.Run();
+        return 0;
+    }
     if (args[0] == "--recovery")
     {
         CheckpointReaderFixture.Run();
@@ -200,6 +222,9 @@ try
     CheckpointReaderFixture.Run();
     RecordingOutcomeFixture.Run();
     RecoveryFixture.Run();
+    FinalIntegrityFixture.Run();
+    FinalCapabilitiesFixture.Run();
+    FinalFormatFixture.Run();
     CheckpointFixture.Run();
     CheckpointFilesFixture.Run();
     CheckpointSnapshotFixture.Run();
