@@ -192,7 +192,7 @@ namespace Sounding
             for (int i = 0; i < capture.Memory.Count; i++)
             {
                 var sample = capture.Memory[i];
-                totals.Memory(sample.Ticks, sample.Counters);
+                totals.Memory(sample.Ticks, sample.Segment.Number, sample.Counters);
                 if (i > 0) Require((decimal)sample.Ticks - capture.Memory[i - 1].Ticks >= clock.Frequency,
                     "Memory observations are too close together.");
                 var key = Key(sample.Segment, sample.Ticks);
@@ -252,11 +252,14 @@ namespace Sounding
                     (saved.Unavailable == 0 || provider.GetProperty("last_failure").GetString() == saved.Failure.ToString()),
                     "Provider history disagrees with observations.");
                 if (key >= Metric.GcUsed && saved.Valid > 0)
-                    Require(saved.First == Count("first") && saved.Last == Count("last") &&
-                        saved.Minimum == Count("minimum") && saved.Maximum == Count("maximum") &&
-                        saved.FirstAt == Count("first_ticks") && saved.LastAt == Count("last_ticks") &&
-                        saved.MinimumAt == Count("minimum_ticks") && saved.MaximumAt == Count("maximum_ticks"),
+                {
+                    var measured = totals.Totals.Memory[key - Metric.GcUsed];
+                    Require(measured.First == Count("first") && measured.Last == Count("last") &&
+                        measured.Minimum == Count("minimum") && measured.Maximum == Count("maximum") &&
+                        measured.FirstAt == Count("first_ticks") && measured.LastAt == Count("last_ticks") &&
+                        measured.MinimumAt == Count("minimum_ticks") && measured.MaximumAt == Count("maximum_ticks"),
                         "Memory summary disagrees with observations.");
+                }
             }
         }
 
