@@ -56,7 +56,7 @@ Use the GUIDs to identify the enabled session and its current capture. Returning
 
 ## Controlled command verification
 
-Build `0.2.12.1` accepts the ten commands below and [read-only recovery](#recover-a-mutation) for controlled tests on a disposable installation. Leave External Control off for ordinary use. No client or CLI ships in this build.
+Build `0.2.13.1` accepts the ten commands below and [read-only recovery](#recover-a-mutation) for controlled tests on a disposable installation. Leave External Control off for ordinary use. No client or CLI ships in this build.
 
 1. [Opt in](user-guide.md#publish-recorder-state) before launching. Wait for a fresh session and a successful live `status` or `capabilities` reply. Both are read-only. When reading `session.json` on Windows, allow replacement while the handle is open (`FileShare.ReadWrite | FileShare.Delete`). Retry transient sharing errors within the original deadline. Use null capture and revision fields, an observer GUID, and empty parameters. The returned snapshot includes provider evidence from the latest retained observations in the current capture.
 2. Send one [request](../design/wire-format.md#73--external-control--common-request-structure) at a time. Keep a stable controller GUID for the recording. Take the current session GUID, sequence, and revision from the snapshot. Use a fresh request GUID, an offset timestamp, and an admission deadline ten seconds later. Close a unique temporary sibling, then rename it to `request.json` without replacement. Wait for the [response](../design/wire-format.md#74--external-control--common-response-structure) under `Responses/<request_guid>.json`. Check all six matching fields before consuming your reply. Stop the test on uncertainty and preserve the evidence.
@@ -84,7 +84,7 @@ Begin requires a label. The [bookmark limits](../design/controls.md#16--recordin
 
 Read `active_phases` in `session.json` or live status from outermost to innermost. For an implicit End, select the last entry. For a label or ID, match only that entry. Pin its `phase_id` together with the capture GUID and expected revision before waiting for the slot. Always send the pinned ID on End. A replacement can have the same label. Retry an uncertain request with identical bytes.
 
-Successful boundaries advance `state_revision` once each. An ordinary bookmark, rejected request, or exact retry leaves it unchanged. At eight levels or 256 accepted records, End and bookmarks remain available. See the [four rejection reasons](../design/wire-format.md#85--mark-and-investigation-phase-reason-codes). Frozen records retain boundaries in memory. [Saved phase rows](https://github.com/SEARATS/Sounding/issues/100) are planned.
+Successful boundaries advance `state_revision` once each. An ordinary bookmark, rejected request, or exact retry leaves it unchanged. At eight levels or 256 accepted records, End and bookmarks remain available. See the [four rejection reasons](../design/wire-format.md#85--mark-and-investigation-phase-reason-codes). Frozen records retain boundaries and [phase statistics](../building.md#check-phase-statistics) in memory. The command replies expose the boundaries. Use the phase ID to distinguish matching labels. [Saved phase rows](https://github.com/SEARATS/Sounding/issues/100) are planned.
 
 ### Recording evidence after release
 
