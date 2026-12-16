@@ -1,0 +1,540 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+
+namespace Sounding
+{
+    // Only allocated for captures with checkpoints. Sampling updates fixed-size totals
+    // using the existing observations, even after those rows leave the history rings.
+    internal sealed class CheckpointMeasurements
+    {
+        internal readonly CaptureSegment?[] Segments = new CaptureSegment?[512];
+        internal readonly Provider[] Providers = new Provider[(int)Metric.WorkingSet + 1];
+        internal long Valid, Above30, Above120, Discontinuities;
+        internal ulong Minimum;
+
+        internal void Segment(CaptureSegment segment) =>
+            Segments[(segment.Number - 1) % Segments.Length] = segment;
+
+        internal void Frame(ulong duration, ulong frequency, bool discontinuity)
+        {
+            if (discontinuity) Discontinuities++;
+            if (duration == 0) return;
+            if (Valid++ == 0 || duration < Minimum) Minimum = duration;
+            if (duration > frequency / 30) Above30++;
+            if (duration > frequency / 120) Above120++;
+        }
+
+        internal void Gpu(long ticks, CounterValue sample) =>
+            Providers[(int)Metric.Gpu].Observe(ticks, sample, false);
+
+        internal void Counters(long ticks, FrameCounters frame)
+        {
+            Providers[(int)Metric.MainThread].Observe(ticks, frame.MainThread, false);
+            Providers[(int)Metric.RenderThread].Observe(ticks, frame.RenderThread, false);
+            Providers[(int)Metric.DrawCalls].Observe(ticks, frame.DrawCalls, false);
+            Providers[(int)Metric.Batches].Observe(ticks, frame.Batches, false);
+            Providers[(int)Metric.Triangles].Observe(ticks, frame.Triangles, false);
+        }
+
+        internal void Memory(long ticks, MemoryCounters memory)
+        {
+            Providers[(int)Metric.GcUsed].Observe(ticks, memory.GcUsed);
+            Providers[(int)Metric.GcReserved].Observe(ticks, memory.GcReserved);
+            Providers[(int)Metric.TotalUsed].Observe(ticks, memory.TotalUsed);
+            Providers[(int)Metric.TotalReserved].Observe(ticks, memory.TotalReserved);
+            Providers[(int)Metric.Graphics].Observe(ticks, memory.Graphics);
+            Providers[(int)Metric.Audio].Observe(ticks, memory.Audio);
+            Providers[(int)Metric.Collections].Observe(ticks, memory.Collections);
+            Providers[(int)Metric.PrivateBytes].Observe(ticks, memory.PrivateBytes);
+            Providers[(int)Metric.WorkingSet].Observe(ticks, memory.WorkingSet);
+        }
+
+        internal struct Provider
+        {
+            internal long Valid, Unavailable, Changes, Started, Observed, Changed;
+            internal Missing Initial, Latest, Failure;
+            internal long First, Last, Minimum, Maximum, FirstAt, LastAt, MinimumAt, MaximumAt;
+
+            internal void Observe(long ticks, CounterValue sample, bool summarize = true)
+            {
+                var status = sample.Reason;
+                if (Valid == 0 && Unavailable == 0)
+                {
+                    Started = ticks;
+                    Initial = status;
+                }
+                else if (Latest != status)
+                {
+                    Changes++;
+                    Changed = ticks;
+                }
+                Latest = status;
+                Observed = ticks;
+                if (status != Missing.None)
+                {
+                    Unavailable++;
+                    Failure = status;
+                    return;
+                }
+                Valid++;
+                if (!summarize) return;
+                long value = sample.Value!.Value;
+                if (Valid == 1) { First = value; FirstAt = ticks; }
+                if (Valid == 1 || value < Minimum) { Minimum = value; MinimumAt = ticks; }
+                if (Valid == 1 || value > Maximum) { Maximum = value; MaximumAt = ticks; }
+                Last = value;
+                LastAt = ticks;
+            }
+        }
+    }
+
+    // A single game-thread cutoff. Keep durations, immutable segment references, and
+    // bounded marker copies. Never pass a live ring, clock, catalog, or session to the writer.
+    internal sealed class CheckpointSnapshot
+    {
+        private const string MarkerHeader = CaptureTables.Markers +
+            ",origin,marker_ref,label,category,note,created_at,received_at,applied_at,elapsed_seconds,frame,start_ticks" +
+            ",mission_status,mission_seconds,requested_compression,achieved_compression,frame_boundary,coverage" +
+            ",context,detection,title,previous_context,previous_detection,previous_title";
+        // Investigation phase serialization will extend this header when phase rows are recorded.
+        private const string PhaseHeader = "phase_id,parent_id,depth,label,category,note,start_ticks,end_ticks,state";
+        private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+        private readonly CaptureTimebase clock;
+        private readonly CaptureSegment last;
+        private readonly CaptureSegment?[] segments;
+        private readonly CheckpointMeasurements.Provider[] providers;
+        private readonly CaptureSession.Transfer? takeover;
+        private readonly Guid? controller;
+        private readonly RecordingMode mode;
+        private readonly CaptureState state;
+        private readonly CaptureTrigger? trigger;
+        private readonly long? triggerTicks, tailEnd;
+        private readonly bool shortPrehistory, temporary;
+        private readonly string? sessionRef, sessionName, captureName, scenario, controllerName;
+        private readonly string? game, unity, graphics, compatibility, gpuIssue, scriptsHash;
+        private readonly int? width, height, frameCap, vsync;
+        private readonly bool? frameTiming;
+        private readonly ScenarioContext initial, latest;
+        private readonly long transitions, sequence, start, scheduled, cutoff, interval, skipped, failed;
+        private readonly int limit, completed;
+        private readonly long totalFrames, valid, hitches, above30, above60, above120, discontinuities;
+        private readonly ulong observed, minimum, worst;
+        private readonly long overwritten, trimmed, tailDrops, eventLoss, bookmarkLoss;
+        private readonly long? firstRetained, lastRetained;
+        private readonly int memory, gpu, trends, retainedValid;
+        private readonly long memoryLoss, gpuLoss, trendLoss;
+        private readonly ulong[] durations;
+        private readonly CaptureMarker[] automatic, user;
+        private readonly Bookmark[] bookmarks;
+
+        internal CheckpointSnapshot(CaptureSession session, long sequence, long scheduledTicks, long cutoffTicks,
+            long intervalSeconds, int limit, int completed, long skipped, long failed)
+        {
+            var history = session.History ?? throw new InvalidOperationException();
+            var totals = history.Measurements ?? throw new InvalidOperationException();
+            last = session.CurrentSegment ?? throw new InvalidOperationException();
+            clock = session.Clock.Timebase;
+            this.sequence = sequence;
+            scheduled = scheduledTicks;
+            cutoff = cutoffTicks;
+            interval = intervalSeconds;
+            this.limit = limit;
+            this.completed = completed;
+            this.skipped = skipped;
+            this.failed = failed;
+            sessionRef = session.SessionRef;
+            temporary = session.IsTemporary;
+            sessionName = session.SessionName;
+            captureName = session.CaptureName;
+            controller = session.Controller;
+            controllerName = session.ControllerName;
+            takeover = session.Takeover;
+            state = session.State;
+            mode = history.Mode;
+            start = history.StartTicks;
+            trigger = history.Trigger;
+            triggerTicks = history.TriggerTicks;
+            tailEnd = history.TailEndTicks;
+            shortPrehistory = history.ShortPrehistory;
+            scenario = history.Scenario;
+            if (scenario == null && !session.External && session.ReadManualScenario?.Invoke() is string title &&
+                !string.IsNullOrWhiteSpace(title) && ScenarioContext.SafeTitle(title))
+                scenario = title;
+            initial = history.InitialContext;
+            latest = history.LatestContext;
+            transitions = history.Transitions;
+            totalFrames = history.TotalFrames;
+            valid = totals.Valid;
+            observed = history.TotalTicks;
+            minimum = totals.Minimum;
+            worst = history.WorstTicks;
+            above30 = totals.Above30;
+            above60 = history.AboveBudget;
+            above120 = totals.Above120;
+            hitches = history.Hitches;
+            discontinuities = totals.Discontinuities;
+            overwritten = history.Frames.Overwritten;
+            trimmed = history.TrimmedFrames;
+            tailDrops = history.TailFrameDrops;
+            eventLoss = history.Automatic.Overwritten;
+            bookmarkLoss = history.Bookmarks.Overwritten;
+            memory = history.Memory.Count;
+            memoryLoss = history.Memory.Overwritten;
+            gpu = history.Gpu.Count;
+            gpuLoss = history.Gpu.Overwritten;
+            trends = history.Trends.Count;
+            trendLoss = history.Trends.Overwritten;
+            durations = new ulong[history.Frames.Count];
+            for (int i = 0; i < durations.Length; i++)
+            {
+                var frame = history.Frames[i];
+                if (frame.EndTicks <= frame.StartTicks) continue;
+                firstRetained ??= frame.Number;
+                lastRetained = frame.Number;
+                durations[retainedValid++] = unchecked((ulong)(frame.EndTicks - frame.StartTicks));
+            }
+            automatic = Copy(history.Automatic);
+            user = Copy(history.User);
+            bookmarks = Copy(history.Bookmarks);
+            segments = (CaptureSegment?[])totals.Segments.Clone();
+            providers = (CheckpointMeasurements.Provider[])totals.Providers.Clone();
+            var catalog = history.Catalog;
+            scriptsHash = history.ScriptsHash;
+            game = catalog?.GameVersion;
+            unity = catalog?.UnityVersion;
+            graphics = catalog?.GraphicsApi;
+            compatibility = catalog?.Compatibility;
+            gpuIssue = catalog?.GpuTimingIssue;
+            frameTiming = catalog?.FrameTimingEnabled;
+            width = catalog?.Width;
+            height = catalog?.Height;
+            frameCap = catalog?.FrameCap;
+            vsync = catalog?.VSync;
+        }
+
+        private static T[] Copy<T>(IHistoryView<T> source) where T : struct
+        {
+            var result = new T[source.Count];
+            for (int i = 0; i < result.Length; i++) result[i] = source[i];
+            return result;
+        }
+
+        internal void Write(Action<string, Action<Stream>> save)
+        {
+            save("manifest.json", Manifest);
+            save("markers.csv", stream => Csv(stream, MarkerHeader, Markers));
+            save("phases.csv", stream => Csv(stream, PhaseHeader, null));
+        }
+
+        private static ulong Distance(long from, long to) => unchecked((ulong)(to - from));
+        private double Elapsed(long ticks) => Distance(start, ticks) / (double)clock.Frequency;
+
+        private void Manifest(Stream stream)
+        {
+            var json = new Utf8JsonWriter(stream);
+            json.WriteStartObject();
+            json.WriteString("schema_version", "2.0");
+            json.WriteString("kind", "checkpoint");
+            json.WriteString("sounding_version", ProductVersion.Value);
+            json.WriteString("session_ref", sessionRef);
+            json.WriteString("session_guid", last.SessionId);
+            json.WriteString("session_name", sessionName);
+            json.WriteString("capture_ref", last.CaptureRef);
+            json.WriteString("capture_guid", last.CaptureId);
+            json.WriteString("capture_name", captureName);
+            json.WriteBoolean("temporary_numbering", temporary);
+            json.WriteNumber("generation", last.Generation);
+            json.WriteString("owner", controller.HasValue ? "external" : "manual");
+            json.WriteString("controller_guid", controller?.ToString("D"));
+            json.WriteString("controller_name", controllerName);
+            if (takeover != null)
+            {
+                json.WriteStartObject("manual_takeover");
+                json.WriteString("transferred_at", takeover.At);
+                json.WriteString("previous_controller_guid", takeover.Previous);
+                json.WriteString("recorder_state", takeover.State.ToString().ToLowerInvariant());
+                json.WriteEndObject();
+            }
+            json.WriteString("mode", mode.WireName());
+            json.WriteString("preset", "baseline");
+            json.WriteString("recorder_state", state.ToString().ToLowerInvariant());
+            json.WriteString("scenario", scenario ?? latest.Display);
+            json.WriteString("scenario_override", scenario);
+            Context(json, "initial_context", initial);
+            Context(json, "latest_context", latest);
+            json.WriteNumber("scenario_transitions", transitions);
+            json.WriteNumber("checkpoint_interval", interval);
+            json.WriteNumber("checkpoint_limit", limit);
+            json.WriteNumber("checkpoint_sequence", sequence);
+            json.WriteNumber("completed_checkpoints", completed);
+            json.WriteNumber("skipped_checkpoints", skipped);
+            json.WriteNumber("failed_checkpoints", failed);
+            json.WriteNumber("frequency_hz", clock.Frequency);
+            json.WriteNumber("origin_ticks", clock.OriginTicks);
+            json.WriteString("utc_anchor", clock.UtcAnchor);
+            json.WriteNumber("start_ticks", start);
+            json.WriteNumber("scheduled_ticks", scheduled);
+            json.WriteNumber("cutoff_ticks", cutoff);
+            json.WriteNumber("delay_ticks", Distance(scheduled, cutoff));
+            json.WriteNumber("elapsed_seconds", Elapsed(cutoff));
+            json.WriteString("trigger", trigger?.ToString());
+            Optional(json, "trigger_ticks", triggerTicks);
+            Optional(json, "tail_end_ticks", tailEnd);
+            json.WriteBoolean("short_prehistory", shortPrehistory);
+            Measurements(json);
+            Capabilities(json);
+            Segments(json);
+            json.WriteEndObject();
+            json.Dispose();
+        }
+
+        private static void Optional(Utf8JsonWriter json, string name, long? value)
+        {
+            if (value.HasValue) json.WriteNumber(name, value.Value);
+            else json.WriteNull(name);
+        }
+
+        private static void Context(Utf8JsonWriter json, string name, ScenarioContext context)
+        {
+            json.WriteStartObject(name);
+            json.WriteString("context", context.Context);
+            json.WriteString("detection", context.Status);
+            json.WriteString("title", context.Title);
+            json.WriteEndObject();
+        }
+
+        private void Measurements(Utf8JsonWriter json)
+        {
+            json.WriteNumber("total_frames", totalFrames);
+            json.WriteNumber("valid_frames", valid);
+            json.WriteNumber("frames", durations.Length);
+            json.WriteNumber("frames_overwritten", overwritten);
+            json.WriteNumber("frames_trimmed", trimmed);
+            json.WriteNumber("tail_frame_drops", tailDrops);
+            json.WriteNumber("observed_ticks", observed);
+            json.WriteNumber("unobserved_ticks", Distance(start, cutoff) - observed);
+            json.WriteNumber("frame_discontinuities", discontinuities);
+            json.WriteNumber("hitches", hitches);
+            if (valid > 0)
+            {
+                json.WriteNumber("average_fps", valid * (double)clock.Frequency / observed);
+                json.WriteNumber("mean_ticks", observed / (double)valid);
+                json.WriteNumber("minimum_ticks", minimum);
+                json.WriteNumber("worst_ticks", worst);
+                json.WriteNumber("hitches_per_observed_minute", hitches * 60d * clock.Frequency / observed);
+            }
+            else
+            {
+                json.WriteNull("average_fps");
+                json.WriteNull("mean_ticks");
+                json.WriteNull("minimum_ticks");
+                json.WriteNull("worst_ticks");
+                json.WriteNull("hitches_per_observed_minute");
+            }
+            Budget("over_30fps_budget", above30);
+            Budget("over_60fps_budget", above60);
+            Budget("over_120fps_budget", above120);
+            void Budget(string key, long count)
+            {
+                json.WriteNumber(key, count);
+                if (valid > 0) json.WriteNumber(key + "_percent", count * 100d / valid);
+                else json.WriteNull(key + "_percent");
+            }
+
+            // Exact nearest ranks apply to valid observations only. A protected Tail
+            // may lose the newest frames as well as those trimmed from the start.
+            Array.Sort(durations, 0, retainedValid);
+            bool full = retainedValid > 0 && retainedValid == valid;
+            json.WriteStartObject("percentiles");
+            json.WriteString("method", "nearest_rank");
+            json.WriteString("scope", retainedValid == 0 ? "unavailable" : full ? "capture" : "retained_frames");
+            json.WriteBoolean("full_capture_available", full);
+            json.WriteNumber("samples", retainedValid);
+            Optional(json, "first_frame", firstRetained);
+            Optional(json, "last_frame", lastRetained);
+            Rank("p50_ticks", 50);
+            Rank("p95_ticks", 95);
+            Rank("p99_ticks", 99);
+            json.WriteEndObject();
+            void Rank(string key, int percent)
+            {
+                if (retainedValid == 0) json.WriteNull(key);
+                else json.WriteNumber(key, durations[(percent * retainedValid - 1) / 100]);
+            }
+
+            json.WriteNumber("automatic_events", automatic.Length);
+            json.WriteNumber("automatic_events_overwritten", eventLoss);
+            json.WriteNumber("bookmarks", bookmarks.Length);
+            json.WriteNumber("bookmarks_overwritten", bookmarkLoss);
+            json.WriteNumber("memory_samples", memory);
+            json.WriteNumber("memory_overwritten", memoryLoss);
+            json.WriteNumber("gpu_samples", gpu);
+            json.WriteNumber("gpu_overwritten", gpuLoss);
+            json.WriteNumber("trend_buckets", trends);
+            json.WriteNumber("trends_overwritten", trendLoss);
+        }
+
+        private void Segments(Utf8JsonWriter json)
+        {
+            // Keep the latest 512 segment descriptions, plus every older segment still
+            // referenced by a retained marker. Missing descriptors are counted explicitly.
+            var retained = new SortedDictionary<long, CaptureSegment>();
+            void Include(CaptureSegment segment)
+            {
+                if (segment.Boundary.HasValue || !retained.ContainsKey(segment.Number))
+                    retained[segment.Number] = segment;
+            }
+            foreach (var item in automatic) Include(item.Segment);
+            foreach (var item in user) Include(item.Segment);
+            foreach (var segment in segments) if (segment != null) Include(segment);
+            Include(last);
+            json.WriteNumber("segment_count", last.Number);
+            json.WriteNumber("segments_omitted", last.Number - retained.Count);
+            json.WriteStartArray("segments");
+            int written = 0;
+            foreach (var segment in retained.Values)
+            {
+                json.WriteStartObject();
+                json.WriteNumber("segment", segment.Number);
+                json.WriteNumber("start_ticks", segment.StartTicks);
+                json.WriteNumber("start_us", clock.ToMicroseconds(segment.StartTicks));
+                json.WriteString("frame_boundary", segment.BoundaryLabel);
+                json.WriteBoolean("possible_misalignment", segment.PossibleFrameMisalignment);
+                json.WriteEndObject();
+                if (++written % 128 == 0) json.Flush();
+            }
+            json.WriteEndArray();
+        }
+
+        private void Capabilities(Utf8JsonWriter json)
+        {
+            json.WriteStartObject("capabilities");
+            json.WriteString("game_version", CaptureManifest.Label(game));
+            json.WriteString("unity_version", CaptureManifest.Label(unity));
+            json.WriteString("graphics_api", CaptureManifest.Label(graphics));
+            json.WriteString("compatibility", CaptureManifest.Label(compatibility));
+            json.WriteString("scripts_sha256", scriptsHash != null && scriptsHash.Length == 64 &&
+                scriptsHash.All(Uri.IsHexDigit) ? scriptsHash : null);
+            Optional(json, "width_px", width);
+            Optional(json, "height_px", height);
+            Optional(json, "target_fps", frameCap);
+            Optional(json, "vsync_count", vsync);
+            if (frameTiming.HasValue) json.WriteBoolean("frame_timing_enabled", frameTiming.Value);
+            else json.WriteNull("frame_timing_enabled");
+            json.WriteString("gpu_alignment", "receipt_only");
+            json.WriteString("gpu_timing_issue", gpuIssue);
+            json.WriteString("measurement", "frame_interval");
+            json.WriteNumber("hitch_threshold_ms", 50);
+            json.WriteNumber("frame_capacity", CaptureHistory.FrameCapacity);
+            json.WriteNumber("gpu_capacity", CaptureHistory.GpuCapacity);
+            json.WriteNumber("bookmark_capacity", MarkerHistory.Capacity);
+            json.WriteNumber("automatic_event_capacity", MarkerHistory.Capacity);
+            json.WriteNumber("segment_capacity", segments.Length);
+            json.WriteStartArray("providers");
+            for (int i = 0; i < providers.Length; i++)
+            {
+                var key = (Metric)i;
+                var definition = CounterCatalog.Describe(key);
+                var p = providers[i];
+                bool limited = key == Metric.Gpu && gpuIssue != null && p.Latest == Missing.None;
+                json.WriteStartObject();
+                json.WriteString("id", key.ToString());
+                json.WriteString("source", definition.Source);
+                json.WriteString("name", definition.Name);
+                json.WriteString("unit", definition.Unit);
+                json.WriteString("cadence", definition.Cadence);
+                json.WriteString("state", limited ? "limited" : p.Latest == Missing.None ? "available" :
+                    p.Latest == Missing.Unavailable || p.Latest == Missing.NoSample ? "unverified" : "unavailable");
+                json.WriteString("reason", limited ? gpuIssue : p.Latest == Missing.None ? null : p.Latest.ToString());
+                json.WriteNumber("valid", p.Valid);
+                json.WriteNumber("unavailable", p.Unavailable);
+                json.WriteNumber("status_changes", p.Changes);
+                if (p.Valid > 0 || p.Unavailable > 0)
+                {
+                    json.WriteNumber("first_observation_ticks", p.Started);
+                    json.WriteNumber("last_observation_ticks", p.Observed);
+                    json.WriteString("initial_reason", p.Initial == Missing.None ? null : p.Initial.ToString());
+                }
+                if (p.Changes > 0) json.WriteNumber("last_change_ticks", p.Changed);
+                if (p.Unavailable > 0) json.WriteString("last_failure", p.Failure.ToString());
+                if (p.Valid > 0 && key >= Metric.GcUsed)
+                {
+                    json.WriteNumber("first", p.First);
+                    json.WriteNumber("first_ticks", p.FirstAt);
+                    json.WriteNumber("last", p.Last);
+                    json.WriteNumber("last_ticks", p.LastAt);
+                    json.WriteNumber("minimum", p.Minimum);
+                    json.WriteNumber("minimum_ticks", p.MinimumAt);
+                    json.WriteNumber("maximum", p.Maximum);
+                    json.WriteNumber("maximum_ticks", p.MaximumAt);
+                    if (p.Valid > 1) json.WriteNumber("net_change", p.Last - p.First);
+                    else json.WriteNull("net_change");
+                }
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+
+        private static void Csv(Stream stream, string header, Action<CaptureTables.Row>? emit)
+        {
+            var text = new StreamWriter(stream, new UTF8Encoding(false, true), 8192, true) { NewLine = "\r\n" };
+            text.WriteLine(header);
+            emit?.Invoke(new CaptureTables.Row(text));
+            text.Flush();
+        }
+
+        private void Markers(CaptureTables.Row row)
+        {
+            int a = 0, u = 0;
+            while (a < automatic.Length || u < user.Length)
+            {
+                bool isUser = u < user.Length && (a == automatic.Length || user[u].Order < automatic[a].Order);
+                Bookmark? mark = isUser ? bookmarks[u] : (Bookmark?)null;
+                var item = isUser ? user[u++] : automatic[a++];
+                row.Number(item.Segment.Number);
+                row.Number(clock.ToMicroseconds(item.Ticks));
+                row.Number(item.Ticks);
+                row.Field(item.Kind.ToString());
+                row.Field(mark?.Origin ?? "automatic");
+                row.Field(mark?.Reference);
+                Label(mark?.Label);
+                Label(mark?.Category);
+                Label(mark?.Note);
+                row.Field(mark?.Created);
+                row.Field(mark?.Received);
+                row.Field(mark?.Applied);
+                row.Field(Elapsed(item.Ticks).ToString("R", Invariant));
+                row.Optional(mark?.Frame ?? item.Frame);
+                row.Optional(item.Start);
+                row.Field(mark?.Context ?? item.Mission.Status.ToString());
+                row.Field((mark?.Mission ?? item.Mission.Seconds)?.ToString("R", Invariant));
+                row.Field((mark?.Compression ?? item.Mission.Requested)?.ToString("R", Invariant));
+                row.Field(item.Mission.Achieved?.ToString("R", Invariant));
+                row.Field(item.Segment.BoundaryLabel);
+                row.Field("baseline");
+                row.Field(item.Current.Context);
+                row.Field(item.Current.Status);
+                Label(item.Current.Title);
+                bool change = item.Kind == MarkerKind.ScenarioChanged;
+                row.Field(change ? item.Previous.Context : null);
+                row.Field(change ? item.Previous.Status : null);
+                Label(change ? item.Previous.Title : null);
+                row.End();
+            }
+
+            void Label(string? value)
+            {
+                // Double a literal leading apostrophe so removing one protection prefix
+                // restores both ordinary apostrophes and formula-like labels losslessly.
+                if (value == null) row.Field(null);
+                else row.Label(value.StartsWith("'", StringComparison.Ordinal) ? "'" + value : value);
+            }
+        }
+    }
+}

@@ -32,6 +32,9 @@ namespace Sounding
         private readonly CaptureWriter writer;
         private Task<string>? publication;
         private bool validating;
+        private CheckpointSchedule? draining;
+        private ControlSnapshot? cancelling;
+        private double cancelledDuration;
         internal ControlSnapshot Current { get; private set; } = null!;
         internal ControlRequest? Pending { get; private set; }
         internal ControlReply? Last { get; private set; }
@@ -140,6 +143,9 @@ namespace Sounding
                 "session_name_locked" => "Keep the current session name.",
                 "controller_mismatch" => "Use the owning controller or confirm takeover in the panel.",
                 "session_allocation_unavailable" => "Check the installation state before starting another recording.",
+                "invalid_parameters" when request.Command == "start" => "Check Start parameters. " + CheckpointOptions.Guidance,
+                "path_budget_exceeded" => "Choose a shorter installation path or shorter names before recording.",
+                _ when reason == "permission_denied" || reason == "io_error" || reason == "path_not_found" => "Check access to the original capture directory and retry.",
                 "invalid_parameters" => "Check the command parameters and target.",
                 "request_conflict" => "Preserve the original request and use a unique GUID for each new request.",
                 "sequence_mismatch" => "Do not renumber a submitted request. Recover it using its original identity.",
@@ -159,10 +165,15 @@ namespace Sounding
             if (request.Session != session.Id) return Reject(request, "session_mismatch");
             if (request.Expires <= clock()) return Reject(request, "request_expired", "expired");
             if (request.Observer) return null;
+            if (draining != null) return Reject(request, "finalization_in_progress", "busy");
             if (request.Expected != Current.Revision) return Reject(request, "state_revision_mismatch");
             if (request.Command == "start")
             {
                 if (session.State != CaptureState.Idle) return Reject(request, "invalid_recorder_state");
+                if (request.Checkpoints.Enabled && !request.Checkpoints.Fits(session.Clock.ReadTicks(), session.Clock.Frequency))
+                    return Reject(request, "invalid_parameters");
+                if (request.StorageError is Exception unavailable)
+                    return Reject(request, SessionAllocationException.StorageReason(unavailable), "failed", unavailable.HResult);
                 if (session.NameLocked && request.SessionName != null && request.SessionName != session.SessionName)
                     return Reject(request, "session_name_locked");
                 return null;
@@ -206,8 +217,9 @@ namespace Sounding
                 switch (request.Command)
                 {
                     case "start":
+                        session.InstallationRoot ??= root;
                         session.StartControlled(request.Controller, request.ControllerName, request.SessionName,
-                            request.Name, request.Scenario, request.Mode);
+                            request.Name, request.Scenario, request.Mode, request.Checkpoints);
                         Observe(session);
                         return Complete(new ControlReply(request, Current, "Recording started."));
                     case "mark":
@@ -229,10 +241,12 @@ namespace Sounding
                         // Export must never cause a cutoff, even though the writer is shared.
                         if (request.Command == "stop" && session.IsSampling) session.Stop(request.Controller);
                         retained = null;
-                        var frozen = session.Frozen!;
-                        validating = frozen.PublishedPath != null;
-                        publication = validating ? Validate(frozen, frozen.PublishedPath!) :
-                            writer.ExportAsync(session, request.Capture!.Value, root, "", controller: request.Controller);
+                        if (session.State == CaptureState.Closing)
+                        {
+                            session.PendingRelease = true;
+                            draining = session.Checkpoints!;
+                        }
+                        else BeginPublication(request, session);
                         Observe(session);
                         return null;
                     case "cancel":
@@ -248,6 +262,15 @@ namespace Sounding
                         };
                         Observe(session);
                         if (!success) return Refuse(Reject(request, "invalid_recorder_state"));
+                        if (session.State == CaptureState.Closing)
+                        {
+                            retained = null;
+                            draining = session.Checkpoints!;
+                            session.PendingRelease = true;
+                            cancelling = released;
+                            cancelledDuration = elapsed;
+                            return null;
+                        }
                         string message = request.Command switch
                         {
                             "cancel" => "Recording cancelled without a final export.",
@@ -259,6 +282,14 @@ namespace Sounding
                     default: return Complete(Reject(request, "unknown_command"));
                 }
             }
+            catch (CheckpointPathException)
+            {
+                return Complete(Reject(request, "path_budget_exceeded"));
+            }
+            catch (ArgumentOutOfRangeException) when (request.Command == "start")
+            {
+                return Complete(Reject(request, "invalid_parameters"));
+            }
             catch (SessionAllocationException allocation)
             {
                 return Complete(Reject(request, allocation.Reason, allocation.ExitCode == 16 ? "failed" : "rejected",
@@ -269,6 +300,14 @@ namespace Sounding
                 Observe(session);
                 return Complete(Reject(request, "plugin_error", "failed", ex.GetBaseException().HResult));
             }
+        }
+
+        private void BeginPublication(ControlRequest request, CaptureSession session)
+        {
+            var frozen = session.Frozen!;
+            validating = frozen.PublishedPath != null;
+            publication = validating ? Validate(frozen, frozen.PublishedPath!) :
+                writer.ExportAsync(session, request.Capture!.Value, root, "", controller: session.Controller);
         }
 
         private static Task<string> Validate(FrozenCapture frozen, string path) => Task.Run(() =>
@@ -283,6 +322,28 @@ namespace Sounding
 
         internal ControlReply? PollPublication(CaptureSession session)
         {
+            if (draining != null)
+            {
+                session.PollCheckpoints(completingCommand: true);
+                if (session.State == CaptureState.Closing) return null;
+                session.PendingRelease = false;
+                var result = draining;
+                draining = null;
+                Observe(session);
+                if (cancelling != null)
+                {
+                    var released = cancelling.AfterCheckpoints(result);
+                    cancelling = null;
+                    return Complete(new ControlReply(Pending!, Current, "Recording cancelled without a final export.",
+                        released: released, cancelledDuration: cancelledDuration));
+                }
+                try { BeginPublication(Pending!, session); }
+                catch (Exception error)
+                {
+                    return Complete(Reject(Pending!, SessionAllocationException.StorageReason(error), "failed", error.HResult));
+                }
+                Observe(session);
+            }
             if (publication?.IsCompleted != true) return null;
             var task = publication;
             publication = null;

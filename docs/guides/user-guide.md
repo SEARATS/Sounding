@@ -17,15 +17,31 @@ Closing the panel or overlay leaves sampling alone. Closing the recording indica
 While idle, click **Freeze on hitch** to switch to **Continuous**. Click again to switch back. The selection applies to **Arm** and **Ctrl+Shift+F8**. You can change it again after releasing the capture. A new game session starts in **Freeze on hitch**.
 
 - **Freeze on hitch** keeps two seconds of follow-up after the first frame lasting at least 50 ms.
-- **Continuous** marks those frames and keeps recording. Use **Freeze** for two more seconds or **Stop now** to end immediately. Export before releasing a recording you want to keep. There are no automatic saves yet.
+- **Continuous** marks those frames and keeps recording. Use **Freeze** for two more seconds or **Stop now** to end immediately. Export before releasing a recording you want to keep. Periodic summaries are optional.
 
-The panel shows the best available game context beside the recording number. Use a short, nonpersonal scenario override for export if needed. To disable automatic detection, set `DetectScenario = false` under `[Recording]` in Sounding’s configuration before launching.
+The panel shows the best available game context beside the recording number. Use a short, nonpersonal scenario override for checkpoints and final export if needed. To disable automatic detection, set `DetectScenario = false` under `[Recording]` in Sounding’s configuration before launching.
 
 ### Recording numbers in the development build
 
-The panel starts at **Unassigned**. Your first recording gets a short reference such as `S0042-C0001`. The next recording in that session gets `S0042-C0002`, even if you canceled the first. Gaps are normal. Current exports still use their full identifiers.
+The panel starts at **Unassigned**. Your first recording gets a short reference such as `S0042-C0001`. The next recording in that session gets `S0042-C0002`, even if you canceled the first. Gaps are normal. Current exports use the short reference in the folder name and keep the full identifiers in the manifest.
 
 **Temporary** means Sounding could not safely reserve a session number. You can keep recording. The `TMP-` reference lasts until Sounding restarts. Check the panel for details, make sure only one instance is recording, and check free space and write access. Preserve [the state files and recordings](../building.md#check-session-and-capture-identities) before attempting repairs.
+
+### Periodic checkpoints
+
+From build `0.2.8.1`, you can save summaries during either recording mode. Close Sea Power and edit the existing `[Recording]` section of `BepInEx/config/dev.sewerlabs.sounding.cfg` before the next launch.
+
+```ini
+[Recording]
+CheckpointInterval = 30
+CheckpointLimit = 2
+```
+
+This example saves up to two checkpoints at 30-second intervals. Use whole seconds of at least 30. Leave the limit blank for 30 successful saves, or choose 1 through 480. Leave both blank to disable checkpoints, the default. Invalid combinations prevent manual arming. External starts have [separate settings](integrators.md#controlled-command-verification).
+
+The padlock appears at the first checkpoint attempt or final export. It stays locked if a write fails. Check the saved, skipped, and failed counts. A busy writer skips a deadline. If saving fails, restore access to the same folder before a later deadline. Recording continues at the limit.
+
+Find the numbered folders under `BepInEx/Sounding/Captures/` beside the final recording. Each checkpoint summarizes the recording so far. Keep the latest complete one and avoid adding their totals together. Cancel and Discard leave completed checkpoints in place. **Export** the frozen recording for individual frame details. Checkpoint recovery and phase rows are planned for later builds.
 
 ### Publish recorder state
 
@@ -143,7 +159,7 @@ For example, run `sounding-cli run --duration 120 --checkpoint-interval 30` duri
 | A view is missing | Return focus to the game. Reopen the panel, restore the indicator, or reset placement. Check the mod that owns the position. |
 | Commands are unavailable | Confirm the build, Keel report, controller, launch settings, and live state. Wait for startup. Use `doctor --live` in an automation build. |
 | An export failed | Keep Frozen, restore space or access to the original destination, and retry. A timeout can leave a write in progress. Recover the command first. |
-| A recording is missing | Check the reported folder. Planned captures default to `BepInEx/Sounding/Captures/`. Use `--root` for another library or `--path` for one item. M1 used `BepInEx/PerformanceAnalyzer/Captures/`. |
+| A recording is missing | Check the reported folder. Builds from `0.2.8.1` write under `BepInEx/Sounding/Captures/`. The planned CLI accepts `--root` for another library or `--path` for one item. M1 used `BepInEx/PerformanceAnalyzer/Captures/`. |
 | You need uncompressed files | In an M2 build, set `CaptureFormat = Uncompressed` under `[Storage]` for new exports. Existing ZIPs and recordings stay unchanged. |
 
 [Detailed recorder rules](../design/recording.md) · [Storage and recovery](../design/storage.md) · [Planned release coverage](../preview-schedule.md)

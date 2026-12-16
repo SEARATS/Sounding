@@ -47,7 +47,14 @@
                 <Button x:Name="Panel" Content="Hide"/>
             </StackPanel>
         </Grid>
-        <TextBlock x:Name="Identity" TextWrapping="Wrap" Foreground="#FFD091" Margin="0,4,0,0"/>
+        <Grid Margin="0,4,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Grid x:Name="DestinationLock" Visibility="Collapsed" Width="20" Height="19" Margin="0,0,6,0" VerticalAlignment="Top">
+            <Path Data="M5,9 L5,6 C5,0 15,0 15,6 L15,9" Stroke="#FFD091" StrokeThickness="2"/>
+            <Path Data="M3,8 L17,8 L17,18 L3,18 Z" Fill="#FFD091"/>
+          </Grid>
+          <TextBlock Grid.Column="1" x:Name="Identity" TextWrapping="Wrap" Foreground="#FFD091"/>
+        </Grid>
         <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
             <Button x:Name="Arm" Content="Arm" Background="#156360" MinWidth="81"/>
             <Button x:Name="Retry" Content="Retry" Background="#156360" MinWidth="81" Visibility="Collapsed"/>

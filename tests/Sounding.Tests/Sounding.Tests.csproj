@@ -10,6 +10,10 @@
     <Compile Include="../../src/Sounding/RetailCounters.cs" Link="RetailCounters.cs" />
     <Compile Include="../../src/Sounding/Counters.cs" Link="Counters.cs" />
     <Compile Include="../../src/Sounding/RecordingInfo.cs" Link="RecordingInfo.cs" />
+    <Compile Include="../../src/Sounding/CheckpointSchedule.cs" Link="CheckpointSchedule.cs" />
+    <Compile Include="../../src/Sounding/CheckpointFiles.cs" Link="CheckpointFiles.cs" />
+    <Compile Include="../../src/Sounding/CheckpointSnapshot.cs" Link="CheckpointSnapshot.cs" />
+    <Compile Include="../../src/Sounding/WriteBudget.cs" Link="WriteBudget.cs" />
     <Compile Include="../../src/Sounding/Recording.cs" Link="Recording.cs" />
     <Compile Include="../../src/Sounding/RetailScenario.cs" Link="RetailScenario.cs" />
     <Compile Include="../../src/Sounding/MissionClock.cs" Link="MissionClock.cs" />

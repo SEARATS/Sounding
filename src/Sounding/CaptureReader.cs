@@ -28,7 +28,8 @@ namespace Sounding
         {
             if (!Directory.Exists(sessionDirectory)) yield break;
             foreach (var path in Directory.EnumerateDirectories(sessionDirectory))
-                if (CaptureDirectory.TryParse(Path.GetFileName(path), out _, out _) && File.Exists(Path.Combine(path, "manifest.json")))
+                if ((CaptureDirectory.TryParse(Path.GetFileName(path), out _, out _) ||
+                    CheckpointDestination.TryParseFinal(Path.GetFileName(path), out _)) && File.Exists(Path.Combine(path, "manifest.json")))
                     yield return path;
         }
 
@@ -52,7 +53,8 @@ namespace Sounding
         private CaptureReader(DirectoryInfo folder)
         {
             directory = folder.FullName;
-            Require(CaptureDirectory.TryParse(folder.Name, out Guid id, out var timestamp), "Choose a published capture directory.");
+            bool named = CheckpointDestination.TryParseFinal(folder.Name, out var reference);
+            Require(CaptureDirectory.TryParse(folder.Name, out Guid id, out var timestamp) || named, "Choose a published capture directory.");
             using (var file = File.OpenRead(Path.Combine(directory, "manifest.json")))
             {
                 Require(file.Length <= 8 * 1024 * 1024, "Oversized manifest.");
@@ -65,7 +67,7 @@ namespace Sounding
             }
             var m = Manifest;
             Require(m.Minor >= 0 && m.Kind == "final" && m.Mode == "baseline", "Expected a final baseline capture.");
-            Require(Guid.TryParseExact(m.CaptureId, "N", out var captured) && captured == id, "Capture ID mismatch.");
+            Require(Guid.TryParseExact(m.CaptureId, "N", out var captured) && (named ? m.CaptureRef == reference : captured == id), "Capture ID mismatch.");
             Require(Guid.TryParseExact(m.SessionId, "N", out var session) && m.Generation > 0, "Invalid session.");
             Require(m.Frequency > 0 && m.Origin <= m.Start && m.Start <= m.End, "Invalid clock range.");
             Require(DateTimeOffset.TryParseExact(m.Anchor, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var anchor)
@@ -73,7 +75,7 @@ namespace Sounding
             Timebase = new CaptureTimebase(m.Origin, m.Frequency, anchor);
             Require(Timebase.ToMicroseconds(m.Start) == m.StartUs && Timebase.ToMicroseconds(m.End) == m.EndUs,
                 "Inconsistent capture interval.");
-            if (timestamp != null)
+            if (!named && timestamp != null)
                 Require(m.StartUs <= (DateTimeOffset.MaxValue - anchor).Ticks / 10 &&
                     timestamp == CaptureDirectory.Timestamp(anchor, m.StartUs), "Capture start timestamp mismatch.");
             Require(m.Segments != null && m.Segments.Length > 0 && m.Tables != null && m.Counters != null,

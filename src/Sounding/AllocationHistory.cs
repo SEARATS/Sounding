@@ -116,8 +116,14 @@ namespace Sounding
                     ? field.GetString() : null;
 
                 string? reference = Text("session_ref");
-                if (!Version.TryParse(Text("schema_version"), out var schema) || schema.Major != 2 ||
-                    schema.Build != -1 || Text("kind") != kind || reference == null ||
+                // Task 2.2b writes numbered final directories with the baseline tables
+                // until the full schema 2.0 writer lands in 2.2d.
+                bool baseline = kind == "final" && root.ValueKind == JsonValueKind.Object && Text("schema_version") == null &&
+                    root.TryGetProperty("schema_major", out var major) && major.ValueKind == JsonValueKind.Number &&
+                    major.TryGetInt32(out int version) && version == 1;
+                bool current = Version.TryParse(Text("schema_version"), out var schema) &&
+                    schema.Major == 2 && schema.Build == -1;
+                if ((!current && !baseline) || Text("kind") != kind || reference == null ||
                     !reference.StartsWith("S", StringComparison.Ordinal) || !Number(reference.Substring(1), out long number))
                 {
                     damaged = true;
@@ -126,12 +132,12 @@ namespace Sounding
 
                 Highest = Math.Max(Highest, number);
                 if (number != directory) conflict = true;
-                Track(reference, Text("session_guid"));
+                Track(reference, Text(baseline ? "session_id" : "session_guid"));
                 string? capture = Text("capture_ref");
                 if (capture == null || !capture.StartsWith(reference + "-C", StringComparison.Ordinal) ||
                     !Number(capture.Substring(reference.Length + 2), out _))
                     damaged = true;
-                else Track(capture, Text("capture_guid"));
+                else Track(capture, Text(baseline ? "capture_id" : "capture_guid"));
             }
             catch (JsonException) { damaged = true; }
             catch (InvalidOperationException) { damaged = true; } // Invalid encoded identity string.

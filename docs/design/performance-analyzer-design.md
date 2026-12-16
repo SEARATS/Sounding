@@ -222,9 +222,9 @@ Checkpoints are optional. Seal bounded, cumulative summaries at a consistent cut
 
 **Historical M1.** Preserve numeric schemas 1.0 and 1.1, GUID-only and UTC-prefixed directories, and the original [PerformanceAnalyzer layout](../building.md#publish-a-baseline-capture). Leave historical data intact.
 
-**Current development build.** The recorder assigns short session and capture references on arm. The existing schema 1.1 writer continues to store full GUIDs. The [allocation check](../building.md#check-session-and-capture-identities) covers reconciliation and manual fallback before the new format lands.
+**Current development build.** The recorder assigns short session and capture references on arm. Build `0.2.8.1` uses numbered folders under `BepInEx/Sounding/Captures/`. Final directories retain schema 1.1 and full GUIDs. Optional [schema 2.0 checkpoints](../building.md#check-periodic-checkpoints) include a manifest, markers, a phase header, and SHA-256 checksums. A single publication slot bounds work. The first seal or final export locks the destination even if the attempt fails. The [allocation check](../building.md#check-session-and-capture-identities) covers reconciliation and manual fallback before the new format lands.
 
-**Planned schema 2.0.** Write under `BepInEx/Sounding/Captures/` by default. Use sequential references and a local session timestamp in names. Preserve authoritative GUIDs, UTC, offsets, and monotonic timing in the data. Check casing, path limits, and staging on the destination filesystem. [Naming](recording.md#05--descriptions-naming-and-path-budget) · [Selection and packaging](cli.md#35--capture-packaging-and-shared-annotations)
+**Planned schema 2.0 final exports.** Write under `BepInEx/Sounding/Captures/` by default. Use sequential references and a local session timestamp in names. Preserve authoritative GUIDs, UTC, offsets, and monotonic timing in the data. Check casing, path limits, and staging on the destination filesystem. [Naming](recording.md#05--descriptions-naming-and-path-budget) · [Selection and packaging](cli.md#35--capture-packaging-and-shared-annotations)
 
 | Publication | Contents |
 |---|---|

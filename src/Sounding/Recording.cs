@@ -71,6 +71,7 @@ namespace Sounding
     {
         internal const int Capacity = 512;
         internal readonly HistoryRing<CaptureMarker> Automatic = new HistoryRing<CaptureMarker>(Capacity);
+        internal IHistoryView<CaptureMarker> User => user;
         private readonly HistoryRing<CaptureMarker> user = new HistoryRing<CaptureMarker>(Capacity);
         public int Count => user.Count + Automatic.Count;
         public long Overwritten => user.Overwritten + Automatic.Overwritten;

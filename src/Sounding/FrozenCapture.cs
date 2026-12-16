@@ -18,6 +18,8 @@ namespace Sounding
             Completion = completion;
         }
 
+        internal CheckpointSchedule? Checkpoints { get; set; }
+        internal CheckpointDestination? Destination { get; set; }
         internal volatile string? PublishedPath;
         internal volatile string? ExportError;
         internal long Hitches => history.Hitches;
