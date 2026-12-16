@@ -38,7 +38,9 @@ namespace Sounding
         {
             try
             {
-                return Open(path, distinguishSchema: true).CapabilityWarning ?
+                var reader = Open(path, distinguishSchema: true);
+                reader.ReadAnnotations(path, out var warning);
+                return reader.CapabilityWarning || warning != null ?
                     RecordingValidity.ValidWithWarnings : RecordingValidity.Valid;
             }
             catch (NotSupportedException) { return RecordingValidity.Incompatible; }
@@ -47,6 +49,28 @@ namespace Sounding
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
                 return RecordingValidity.UnableToValidate;
+            }
+        }
+
+        /// <summary>Supplementary data is optional. Resolve it only on explicit review
+        /// or validation, after the original has passed its own independent checks.</summary>
+        internal AnnotationBook? ReadAnnotations(string path, out string? warning)
+        {
+            warning = null;
+            if (Manifest.CaptureRef == null || Manifest.Major != 2) return null;
+            try
+            {
+                if (!AnnotationBook.Present(path, Manifest.CaptureRef)) return null;
+                var book = AnnotationBook.Load(path, Guid.Parse(Manifest.SessionId), Guid.Parse(Manifest.CaptureId),
+                    Manifest.CaptureRef);
+                book.CheckTargets(this);
+                return book;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
+                error is InvalidDataException || error is NotSupportedException || error is ArgumentException)
+            {
+                warning = "Cannot apply annotations. Check the file, schema, and recording identities. Original data is available.";
+                return null;
             }
         }
 

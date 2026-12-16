@@ -29,7 +29,13 @@ namespace Sounding
         private readonly long[] eligible = new long[CaptureHistory.FrameCapacity];
         private readonly ulong[] work = new ulong[CaptureHistory.FrameCapacity];
         private readonly PhaseTotals totals = new PhaseTotals();
-        private readonly Bookmark[] marks = new Bookmark[MarkerHistory.Capacity];
+        private readonly Bookmark[] marks = new Bookmark[MarkerHistory.Capacity + AnnotationBook.Capacity];
+        private int recordedMarks;
+        private long annotationVersion = -1;
+        internal AnnotationBook? Notes { get; private set; }
+        internal bool Annotated { get; set; }
+        internal AnnotationBook? DisplayNotes => Annotated ? Notes : null;
+        internal Bookmark Display(PhaseStart phase) => DisplayNotes?.Display(phase.Marker, phase.Id) ?? phase.Marker;
         private int count, retained, selected = -1, worst, markCount, markIndex;
         private long? firstRaw, lastRaw;
         private Guid owner;
@@ -53,8 +59,9 @@ namespace Sounding
         internal long? Slowest => retained == 0 ? (long?)null : eligible[worst];
         internal bool CanPrevious => selected > 0;
         internal bool CanNext => selected >= 0 && selected + 1 < retained;
-        internal Bookmark? Mark => markCount == 0 ? (Bookmark?)null : marks[markIndex];
-        internal string? BookmarkId => Mark?.Reference;
+        internal Bookmark? OriginalMark => markCount == 0 ? (Bookmark?)null : marks[markIndex];
+        internal Bookmark? Mark => OriginalMark is Bookmark mark ? DisplayNotes?.Display(mark, mark.Reference) ?? mark : (Bookmark?)null;
+        internal string? BookmarkId => OriginalMark?.Reference;
         internal string? Before => markIndex > 0 ? marks[markIndex - 1].Reference : null;
         internal string? After => markIndex + 1 < markCount ? marks[markIndex + 1].Reference : null;
         internal string? JumpIssue => Mark == null ? "No retained bookmarks." :
@@ -75,6 +82,10 @@ namespace Sounding
             savedFrames = null;
             stored = null;
             savedTotals = null;
+            Notes = null;
+            Annotated = false;
+            annotationVersion = -1;
+            recordedMarks = 0;
             Statistics = null;
             Array.Clear(collapsed, 0, count);
             Array.Clear(rows, 0, count);
@@ -174,12 +185,18 @@ namespace Sounding
                 }
                 if (layout) Layout();
                 var mark = BookmarkId;
-                markCount = history.Bookmarks.Count;
+                recordedMarks = markCount = history.Bookmarks.Count;
+                annotationVersion = -1;
                 markIndex = 0;
                 for (int i = 0; i < markCount; i++)
                 {
                     marks[i] = history.Bookmarks[i];
                     if (marks[i].Reference == mark) markIndex = i;
+                }
+                if (held != null && Annotated && mark?.StartsWith("A", StringComparison.Ordinal) == true)
+                {
+                    Present(held.Annotations, held.StartTicks);
+                    Choose(ViewCommand.SelectBookmark, mark);
                 }
                 Index(history.Frames, false, pinned || frozen ? SelectedFrame : null);
                 frozen = held != null;
@@ -187,11 +204,31 @@ namespace Sounding
                     segment, Phase, Exclusive, totals, work, validRetained) : (ScopeStatistics?)null;
             }
             if (held == null) return;
+            Present(held.Annotations, held.StartTicks);
             if (SelectedFrame is long number) views.Select(session, id, number);
             else views.ClearSelection();
         }
 
         private int validRetained;
+
+        // Switching views only changes labels and the selectable bookmark list.
+        // Neither the frame index nor the cumulative reducer sees an annotation.
+        internal void Present(AnnotationBook book, long start)
+        {
+            if (Notes != book) annotationVersion = -1;
+            Notes = book;
+            int count = Annotated ? book.Additions.Count : 0;
+            if (annotationVersion == book.Version && markCount == recordedMarks + count) return;
+            annotationVersion = book.Version;
+            for (int i = 0; i < count; i++)
+            {
+                var mark = book.Additions[i];
+                mark.Elapsed = (mark.Ticks - start) / (double)Frequency;
+                marks[recordedMarks + i] = mark;
+            }
+            markCount = recordedMarks + count;
+            if (markIndex >= markCount) markIndex = 0;
+        }
         internal ulong? SlowestTicks { get; private set; }
 
         private void Index(IHistoryView<FrameRecord>? frames, bool reopened, long? previous)
@@ -269,7 +306,7 @@ namespace Sounding
                 rows[i] = new Row(p.Start, p.End, p.ThroughTicks, state(i));
             }
             Layout();
-            markCount = bookmarks.Count;
+            recordedMarks = markCount = bookmarks.Count;
             for (int i = 0; i < markCount; i++) marks[i] = bookmarks[i];
             ReadScope(selection);
         }

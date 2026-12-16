@@ -64,7 +64,7 @@ Build `0.2.13.1` accepts the ten commands below and [read-only recovery](#recove
 4. Target the allocated capture GUID for every subsequent mutation. Mark accepts optional `label`, `category`, and `note`. The current baseline manifest includes bookmark metadata and separate request, receipt, and application timestamps. The CSV marker timeline retains its existing columns. Use empty parameters for Stop and Finish. Stop waits for any sealed checkpoint, publishes the final ZIP or directory, and retains ownership. After a confirmed failure, correct the problem and submit a new Stop. Finish requires success and returns the released identity while the recorder returns to Idle.
 5. Use `freeze` with `{}` to start the two-second tail. The reply acknowledges initiation. Check live status for Frozen. A new Freeze during Tail or Frozen leaves the cutoff unchanged. No automatic export follows.
 6. Use `export` with `{}` only when Frozen. The writer, failure handling, and existing-path validation are shared with Stop. The current output is a directory without checksums. During Writing, observers can read state. New release attempts fail immediately.
-7. Pin the session, capture, controller, and state revision before seeking confirmation. Send `{"confirmed": true}` as the parameters for `cancel` during recording or `discard` during frozen review. At or after the tail deadline, Cancel preserves the completed capture. The release reply identifies the recording, duration, publication status, and ownership release. Saved files survive Discard. Completed checkpoints survive Cancel and Discard. Editable annotations are planned.
+7. Pin the session, capture, controller, and state revision before seeking confirmation. Send `{"confirmed": true}` as the parameters for `cancel` during recording or `discard` during frozen review. At or after the tail deadline, Cancel preserves the completed capture. The release reply identifies the recording, duration, publication status, and ownership release. Saved files survive Discard. Completed checkpoints survive Cancel and Discard. An edit changes the revision. A stale Discard requires a fresh confirmation. Read [the annotation result](#recording-annotations) before releasing a published recording.
 
 For periodic summaries, include `{"checkpoint_interval":30,"checkpoint_limit":2}` in Start parameters. Omit both for no checkpoints. Supply integer seconds of at least 30. The optional limit defaults to 30 successful saves and accepts 1 through 480. A limit alone is invalid. Manual settings apply only to manual starts.
 
@@ -552,6 +552,24 @@ Resolve the session and negotiate file versions before arming. Keep the library 
 - Respect the shared slot. Publish `Control/request.json` atomically on its destination volume. Validate the matching `Control/Responses/<request_guid>.json` before consuming a result. Follow [slot release](../design/external-control.md#52--external-control--shared-request-slot-release) and [request locking](../design/external-control.md#67--external-control--request-specific-locking) exactly.
 - An exact retry keeps the original payload, identity, sequence, and deadline. Use the [bounded retry policy](../design/recording.md#13--automatic-retries-lost-acknowledgements-and-retention). Never generate a second Start or Mark merely because an acknowledgement is late. Read-only recovery cannot mutate the original recording.
 - Check the [request](../design/wire-format.md#73--external-control--common-request-structure) and [response](../design/wire-format.md#74--external-control--common-response-structure) field sets separately from the CLI envelope. Preserve unknown additive fields where allowed. Reject unsupported major versions.
+
+## Recording annotations
+
+The development build writes one optional UTF-8 JSON file named `<capture_ref>.annotations.json` in the session directory. Omit the description from its name. A matching ZIP and extracted directory share it. Keep the recording checksums independent. Require the reference and **both** original GUIDs to match before applying edits. Never guess between conflicting copies.
+
+The [1.0 writer](../../src/Sounding/AnnotationFile.cs) emits these fields in order. Match properties by name when reading.
+
+| Fields | Meaning |
+|---|---|
+| `schema_version`, `session_guid`, `capture_guid`, `capture_ref` | Independent version string `"1.0"`, the two GUID strings, and a short reference such as `S0042-C0003`. |
+| `created_utc`, `modified_utc` | ISO 8601 UTC timestamps. A replacement retains the creation time. |
+| `overrides` | Array of `id`, `field`, and `value` strings sorted by ordinal ID, then field. Apply each pair at most once. A missing override restores the underlying value. Phases, recorded bookmarks, and added bookmarks accept `label`, `category`, and `note`. Only phases accept `closing`. |
+| `note` | Investigation note for the recording. The empty string means no note. |
+| `bookmarks` | Up to 512 entries in sequence from `A0001`. Each carries `id`, `ticks`, `frame`, `label`, `category`, and `note`. Use the original monotonic timebase. A retained frame uses its end tick. A marker without a frame has a null frame number. Apply overrides after reading these entries. |
+
+The reader limits the file to 8 MiB. Labels, categories, entry notes, and investigation notes use the [recording text rules](../../src/Sounding/RecordingText.cs) with limits of 96, 32, 256, and 1,024 respectively. Ignore absent annotations. Report malformed, conflicting, or incompatible data separately and keep sound original measurements readable. Treat a compatible later 1.x file as read-only to preserve unknown fields.
+
+Control reports `annotation_schema`, `unsaved_annotations`, and `annotation_error`. A failed annotation save may include `annotation_hresult`. Publication can succeed while edits remain unsaved. External Finish then rejects with `unsaved_annotations` and leaves the owner and recording intact. Confirmed Discard reports `annotations_discarded`. The CLI mapping to exit code 3 is planned for [#110](https://github.com/SEARATS/Sounding/issues/110).
 
 ## Import a recording into another tool
 

@@ -72,10 +72,24 @@ internal static class OfflineReview
 
     internal static int Show(string path, string[] actions)
     {
-        var review = Open(RecordingRecovery.Open(path));
+        var recovery = RecordingRecovery.Open(path);
+        var review = Open(recovery);
+        if (recovery.Final is { } final && recovery.FinalPath is { } selected)
+        {
+            var book = final.ReadAnnotations(selected, out var warning);
+            if (warning != null) Console.Error.WriteLine(warning);
+            if (book != null) review.Present(book, final.Manifest.Start);
+        }
         int budget = 60;
         foreach (string action in actions)
         {
+            if (action is "original" or "annotated")
+            {
+                review.Annotated = action == "annotated" && review.Notes != null;
+                if (review.Notes is { } annotations) review.Present(annotations, recovery.Final!.Manifest.Start);
+                else if (action == "annotated") Console.Error.WriteLine("No usable annotations. Showing Original.");
+                continue;
+            }
             if (action is "30" or "60" or "120") { budget = int.Parse(action); continue; }
             bool ok = action switch
             {
@@ -88,7 +102,7 @@ internal static class OfflineReview
                 "latest" => review.Inspect(ViewCommand.Latest),
                 "jump" => review.Inspect(ViewCommand.JumpBookmark),
                 _ when action.StartsWith('P') => review.Inspect(ViewCommand.SelectPhase, action),
-                _ when action.StartsWith('M') => review.Inspect(ViewCommand.SelectBookmark, action),
+                _ when action.StartsWith('M') || action.StartsWith('A') => review.Inspect(ViewCommand.SelectBookmark, action),
                 _ when action.StartsWith('~') => review.Inspect(ViewCommand.Expand, action[1..]),
                 _ => false
             };
@@ -98,11 +112,14 @@ internal static class OfflineReview
                 return 2;
             }
         }
+        Console.WriteLine(review.Annotated ? "Annotated" : "Original");
+        if (review.DisplayNotes?.Get("", "note") is { } note) Console.WriteLine("Investigation   " + note);
         for (int i = 0; review.At(i) is { } row; i++)
         {
             var phase = row.Start;
+            var marker = review.Display(phase);
             Console.WriteLine(new string(' ', 2 * (phase.Depth - 1)) +
-                $"{phase.Id} {phase.Marker.Label} · {phase.Marker.Category} · {row.State} · " +
+                $"{phase.Id} {marker.Label} · {marker.Category} · {row.State} · " +
                 $"{(row.Through - phase.Marker.Ticks) / (double)review.Frequency:0.000} s");
         }
         Console.WriteLine(review.Phase == 0 ? "Whole capture" : review.Exclusive ? "Exclusive" : "Inclusive");

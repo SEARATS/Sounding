@@ -462,6 +462,22 @@ Compare the 120-second accounting fixture before export and after reopening. Che
 
 On both guests, use the same package in both recording modes. Begin a parent and child, watch the enabled overlay return to the parent, and end it. Check locked overlay hit testing. Review a selected branch in-game and in Pop-Out, hide and reopen it, and check the phase, scope, and frame through transfer. Compare the exported selection with offline review. Repeat the presenter checks with external ownership in the offline fixture.
 
+## Check recording annotations
+
+Use the Release test executable. Set `$final` to a final ZIP or directory with phase `P0001` and a retained retrospective bookmark `A0001` in that phase. See [player steps](guides/user-guide.md#annotate-a-recording), [schema 1.0](guides/integrators.md#recording-annotations), and [#103 cases](verification/recording-checks.md#investigation-phases-and-review).
+
+```powershell
+dotnet $tests --annotations
+dotnet $tests --replay
+dotnet $tests --validate $final --strict
+dotnet $tests --review $final original P0001
+dotnet $tests --review $final annotated P0001 A0001 jump
+```
+
+Compare the label, category, notes, and frame in each view. Check the ZIP hash before and after saving an edit. Extract a disposable copy beside it, vary the descriptive suffix, and verify that both use the same sibling file. Damage only that file on a disposable copy. Expect a warning and readable original measurements. Repeat with a conflicting GUID. Never inject faults into the only copy.
+
+On both rigs, transfer a draft through Pop-Out and back. Export once, revise a field, and save again. Check all three Finish actions. For a fresh test recording, simulate an interrupted save with an existing `<capture_ref>.notes.tmp` in isolated storage. Expect a published recording, an unsaved draft, and a refused Save and Finish. Preserve the test file elsewhere, retry, and confirm only the later unsaved changes are discarded. Verify the [shared write budget](design/cli.md#31--exported-capability-reports-and-v1-io-acceptance) separately from frame pacing.
+
 ## Check the in-game views
 
 Press **Ctrl+Shift+F9** to toggle the [panel](../src/Sounding/Views/Panel.xaml). In the Sounding configuration, set `[Controls] PanelFunctionKey` to a number from 1 to 12. If the arm key uses the same number, the panel uses F9, or F10 when arm uses F9. Sounding checks game focus and Keel’s report before handling a command.
