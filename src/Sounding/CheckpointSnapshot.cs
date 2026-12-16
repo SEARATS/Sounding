@@ -113,8 +113,7 @@ namespace Sounding
             ",origin,marker_ref,label,category,note,created_at,received_at,applied_at,elapsed_seconds,frame,start_ticks" +
             ",mission_status,mission_seconds,requested_compression,achieved_compression,frame_boundary,coverage" +
             ",context,detection,title,previous_context,previous_detection,previous_title";
-        // Investigation phase serialization will extend this header when phase rows are recorded.
-        internal const string PhaseHeader = "phase_id,parent_id,depth,label,category,note,start_ticks,end_ticks,state";
+
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private readonly CaptureTimebase clock;
         private readonly CaptureSegment last;
@@ -270,7 +269,7 @@ namespace Sounding
         {
             save("manifest.json", Manifest);
             save("markers.csv", stream => Csv(stream, MarkerHeader, Markers));
-            save("phases.csv", stream => Csv(stream, PhaseHeader, null));
+            save("phases.csv", stream => Csv(stream, PhaseTable.Header, row => PhaseTable.Write(row, Statistics, clock.Frequency)));
         }
 
         private static ulong Distance(long from, long to) => unchecked((ulong)(to - from));
@@ -356,6 +355,7 @@ namespace Sounding
 
         private void Measurements(Utf8JsonWriter json)
         {
+            json.WriteNumber("phase_count", Statistics.Phases.Count);
             json.WriteNumber("total_frames", totalFrames);
             json.WriteNumber("valid_frames", valid);
             json.WriteNumber("frames", durations.Length);
@@ -601,13 +601,7 @@ namespace Sounding
                 row.End();
             }
 
-            void Label(string? value)
-            {
-                // Double a literal leading apostrophe so removing one protection prefix
-                // restores both ordinary apostrophes and formula-like labels losslessly.
-                if (value == null) row.Field(null);
-                else row.Label(value.StartsWith("'", StringComparison.Ordinal) ? "'" + value : value);
-            }
+            void Label(string? value) => PhaseTable.Label(row, value);
         }
     }
 }
