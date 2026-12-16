@@ -14,7 +14,6 @@ namespace Sounding
 
     internal sealed class CaptureReader
     {
-        private readonly string directory;
         private readonly Dictionary<long, CaptureSegment> segments = new Dictionary<long, CaptureSegment>();
         private readonly Dictionary<long, long> cutoffs = new Dictionary<long, long>();
         internal CaptureManifest Manifest { get; }
@@ -30,10 +29,8 @@ namespace Sounding
         internal static IEnumerable<string> Published(string sessionDirectory)
         {
             if (!Directory.Exists(sessionDirectory)) yield break;
-            foreach (var path in Directory.EnumerateDirectories(sessionDirectory))
-                if ((CaptureDirectory.TryParse(Path.GetFileName(path), out _, out _) ||
-                    CheckpointDestination.TryParseFinal(Path.GetFileName(path), out _)) && File.Exists(Path.Combine(path, "manifest.json")))
-                    yield return path;
+            foreach (var entry in RecordingLibrary.List(sessionDirectory))
+                if (entry.PreferredPath != null) yield return entry.PreferredPath;
         }
 
         // Strictness affects acceptance, never the evidence classification.
@@ -55,7 +52,11 @@ namespace Sounding
 
         internal static CaptureReader Open(string path, bool distinguishSchema = false)
         {
-            try { return new CaptureReader(new DirectoryInfo(path), distinguishSchema); }
+            try
+            {
+                using var source = RecordingSource.Open(path);
+                return new CaptureReader(source, distinguishSchema);
+            }
             catch (Exception error) when (error is SerializationException || error is FormatException ||
                 error is OverflowException || error is ArgumentException || error is JsonException ||
                 error is InvalidOperationException || error is KeyNotFoundException)
@@ -68,17 +69,12 @@ namespace Sounding
         internal bool CapabilityWarning => Manifest.Major == 2 && Capabilities == null;
         internal JsonElement? FinalManifest { get; }
 
-        private CaptureReader(DirectoryInfo folder, bool distinguishSchema)
+        private CaptureReader(RecordingSource source, bool distinguishSchema)
         {
-            directory = folder.FullName;
-            bool named = CheckpointDestination.TryParseFinal(folder.Name, out var reference);
-            Require(CaptureDirectory.TryParse(folder.Name, out Guid id, out var timestamp) || named, "Choose a published capture directory.");
-            var manifestPath = Path.Combine(directory, "manifest.json");
-            Require(((folder.Attributes | File.GetAttributes(manifestPath)) & FileAttributes.ReparsePoint) == 0,
-                "Expected a local directory and manifest.");
-            using (var file = File.OpenRead(manifestPath))
+            bool named = CheckpointDestination.TryParseFinal(source.Name, out var reference);
+            Require(CaptureDirectory.TryParse(source.Name, out Guid id, out var timestamp) || named, "Choose a published capture directory or ZIP.");
+            using (var file = new MemoryStream(source.ReadBytes("manifest.json", 8 * 1024 * 1024), false))
             {
-                Require(file.Length <= 8 * 1024 * 1024, "Oversized manifest.");
                 using var doc = JsonDocument.Parse(file);
                 var root = doc.RootElement;
                 CheckpointReader.Unique(root);
@@ -90,15 +86,16 @@ namespace Sounding
                     if (version!.Major != 2) Unsupported(version.Major);
                     Require(!root.TryGetProperty("schema_major", out _) && root.GetProperty("kind").GetString() == "final",
                         "Conflicting schema or recording kind.");
-                    bool report = FinalIntegrity.Verify(directory);
-                    Manifest = FinalFormat.Read(directory, root, version);
+                    bool report = FinalIntegrity.Verify(source);
+                    Manifest = FinalFormat.Read(source, root, version);
                     FinalManifest = root.Clone();
-                    if (report) Capabilities = FinalCapabilities.Read(Path.Combine(directory, "capabilities.json"), Manifest, root);
+                    if (report) Capabilities = FinalCapabilities.Read(source, Manifest, root);
                 }
                 else
                 {
                     int major = root.GetProperty("schema_major").GetInt32();
                     if (major != 1) Unsupported(major);
+                    Require(!source.Compressed, "Historical captures use a directory.");
                     file.Position = 0;
                     var serializer = new DataContractJsonSerializer(typeof(CaptureManifest),
                         new DataContractJsonSerializerSettings { MaxItemsInObjectGraph = 200_000 });
@@ -155,7 +152,7 @@ namespace Sounding
             }
 
             cutoffs.Add(previous, m.End);
-            Frames = Read("frames.csv", CaptureTables.Frames, CaptureHistory.FrameCapacity, Frame);
+            Frames = Read(source, "frames.csv", CaptureTables.Frames, CaptureHistory.FrameCapacity, Frame);
             long number = 0, end = m.Start;
             for (int i = 0; i < Frames.Count; i++)
             {
@@ -166,15 +163,15 @@ namespace Sounding
                 if (number == m.SelectedFrame) Selected = f;
             }
             Require(!m.SelectedFrame.HasValue || Selected.HasValue, "Selected frame is absent.");
-            Memory = Read("memory.csv", CaptureTables.Memory, 7200, Sample);
-            Trends = Read("trends.csv", CaptureTables.Trends, 120, Trend);
+            Memory = Read(source, "memory.csv", CaptureTables.Memory, 7200, Sample);
+            Trends = Read(source, "trends.csv", CaptureTables.Trends, 120, Trend);
             int detail = 0, index = 0;
             var info = m.Recording;
             if (info != null && (info.Details == null || info.Details.Length > MarkerHistory.Capacity))
                 throw new InvalidDataException("Invalid recording event count.");
             var bookmarks = new List<Bookmark>();
             var details = new List<EventDetail>();
-            Markers = Read("markers.csv", FinalManifest.HasValue ? CheckpointSnapshot.MarkerHeader : CaptureTables.Markers, info == null ? 512 : 2 * MarkerHistory.Capacity, row =>
+            Markers = Read(source, "markers.csv", FinalManifest.HasValue ? CheckpointSnapshot.MarkerHeader : CaptureTables.Markers, info == null ? 512 : 2 * MarkerHistory.Capacity, row =>
             {
                 int position = index++;
                 var segment = Segment(row);
@@ -198,7 +195,7 @@ namespace Sounding
                 m.Bookmarks = bookmarks.ToArray();
             }
             else Require(info == null || detail == info.Details.Length, "Extra recording events.");
-            Gpu = Read("gpu.csv", CaptureTables.Gpu, CaptureHistory.GpuCapacity, row =>
+            Gpu = Read(source, "gpu.csv", CaptureTables.Gpu, CaptureHistory.GpuCapacity, row =>
                 new GpuObservation(Ticks(row, "received_ticks", "received_us"), row.Counter("duration_ns", "reason")));
             CheckOrder(Memory, sample => sample.Ticks, sample => sample.Segment);
             CheckOrder(Markers, marker => marker.Ticks, marker => marker.Segment);
@@ -206,7 +203,7 @@ namespace Sounding
             Statistics = new CaptureReducer().Frames(Frames, m.Frequency);
             info?.Validate(this);
             if (FinalManifest.HasValue) FinalFormat.Validate(this, FinalManifest.Value);
-            else Read("summary.csv", CaptureTables.Summary, 1, CheckSummary);
+            else Read(source, "summary.csv", CaptureTables.Summary, 1, CheckSummary);
         }
 
         private void CheckOrder<T>(IHistoryView<T> rows, Func<T, long> time, Func<T, CaptureSegment?> owner) where T : struct
@@ -228,7 +225,7 @@ namespace Sounding
             if (!ok) throw new InvalidDataException(message);
         }
 
-        private IHistoryView<T> Read<T>(string name, string header, int capacity, Func<CaptureCsv, T> decode) where T : struct
+        private IHistoryView<T> Read<T>(RecordingSource source, string name, string header, int capacity, Func<CaptureCsv, T> decode) where T : struct
         {
             // File names and limits come from the reader, never a manifest path.
             var entries = Manifest.Tables.Where(t => t != null && t.File == name).ToArray();
@@ -237,7 +234,7 @@ namespace Sounding
             Require(info.Rows >= 0 && info.Rows <= capacity && info.Overwritten >= 0 &&
                 (name != "summary.csv" || info.Rows == 1), "Invalid row count in " + name);
             var rows = new HistoryRing<T>(info.Rows, info.Overwritten);
-            using var file = File.OpenRead(Path.Combine(directory, name));
+            using var file = source.OpenFile(name);
             Require(file.Length <= 32 * 1024 * 1024, "Oversized " + name);
             using var text = new StreamReader(file, new UTF8Encoding(false, true), false);
             var csv = new CaptureCsv(text.ReadLine(), header);

@@ -50,6 +50,7 @@ internal static class WriterFixture
             source = s;
             s.Counters = counters;
         });
+        session.Format = CaptureFormat.Uncompressed;
         now += 101;
         session.StartCapture();
         session.History!.ScriptsHash = MissionBinding.QualifiedHash;

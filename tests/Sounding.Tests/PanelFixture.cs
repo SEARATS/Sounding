@@ -324,8 +324,8 @@ internal static class PanelFixture
         Click(ViewCommand.Discard);
         Check(panel.Warning(session).Contains("Export failed"), "Lost failed publication status.");
         Click(ViewCommand.Dismiss);
-        var directory = writer.ExportAsync(session, target, root, "Test").GetAwaiter().GetResult();
-        var files = Directory.GetFiles(directory).ToDictionary(p => p, File.ReadAllBytes);
+        var archive = writer.ExportAsync(session, target, root, "Test").GetAwaiter().GetResult();
+        var saved = File.ReadAllBytes(archive);
         Click(ViewCommand.ClosePanel);
         panel.RequestDiscard(session);
         Check(session.State == CaptureState.Frozen && panel.Visible && panel.Confirmation == ViewCommand.Discard &&
@@ -334,8 +334,8 @@ internal static class PanelFixture
         Click(ViewCommand.Discard);
         Check(session.State == CaptureState.Frozen && panel.Confirmation == ViewCommand.Discard, "Saved button released directly.");
         Click(ViewCommand.Confirm);
-        Check(session.State == CaptureState.Idle && files.Count > 0 &&
-            files.All(p => File.ReadAllBytes(p.Key).SequenceEqual(p.Value)), "Discard changed saved files.");
+        Check(session.State == CaptureState.Idle && saved.Length > 0 && File.ReadAllBytes(archive).SequenceEqual(saved) &&
+            CaptureReader.Validate(archive) == RecordingValidity.Valid, "Discard changed the saved ZIP.");
         Click(ViewCommand.Arm);
         Click(ViewCommand.Cancel);
         session.Cancel();

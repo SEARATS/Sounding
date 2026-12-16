@@ -18,6 +18,9 @@ namespace Sounding
         internal static void ChargeState(int bytes) => Shared.Charge(bytes, Traffic.State);
         internal static Stream Wrap(Stream output) => new Output(Shared, output, Traffic.Final, null);
         internal static Output Final(Stream output, SHA256? hash) => new Output(Shared, output, Traffic.Final, hash);
+        // The containing archive is already paced, including headers and its central directory.
+        internal static Output ZipEntry(Stream entry, SHA256? hash) => new Output(null, entry, Traffic.Final, hash);
+        internal static long FinalBytes => Interlocked.Read(ref Shared.Bytes[(int)Traffic.Final]);
         internal static Output Checkpoint(Stream output, SHA256? hash) => new Output(Shared, output, Traffic.Checkpoint, hash);
 
         internal sealed class Pacer
@@ -92,13 +95,13 @@ namespace Sounding
         internal sealed class Output : Stream
         {
             private const int Chunk = 64 * 1024;
-            private readonly Pacer pacer;
+            private readonly Pacer? pacer;
             private readonly Stream output;
             private readonly Traffic traffic;
             private readonly SHA256? hash;
             internal long Written { get; private set; }
 
-            internal Output(Pacer pacer, Stream output, Traffic traffic, SHA256? hash)
+            internal Output(Pacer? pacer, Stream output, Traffic traffic, SHA256? hash)
             {
                 this.pacer = pacer;
                 this.output = output;
@@ -113,7 +116,7 @@ namespace Sounding
                 {
                     int size = Math.Min(count, Chunk);
                     hash?.TransformBlock(buffer, offset, size, buffer, offset);
-                    pacer.Charge(size, traffic);
+                    pacer?.Charge(size, traffic);
                     output.Write(buffer.AsSpan(offset, size));
                     Written += size;
                     offset += size;
@@ -129,7 +132,7 @@ namespace Sounding
                     var chunk = buffer.Slice(0, size);
                     if (hash == null)
                     {
-                        pacer.Charge(size, traffic);
+                        pacer?.Charge(size, traffic);
                         output.Write(chunk);
                         Written += size;
                     }

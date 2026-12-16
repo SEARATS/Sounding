@@ -53,6 +53,7 @@ internal static class CommandFixture
         using var startup = new StartupSession(() => { }, new SessionClock(() => ticks, 1000, DateTimeOffset.UtcNow),
             reserve: new SessionAllocator(root).Reserve);
         var session = startup.Captures;
+        session.Format = CaptureFormat.Uncompressed;
         WaitCallback? write = null;
         var writer = new CaptureWriter(enqueue: callback => { write = callback; return true; });
         using var control = new ExternalControl(root, new ControlSettings(true, []), "0.9.0", "game", "engine",
@@ -237,7 +238,7 @@ internal static class CommandFixture
             using var session = new CaptureSession(new SessionClock(), sampling =>
             {
                 if (stage == "closing") sampling.Own(new DelayedRelease());
-            }, reserve: new SessionAllocator(root).Reserve, warn: logs.Add);
+            }, reserve: new SessionAllocator(root).Reserve, warn: logs.Add) { Format = CaptureFormat.Uncompressed };
             var owner = Guid.NewGuid();
             session.StartControlled(owner, null, null, null, "Test");
             var target = session.CaptureId!.Value;
