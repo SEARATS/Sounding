@@ -121,17 +121,22 @@ internal static class PhaseLifecycleFixture
         var commands = new RecorderCommands(".", new CaptureWriter(), () => Epoch);
         commands.Observe(session);
         var snapshot = commands.Current;
-        source.SampleFrame(now, now += 50);
-        Check(!commands.Observe(session), "A sample dirtied the active phase list.");
-        long before = AllocationCheck.Begin();
-        for (int i = 0; i < 100_000; i++)
+        void Sample(int count)
         {
-            source.SampleFrame(now, now += 50);
-            Check(!commands.Observe(session), "A sample requested new control publication.");
+            for (int i = 0; i < count; i++)
+            {
+                source.SampleFrame(now, now += 50);
+                Check(!commands.Observe(session), "A sample requested new control publication.");
+            }
         }
+        // Warm the complete rollover path before measuring steady-state sampling.
+        Sample(10_000);
+        long before = AllocationCheck.Begin();
+        Sample(100_000);
         long steady = GC.GetAllocatedBytesForCurrentThread() - before;
-        Check(steady == 0 && history.Automatic.Overwritten > 0 && history.Frames.Overwritten > 0,
-            "Sampling allocated or did not roll both buffers.");
+        Check(steady == 0, $"Sampling allocated {steady} bytes.");
+        Check(history.Automatic.Overwritten > 0 && history.Frames.Overwritten > 0,
+            "Expected both history rings to wrap.");
         for (int i = 0; i < 513; i++) Check(session.Mark(), "Bookmark blocked at capacity.");
         for (int i = 0; i < 8; i++)
             Check(End() == null && Begin() == "phase_capacity_reached", "End restored phase capacity.");

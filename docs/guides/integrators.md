@@ -56,12 +56,12 @@ Use the GUIDs to identify the enabled session and its current capture. Returning
 
 ## Controlled command verification
 
-Build `0.2.11.1` accepts the ten commands below and [read-only recovery](#recover-a-mutation) for controlled tests on a disposable installation. Leave External Control off for ordinary use. No client or CLI ships in this build.
+Build `0.2.12.1` accepts the ten commands below and [read-only recovery](#recover-a-mutation) for controlled tests on a disposable installation. Leave External Control off for ordinary use. No client or CLI ships in this build.
 
 1. [Opt in](user-guide.md#publish-recorder-state) before launching. Wait for a fresh session and a successful live `status` or `capabilities` reply. Both are read-only. When reading `session.json` on Windows, allow replacement while the handle is open (`FileShare.ReadWrite | FileShare.Delete`). Retry transient sharing errors within the original deadline. Use null capture and revision fields, an observer GUID, and empty parameters. The returned snapshot includes provider evidence from the latest retained observations in the current capture.
 2. Send one [request](../design/wire-format.md#73--external-control--common-request-structure) at a time. Keep a stable controller GUID for the recording. Take the current session GUID, sequence, and revision from the snapshot. Use a fresh request GUID, an offset timestamp, and an admission deadline ten seconds later. Close a unique temporary sibling, then rename it to `request.json` without replacement. Wait for the [response](../design/wire-format.md#74--external-control--common-response-structure) under `Responses/<request_guid>.json`. Check all six matching fields before consuming your reply. Stop the test on uncertainty and preserve the evidence.
 3. For `start`, use a null capture GUID. Omit `mode` for continuous recording, or choose `"mode": "continuous"` or `"mode": "freeze-on-hitch"`. Any other value fails validation. The preset defaults to `baseline`. Optional strings include `session_name`, `name`, `scenario`, and `controller_name`. Session and capture destinations lock on the first checkpoint or final export attempt, even on failure. The scenario override applies to one capture. The controller name is for display.
-4. Target the allocated capture GUID for every subsequent mutation. Mark accepts optional `label`, `category`, and `note`. The current baseline manifest includes bookmark metadata and separate request, receipt, and application timestamps. The CSV marker timeline retains its existing columns. Use empty parameters for Stop and Finish. Stop waits for any sealed checkpoint, publishes to the numbered capture directory, and retains ownership. After a confirmed failure, correct the problem and submit a new Stop. Finish requires success and returns the released identity while the recorder returns to Idle.
+4. Target the allocated capture GUID for every subsequent mutation. Mark accepts optional `label`, `category`, and `note`. The current baseline manifest includes bookmark metadata and separate request, receipt, and application timestamps. The CSV marker timeline retains its existing columns. Use empty parameters for Stop and Finish. Stop waits for any sealed checkpoint, publishes the final ZIP or directory, and retains ownership. After a confirmed failure, correct the problem and submit a new Stop. Finish requires success and returns the released identity while the recorder returns to Idle.
 5. Use `freeze` with `{}` to start the two-second tail. The reply acknowledges initiation. Check live status for Frozen. A new Freeze during Tail or Frozen leaves the cutoff unchanged. No automatic export follows.
 6. Use `export` with `{}` only when Frozen. The writer, failure handling, and existing-path validation are shared with Stop. The current output is a directory without checksums. During Writing, observers can read state. New release attempts fail immediately.
 7. Pin the session, capture, controller, and state revision before seeking confirmation. Send `{"confirmed": true}` as the parameters for `cancel` during recording or `discard` during frozen review. At or after the tail deadline, Cancel preserves the completed capture. The release reply identifies the recording, duration, publication status, and ownership release. Saved files survive Discard. Completed checkpoints survive Cancel and Discard. Editable annotations are planned.
@@ -69,6 +69,22 @@ Build `0.2.11.1` accepts the ten commands below and [read-only recovery](#recove
 For periodic summaries, include `{"checkpoint_interval":30,"checkpoint_limit":2}` in Start parameters. Omit both for no checkpoints. Supply integer seconds of at least 30. The optional limit defaults to 30 successful saves and accepts 1 through 480. A limit alone is invalid. Manual settings apply only to manual starts.
 
 Check `session_name_locked`, `capture_name_locked`, `checkpoint_in_progress`, `completed_checkpoints`, `skipped_checkpoints`, `failed_checkpoints`, `last_checkpoint_error`, and `checkpoint_limit_reached` with live Status. Keep the GUIDs for targeting. A skipped interval leaves existing locks unchanged. The recorder continues sampling after failure or limit. Use the [checkpoint procedure](../building.md#check-periodic-checkpoints) to verify outputs.
+
+### Begin and end investigation phases
+
+Use `mark` in Armed or Tail. Keep the same request envelope and supply one of these parameter objects.
+
+| Operation | Example parameters |
+|---|---|
+| Begin | `{"begin":true,"label":"Pan","category":"Camera","note":"Opening view"}` |
+| End the selected innermost phase | `{"end":true,"phase_id":"P0001","note":"View restored"}` |
+| End with an additional label check | `{"end":true,"phase_id":"P0001","label":"Pan"}` |
+
+Begin requires a label. The [bookmark limits](../design/controls.md#16--recording-command-2-of-7--mark-ordinary-bookmarks) apply. End accepts a separate closing note and uses the original category. Each boundary returns a marker reference, applied elapsed time, phase ID, parent ID, and depth.
+
+Read `active_phases` in `session.json` or live status from outermost to innermost. For an implicit End, select the last entry. For a label or ID, match only that entry. Pin its `phase_id` together with the capture GUID and expected revision before waiting for the slot. Always send the pinned ID on End. A replacement can have the same label. Retry an uncertain request with identical bytes.
+
+Successful boundaries advance `state_revision` once each. An ordinary bookmark, rejected request, or exact retry leaves it unchanged. At eight levels or 256 accepted records, End and bookmarks remain available. See the [four rejection reasons](../design/wire-format.md#85--mark-and-investigation-phase-reason-codes). Frozen records retain boundaries in memory. [Saved phase rows](https://github.com/SEARATS/Sounding/issues/100) are planned.
 
 ### Recording evidence after release
 
