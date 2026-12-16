@@ -12,6 +12,7 @@ internal static class CommandFixture
             Cadence(root);
             Lifecycle(root);
             Takeover(root);
+            SealedTakeover(root);
             Console.WriteLine("PASS shared commands, targeting, observers, retention, retry, and release");
         }
         finally { Directory.Delete(root, true); }
@@ -187,6 +188,67 @@ internal static class CommandFixture
         panel.Apply(ViewCommand.Discard, session.CaptureId!.Value, startup, StartupGate.Ready, root);
         Check(session.State == CaptureState.Idle, "Confirmed discard failed.");
         Console.WriteLine("  Pending before Start, two live observers during Stop, failed publication, explicit retry, validated reuse, and Finish.");
+    }
+
+    private sealed class DelayedRelease : IDisposable
+    {
+        private bool delayed = true;
+        public void Dispose()
+        {
+            if (!delayed) return;
+            delayed = false;
+            throw new IOException("Deferred detach.");
+        }
+    }
+
+    private static void SealedTakeover(string root)
+    {
+        foreach (string stage in new[] { "closing", "failed", "published" })
+        {
+            var logs = new List<string>();
+            using var session = new CaptureSession(new SessionClock(), sampling =>
+            {
+                if (stage == "closing") sampling.Own(new DelayedRelease());
+            }, reserve: new SessionAllocator(root).Reserve, warn: logs.Add);
+            var owner = Guid.NewGuid();
+            session.StartControlled(owner, null, null, null, "Test");
+            var target = session.CaptureId!.Value;
+            var markers = session.History!.Markers;
+            var writer = new CaptureWriter();
+            if (stage == "failed") File.WriteAllText(Path.Combine(root, "PerformanceAnalyzer", "block"), "occupied");
+            string? path = null;
+            byte[]? manifest = null;
+            if (stage == "closing")
+            {
+                Throws<AggregateException>(() => session.Stop(owner));
+                Check(session.State == CaptureState.Closing, "Missed cleanup retry.");
+            }
+            else
+            {
+                session.Stop(owner);
+                if (stage == "failed")
+                    Throws<IOException>(() => writer.ExportAsync(session, target, Path.Combine(root, "PerformanceAnalyzer", "block"),
+                        "Test", controller: owner).GetAwaiter().GetResult());
+                else
+                {
+                    path = writer.ExportAsync(session, target, root, "Test", controller: owner).GetAwaiter().GetResult();
+                    manifest = File.ReadAllBytes(Path.Combine(path, "manifest.json"));
+                }
+            }
+
+            var before = session.State;
+            Check(session.TakeManualControl(target) && session.Takeover?.State == before && logs.Count == 1 &&
+                session.State == before && markers.Count == 0, "Transfer changed sealed evidence.");
+            session.RetryCleanup();
+            Check(session.State == CaptureState.Frozen && session.Frozen!.Markers.Count == 0 &&
+                !session.Finish(target, owner), "Original controller released transferred data.");
+            if (path != null)
+                Check(session.Finish(target) && File.ReadAllBytes(Path.Combine(path, "manifest.json")).SequenceEqual(manifest!),
+                    "Transfer rewrote published data.");
+            else
+                Check(!session.Finish(target) && session.Discard(target), "Transfer bypassed publication.");
+            Check(session.Takeover == null, "Release retained takeover evidence.");
+        }
     }
 
     private static void Takeover(string root)
