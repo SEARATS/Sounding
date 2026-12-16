@@ -31,27 +31,29 @@ Use `--sounding-external-control` or `--sounding-no-external-control` to overrid
 
 If the panel reports a blocked request, stop any tool writing to the installation. Back up `BepInEx/Sounding/Control/request.json` and check its format, version, casing, and permissions. Preserve the original request and any matching response until the outcome is clear. Sounding resumes polling automatically. A missing response alone gives no assurance that a command failed.
 
-The panel shows the owner. When an external controller owns a recording, you can inspect it, change views, and move the displays. The recording shortcuts and buttons stay restricted even if the controller stops sending commands. To interrupt automation, choose **Take Manual Control**. Choose **Cancel** to keep the controller, or **Confirm takeover** to take ownership until release. This preserves the capture and any active writer.
+The panel shows the owner. When an external controller owns a recording, you can inspect it, change views, and move the displays. The recording shortcuts and buttons stay restricted even if the controller stops sending commands. To interrupt automation, choose **Take Manual Control**. Choose **No, keep automation** to decline, or **Yes, take control** to take ownership until release. This preserves the capture and any active writer.
 
-Manual **Stop now** opens frozen review. Choose **Export** and wait for success before **Finish**. Retry a failed export with the same recording. To abandon unsaved frozen data, choose **Discard** or press **Ctrl+Shift+D**, then confirm in the panel.
+**Arm** works only while idle. For an active recording, choose **Freeze** to record a two-second tail or **Stop now** to open frozen review immediately. To abandon a recording, choose **Cancel recording** and check the capture and duration before confirming. If the tail has ended, the completed recording stays available for review. If cleanup fails, choose **Retry**.
+
+In frozen review, choose **Export** and wait for success before **Finish**. Retry a failed export with the same recording. **Discard** and **Ctrl+Shift+D** open the same confirmation even with the panel closed or the recording already saved. Choose **No, keep capture** to return to review. Confirming releases the recording and leaves any saved files intact.
 
 Only one instance per installation publishes. If another instance owns the file, you can still record manually. Restart after closing the owner to try again. For temporary write failures, Sounding retries every five seconds while recording continues. For a protected file, preserve it, check the spelling and permissions under `BepInEx/Sounding/Control/`, and restart after resolving the problem.
 
 ## Keyboard reference
 
-Hold **Ctrl+Shift** with the key below. Check your configuration for changes. In M1, only Arm and Panel have configurable function keys. The planned **Options → Key Bindings** page lets you assign, clear, check conflicts, and restore defaults for every shortcut.
+Hold **Ctrl+Shift** with the key below. Check your configuration for changes. Currently, only Arm and Panel have configurable function keys. The planned **Options → Key Bindings** page lets you assign, clear, check conflicts, and restore defaults for every shortcut.
 
-| Action | M1 | Planned default |
+| Action | Current build | Planned default |
 |---|---|---|
 | Panel | F9 | F9 |
-| Arm | F8, repeats cancel sampling | F8, starts only |
+| Arm | F8, starts only | F8, starts only |
 | Bookmark | M | M |
 | Begin or end phase | Unavailable | B or E |
 | Freeze | Panel | Unbound |
 | Stop immediately | S | S |
 | Finish | Panel | Unbound |
-| Cancel active recording | Repeat Arm | Unbound, confirmation required |
-| Discard frozen data | D, immediate | D, confirmation required |
+| Cancel active recording | Panel, confirmation required | Unbound, confirmation required |
+| Discard frozen data | D, confirmation required | D, confirmation required |
 
 ## Read the overlay and the panel
 
