@@ -209,6 +209,7 @@ namespace Sounding
             if (panel != null)
             {
                 panel.SyncDescriptions(session.Captures);
+                panel.PollNotes(session.Captures);
                 windows?.ReadEdits(panel, session.Captures);
             }
             HandleInput();

@@ -37,9 +37,17 @@ namespace Sounding
             string? scenario = session.Scenario ?? latest?.Display;
             bool naming = session.MayDescribe && !session.CaptureNameLocked;
             bool prepare = manual && (session.State == CaptureState.Idle || session.IsSampling);
-            s.Element<StackPanel>("CapturePage").Visibility = model.PhasesTab ? Visibility.Collapsed : Visibility.Visible;
+            bool notes = model.NotesTab && frozen != null;
+            s.Element<StackPanel>("CapturePage").Visibility = model.PhasesTab || notes ? Visibility.Collapsed : Visibility.Visible;
+            s.Element<StackPanel>("NotesPage").Visibility = notes ? Visibility.Visible : Visibility.Collapsed;
+            s.Element<Button>("NotesTab").Visibility = s.Element<Button>("AnnotationView").Visibility =
+                frozen != null ? Visibility.Visible : Visibility.Collapsed;
+            s.Element<Button>("Mode").Visibility = s.Element<Button>("Detection").Visibility =
+                frozen == null ? Visibility.Visible : Visibility.Collapsed;
+            s.Element<Button>("NotesTab").Background = s.Element<Button>(notes ? "Arm" : "Overlay").Background;
+            s.Caption(ViewCommand.AnnotationView, scope.Annotated ? "Show Original" : "Show Annotated");
             s.Element<StackPanel>("PhasesPage").Visibility = model.PhasesTab ? Visibility.Visible : Visibility.Collapsed;
-            s.Element<Button>("CaptureTab").Background = s.Element<Button>(model.PhasesTab ? "Overlay" : "Arm").Background;
+            s.Element<Button>("CaptureTab").Background = s.Element<Button>(model.PhasesTab || notes ? "Overlay" : "Arm").Background;
             s.Element<Button>("PhasesTab").Background = s.Element<Button>(model.PhasesTab ? "Arm" : "Overlay").Background;
             s.Caption(ViewCommand.Detection, session.DetectionEnabled ? "Auto scenario on" : "Auto scenario off");
             s.Enable(ViewCommand.Detection, manual && state == CaptureState.Idle,
@@ -60,7 +68,9 @@ namespace Sounding
                 ToolTipService.SetToolTip(box, enabled ? hint : !manual ? blocked : fixedName ? locked : blocked);
             }
 
-            if (model.PhasesTab)
+            if (notes)
+                Notes(s, model, session, manual && review, blocked);
+            else if (model.PhasesTab)
                 Phases(s, model, session, blocked);
             else
             {
@@ -124,10 +134,18 @@ namespace Sounding
             {
                 bool cancel = model.Confirmation == ViewCommand.Cancel;
                 bool discard = model.Confirmation == ViewCommand.Discard;
+                bool finish = model.Confirmation == ViewCommand.Finish;
+                s.Element<Button>("DropChanges").Visibility = finish ? Visibility.Visible : Visibility.Collapsed;
                 s.Label("PromptTitle", cancel ? "Cancel recording?" : discard ? "Discard frozen capture?" : "Take manual control?");
                 s.Label("PromptDetail", model.Warning(session));
                 s.Caption(ViewCommand.Confirm, cancel ? "Yes, cancel recording" : discard ? "Yes, discard" : "Yes, take control");
                 s.Caption(ViewCommand.Dismiss, cancel ? "No, keep recording" : discard ? "No, keep capture" : "No, keep automation");
+                if (finish)
+                {
+                    s.Label("PromptTitle", "Finish with unsaved annotations?");
+                    s.Caption(ViewCommand.Dismiss, "Cancel");
+                    s.Caption(ViewCommand.Confirm, "Save and Finish");
+                }
             }
             s.Element<Grid>("ScopeBar").Visibility = scope.Phase == 0 ? Visibility.Collapsed : Visibility.Visible;
             s.Label("ReviewScope", ReviewText.Name(scope));
@@ -145,7 +163,7 @@ namespace Sounding
                 model.Message.Length > 0 ? model.Message :
                 review ? saved ? "Saved. Finish releases this capture." : "Export before Finish, or discard the unsaved capture." :
                 "Freeze records a tail. Stop now opens review immediately.");
-            if (model.PhasesTab) return;
+            if (model.PhasesTab || notes) return;
             var pace = views.LastSecond;
             long hz = session.Clock.Frequency;
             s.Label("Summary", Number(pace.Fps));
@@ -281,14 +299,16 @@ namespace Sounding
                 bool children = review.Branch(phase.Number);
                 s.Element<Button>(branch.ToString()).Visibility = children ? Visibility.Visible : Visibility.Hidden;
                 s.Caption(branch, review.Collapsed(phase.Number) ? "+" : "−");
-                string label = phase.Marker.Label;
+                var display = review.Display(phase);
+                string label = display.Label;
+                if (review.DisplayNotes?.Edited(phase.Id) == true) label = "* " + label;
                 if (label.Length > 18)
                     label = label.Substring(0, char.IsHighSurrogate(label[17]) ? 17 : 18) + "…";
                 double seconds = (item.Through - phase.Marker.Ticks) / (double)review.Frequency;
                 s.Caption(select, $"{phase.Id}    {label}    ·    {seconds:0.0} s    ·    {item.State}");
                 var button = s.Element<Button>(select.ToString());
                 button.Background = s.Element<Button>(phase.Number == review.Phase ? "Arm" : "Overlay").Background;
-                ToolTipService.SetToolTip(button, phase.Marker.Label + "  ·  " + phase.Marker.Category);
+                ToolTipService.SetToolTip(button, display.Label + "  ·  " + display.Category);
             }
             s.Label("PhaseDetail", ReviewText.Details(review));
             s.Label("Measurements", ReviewText.Measurements(review, model.Budget));
@@ -300,6 +320,52 @@ namespace Sounding
             s.Enable(ViewCommand.EarlierBookmark, review.Before != null, "No earlier bookmark.");
             s.Enable(ViewCommand.LaterBookmark, review.After != null, "No later bookmark.");
             s.Enable(ViewCommand.JumpBookmark, review.CanJump, review.JumpIssue);
+        }
+
+        private static void Notes(Surface s, CapturePanel panel, CaptureSession session, bool manual, string blocked)
+        {
+            var review = panel.Review;
+            var held = session.Frozen!;
+            var book = held.Annotations;
+            bool edit = manual && review.Annotated && book.Available;
+            string? id = panel.NoteId;
+            string reason = !manual ? blocked : !review.Annotated ? "Choose Show Annotated to edit." : "No entry selected.";
+            s.Label("NotesStatus", (review.Annotated ? "ANNOTATED" : "ORIGINAL") +
+                (book.Dirty ? "   ·   Unsaved changes" : "   ·   No unsaved changes"));
+            s.Caption(ViewCommand.NotePhase, review.Current?.Start.Id ?? "Phase");
+            s.Caption(ViewCommand.NoteBookmark, review.BookmarkId ?? "Bookmark");
+            s.Enable(ViewCommand.NotePhase, review.Phase != 0, "Select a phase on the Phases tab.");
+            s.Enable(ViewCommand.NoteBookmark, review.BookmarkId != null, "Select or add a bookmark.");
+            s.Caption(ViewCommand.AddRetrospective, review.SelectedFrame is long frame ? $"Add at frame {frame}" :
+                review.Phase == 0 ? "Add at cutoff" : "Add at phase start");
+            s.Enable(ViewCommand.AddRetrospective, edit && book.Additions.Count < AnnotationBook.Capacity,
+                !edit ? reason : "All retrospective bookmarks used.");
+            s.Element<StackPanel>("EntryEditor").Visibility = id == null ? Visibility.Collapsed : Visibility.Visible;
+            s.Element<Grid>("ClosingEditor").Visibility = panel.EditingBookmark ? Visibility.Collapsed : Visibility.Visible;
+            string original = id == null ? "Choose a phase or bookmark on Phases, or add one here." :
+                $"{id}   ·   Original   {panel.Original("label")}   ·   {panel.Original("category")}" +
+                (panel.Original("note") == "" ? "" : "\nOpening / note   " + panel.Original("note")) +
+                (panel.Original("closing") == "" ? "" : "\nClosing   " + panel.Original("closing"));
+            s.Label("NoteOriginal", original);
+            Field("EditLabel", ViewCommand.RestoreLabel, "label");
+            Field("EditCategory", ViewCommand.RestoreCategory, "category");
+            Field("EditNote", ViewCommand.RestoreNote, "note");
+            Field("EditClosing", ViewCommand.RestoreClosing, "closing");
+            Field("Investigation", ViewCommand.RestoreInvestigation, "note", true);
+            s.Enable(ViewCommand.SaveNotes, manual && book.Dirty && held.PublishedPath != null,
+                !manual ? blocked : held.PublishedPath == null ? "Export the recording first." : "No unsaved edits.");
+            s.Label("NotesHint", !edit ? reason : held.PublishedPath == null ? "Export saves the recording, then these edits." :
+                "Saves a separate file beside the recording.");
+
+            void Field(string key, ViewCommand restore, string field, bool general = false)
+            {
+                string? target = general ? "" : id;
+                var box = s.Element<TextBox>(key);
+                box.IsEnabled = edit && target != null;
+                bool changed = target != null && book.Get(target, field) != null;
+                s.Enable(restore, changed && edit, !edit ? reason : "Already showing the original.");
+                s.Caption(restore, changed && review.Annotated ? "* Restore" : "Restore");
+            }
         }
 
         internal static void Overlay(Surface s, CapturePanel model)

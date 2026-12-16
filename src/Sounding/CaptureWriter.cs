@@ -105,6 +105,7 @@ namespace Sounding
                         data.PublishedPath = result;
                         data.ExportError = null;
                         data.ExportNative = null;
+                        data.Annotations.TrySave(result);
                     }
                 }
                 catch (Exception error)

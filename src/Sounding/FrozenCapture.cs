@@ -16,8 +16,11 @@ namespace Sounding
             Timebase = timebase;
             CutoffTicks = cutoff;
             Completion = completion;
+            Annotations = new AnnotationBook(segment.SessionId, segment.CaptureId, segment.CaptureRef ?? "");
         }
 
+        internal AnnotationBook Annotations { get; }
+        internal System.Threading.Tasks.Task? AnnotationWrite { get; set; }
         internal CaptureHistory History => history;
         internal CheckpointMeasurements Measurements => history.Measurements;
         internal Guid? Controller { get; set; }

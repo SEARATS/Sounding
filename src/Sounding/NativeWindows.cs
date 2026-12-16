@@ -287,9 +287,13 @@ namespace Sounding
         private int changed;
         private string[]? edits;
         internal string? PaintedPhase { get; set; }
+        private string? paintedNote;
+        private static readonly string[] NoteKeys = { "label", "category", "note", "closing", "investigation" };
+        private const int FirstNote = 7;
         internal readonly string?[] ReviewTargets = new string?[(int)ViewCommand.Discard + 1];
         private static readonly string[] FieldNames =
-            { "SessionName", "CaptureName", "Scenario", "PhaseLabel", "PhaseCategory", "PhaseNote", "ClosingNote" };
+            { "SessionName", "CaptureName", "Scenario", "PhaseLabel", "PhaseCategory", "PhaseNote", "ClosingNote",
+              "EditLabel", "EditCategory", "EditNote", "EditClosing", "Investigation" };
         private readonly PlacementOwners owners;
         private bool visible, away, presented;
         internal bool Retired => queue == null;
@@ -393,6 +397,7 @@ namespace Sounding
             next.edits = edits;
             next.changed = changed;
             next.PaintedPhase = PaintedPhase;
+            next.paintedNote = paintedNote;
             ReviewTargets.CopyTo(next.ReviewTargets, 0);
             next.SetFields(model);
             next.Window.IsHitTestVisible = next.Window.Draggable = kind == CaptureView.Panel || model.Placing;
@@ -442,7 +447,11 @@ namespace Sounding
         {
             if (changed == 0 || fields == null) return;
             for (int i = 0; i < fields.Length; i++)
-                if ((changed & (1 << i)) != 0) model.Edit(session, Target, FieldNames[i], edits![i]);
+            {
+                if ((changed & (1 << i)) == 0) continue;
+                if (i < FirstNote) model.Edit(session, Target, FieldNames[i], edits![i]);
+                else model.EditNote(session, Target, paintedNote, NoteKeys[i - FirstNote], edits![i]);
+            }
             changed = 0;
         }
 
@@ -459,6 +468,8 @@ namespace Sounding
                 Set(4, model.PhaseCategory);
                 Set(5, model.PhaseNote);
                 Set(6, model.ClosingNote);
+                if ((changed >> FirstNote) == 0) paintedNote = model.NoteId;
+                for (int i = 0; i < NoteKeys.Length; i++) Set(i + FirstNote, model.NoteText(NoteKeys[i]));
             }
             finally { painting = false; }
             void Set(int i, string value)
@@ -515,7 +526,8 @@ namespace Sounding
             {
                 if (buttons[i] != sender as Button) continue;
                 var command = (ViewCommand)i;
-                queue?.Invoke(command, command == ViewCommand.Confirm || command == ViewCommand.Dismiss ? ConfirmationId : Target);
+                queue?.Invoke(command, command == ViewCommand.Confirm || command == ViewCommand.Dismiss ||
+                    command == ViewCommand.DropChanges ? ConfirmationId : Target);
                 return;
             }
         }
