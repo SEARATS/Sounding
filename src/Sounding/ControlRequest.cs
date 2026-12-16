@@ -18,6 +18,7 @@ namespace Sounding
         internal readonly string? SessionName, Name, ControllerName, Scenario, Label, Category, Note;
         internal readonly string? Invalid;
         internal readonly bool Confirmed;
+        internal readonly RecordingMode Mode;
         internal readonly OriginalOperation? Original;
         internal bool Observer => Command == "status" || Command == "capabilities" || Command == "recover";
 
@@ -162,10 +163,11 @@ namespace Sounding
                         Name = Text("name", 64);
                         ControllerName = Text("controller_name", 64);
                         Scenario = Text("scenario", 128);
+                        if (Scenario != null && !ScenarioContext.SafeTitle(Scenario)) throw new FormatException();
                         string mode = Text("mode", 32) ?? "continuous";
                         string preset = Text("preset", 32) ?? "baseline";
-                        if (mode == "continuous") Invalid = "recorder_not_ready";
-                        else if (mode != "freeze-on-hitch") Invalid = "invalid_parameters";
+                        Mode = mode == "continuous" ? RecordingMode.Continuous : RecordingMode.FreezeOnHitch;
+                        if (mode != "continuous" && mode != "freeze-on-hitch") Invalid = "invalid_parameters";
                         else if (preset == "discovery" || preset == "focused") Invalid = "preset_unavailable";
                         else if (preset != "baseline") Invalid = "invalid_parameters";
                         break;

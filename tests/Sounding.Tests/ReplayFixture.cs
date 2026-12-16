@@ -75,6 +75,8 @@ internal sealed class ReplayFixture : IDisposable
                 actions.TailActions();
             using (var exports = new ReplayFixture(Directory.CreateDirectory(Path.Combine(root, "export")).FullName))
                 exports.ExplicitExport();
+            using (var continuous = new ReplayFixture(Directory.CreateDirectory(Path.Combine(root, "live")).FullName))
+                continuous.ContinuousCommands();
             Console.WriteLine("PASS deterministic replay, sequencing, recovery, and lost acknowledgements");
         }
         finally { Directory.Delete(root, true); }
@@ -395,12 +397,14 @@ internal sealed class ReplayFixture : IDisposable
 
     private Request Confirmed(string command) => New(command, parameters: new { confirmed = true });
 
-    private Guid Arm()
+    private Guid Arm(string mode = "freeze-on-hitch")
     {
-        Exchange(New("start", parameters: new
+        var reply = Exchange(New("start", parameters: new
         {
-            mode = "freeze-on-hitch", session_name = "Run", name = "Trial", scenario = "Map"
-        }));
+            mode, session_name = "Run", name = "Trial", scenario = "Map"
+        })).Body.GetProperty("result");
+        Check(reply.GetProperty("mode").GetString() == mode && Snapshot.GetProperty("mode").GetString() == mode &&
+            reply.GetProperty("scenario").GetString() == "Map", "Start ignored the selected mode or scenario.");
         Check(session.State == CaptureState.Armed && session.Controller == owner && starts == releases + 1 &&
             session.CaptureRef == $"S0001-C{starts:D4}", "Re-arm lost ownership or reused a capture number.");
         return session.CaptureId!.Value;
@@ -572,6 +576,75 @@ internal sealed class ReplayFixture : IDisposable
             saved.All(file => File.ReadAllBytes(file.Key).SequenceEqual(file.Value)) &&
             CaptureReader.Open(path).Manifest.CaptureId == target.ToString("N"), "Discard changed published data.");
         Console.WriteLine("  Explicit Export retried once after disk_full. Discard preserved every saved byte.");
+    }
+
+    private void ContinuousCommands()
+    {
+        Tick();
+        var capabilities = Snapshot.GetProperty("capabilities");
+        Check(capabilities.GetProperty("manual_mode").GetString() == "freeze_on_hitch" &&
+            capabilities.GetProperty("external_mode").GetString() == "continuous", "Wrong mode defaults.");
+        Reject(New("start", parameters: new { mode = "invalid" }), "invalid_parameters");
+
+        // Omit mode on the wire. The other replay cases deliberately pin freeze-on-hitch.
+        var start = New("start", parameters: new { session_name = "Run" });
+        var armed = Exchange(start);
+        var settings = armed.Body.GetProperty("result");
+        Check(settings.GetProperty("mode").GetString() == "continuous" &&
+            settings.GetProperty("preset").GetString() == "baseline", "External Control defaulted to a different mode or preset.");
+        Tick();
+        long end = session.Clock.ReadTicks();
+        Check(session.History!.RecordFrame(end - 75, end), "Missing continuous hitch.");
+        Tick(3);
+        Replay(start, armed);
+        var live = Exchange(New("status", observer)).Body.GetProperty("result");
+        Check(live.GetProperty("mode").GetString() == "continuous" && live.GetProperty("hitches").GetInt64() == 1 &&
+            live.GetProperty("recorder_state").GetString() == "armed" && session.Controller == owner,
+            "A hitch or Start replay stopped continuous recording.");
+        Reject(New("stop", observer), "controller_mismatch");
+        Reject(New("export"), "invalid_recorder_state");
+        var mark = New("mark");
+        Replay(mark, Exchange(mark));
+        Check(session.History!.Bookmarks.Count == 1 && session.History.Bookmarks[0].Origin == "external" &&
+            session.History.Automatic.Count == 1, "External Mark altered automatic retention or ran twice.");
+
+        var stop = BeginPublication("stop");
+        CompleteWrite();
+        Replay(stop, Receive(stop, "failed", "disk_full"), "failed", "disk_full");
+        var export = BeginPublication("export");
+        Recover(export, "active_request", "in_progress", "operation_in_progress");
+        CompleteWrite();
+        var published = Receive(export);
+        Replay(export, published);
+        Check(published.Body.GetProperty("result").GetProperty("mode").GetString() == "continuous" &&
+            session.Frozen!.Mode == RecordingMode.Continuous && files.Published == 1 && writes == 2,
+            "Explicit retry changed mode or duplicated publication.");
+        var finish = New("finish");
+        Replay(finish, Exchange(finish));
+
+        Arm("continuous");
+        BeginTail();
+        Release("cancel");
+        Arm("continuous");
+        BeginTail();
+        Tick(2);
+        Release("discard");
+
+        Guid target = Arm("continuous");
+        var freeze = New("freeze");
+        var initiated = Exchange(freeze);
+        long cutoff = session.History!.TailEndTicks!.Value;
+        Check(session.TakeManualControl(target), "Continuous Tail takeover failed.");
+        Tick(2);
+        Replay(freeze, initiated);
+        Reject(New("export"), "manual_control_active");
+        var manual = Exchange(New("status", observer)).Body.GetProperty("result");
+        Check(manual.GetProperty("owner").GetString() == "manual" && manual.GetProperty("mode").GetString() == "continuous" &&
+            manual.GetProperty("manual_takeover").GetProperty("previous_controller_guid").GetGuid() == owner &&
+            session.Frozen!.CutoffTicks == cutoff && session.Frozen.Automatic.Count == 1 &&
+            session.Frozen.Automatic[0].Kind == MarkerKind.ManualTakeover && releases == 3,
+            "Takeover changed the cutoff, mode, or original operation.");
+        Console.WriteLine("  All seven continuous commands and explicit Export replayed through the shared slot.");
     }
 
     private void Recovery(Request prior)

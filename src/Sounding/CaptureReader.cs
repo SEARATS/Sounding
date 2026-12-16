@@ -119,8 +119,22 @@ namespace Sounding
             Require(!m.SelectedFrame.HasValue || Selected.HasValue, "Selected frame is absent.");
             Memory = Read("memory.csv", CaptureTables.Memory, 7200, Sample);
             Trends = Read("trends.csv", CaptureTables.Trends, 120, Trend);
-            Markers = Read("markers.csv", CaptureTables.Markers, 512, row =>
-                new CaptureMarker(Segment(row), Ticks(row, "ticks", "time_us"), row.Token<MarkerKind>("kind")));
+            int detail = 0, index = 0;
+            var info = m.Recording;
+            if (info != null && (info.Details == null || info.Details.Length > MarkerHistory.Capacity))
+                throw new InvalidDataException("Invalid recording event count.");
+            Markers = Read("markers.csv", CaptureTables.Markers, info == null ? 512 : 2 * MarkerHistory.Capacity, row =>
+            {
+                int position = index++;
+                var segment = Segment(row);
+                long ticks = Ticks(row, "ticks", "time_us");
+                var kind = row.Token<MarkerKind>("kind");
+                if (info == null || kind != MarkerKind.Hitch && kind != MarkerKind.ScenarioChanged)
+                    return new CaptureMarker(segment, ticks, kind, position);
+                Require(detail < info.Details.Length && info.Details[detail] != null, "Missing recording event.");
+                return info.Details[detail++].Read(position, segment, ticks, kind, m);
+            });
+            Require(info == null || detail == info.Details.Length, "Extra recording events.");
             Gpu = Read("gpu.csv", CaptureTables.Gpu, CaptureHistory.GpuCapacity, row =>
                 new GpuObservation(Ticks(row, "received_ticks", "received_us"), row.Counter("duration_ns", "reason")));
             CheckOrder(Memory, sample => sample.Ticks, sample => sample.Segment);
@@ -128,6 +142,7 @@ namespace Sounding
             CheckOrder(Gpu, gpu => gpu.ReceivedTicks, _ => null);
             Statistics = new CaptureReducer().Frames(Frames, m.Frequency);
             Read("summary.csv", CaptureTables.Summary, 1, CheckSummary);
+            info?.Validate(this);
         }
 
         private void CheckOrder<T>(IHistoryView<T> rows, Func<T, long> time, Func<T, CaptureSegment?> owner) where T : struct

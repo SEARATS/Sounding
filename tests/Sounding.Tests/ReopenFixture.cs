@@ -10,6 +10,54 @@ using static WriterFixture;
 
 internal static class ReopenFixture
 {
+    private static void Continuous(string root)
+    {
+        long now = 100;
+        CaptureSampling source = null!;
+        var context = new ScenarioContext(ScenarioKind.MainMenu);
+        using var session = new CaptureSession(new SessionClock(() => now, 1000, DateTimeOffset.UnixEpoch),
+            s => source = s, detect: () => context);
+        session.StartCapture(RecordingMode.Continuous);
+        void Pulse() => source.Heartbeat(FrameBoundary.PlayerLoopStart, false);
+        Pulse();
+        for (int i = 0; i < 513; i++)
+        {
+            now += 55;
+            Pulse();
+            Check(session.Mark(), "Manual mark rejected.");
+        }
+        context = new ScenarioContext(ScenarioKind.Scenario, "Benchmark");
+        session.PollScenario();
+        for (int i = 0; i < CaptureHistory.FrameCapacity; i++)
+        {
+            now += 10;
+            Pulse();
+        }
+        Check(session.Stop(), "Continuous Stop failed.");
+        var path = Save(session, root, "Override", selection: null);
+        var copy = CaptureReader.Open(path);
+        var recording = copy.Manifest.Recording!;
+        Check(recording.Mode == "continuous" && recording.Frames == 4609 && recording.Hitches == 513 &&
+            recording.AboveBudget == 513 && recording.WorstTicks == 55 && recording.TotalTicks == 69175 &&
+            copy.Frames.Overwritten == 513 && copy.Statistics.Hitches == 0 &&
+            copy.Markers.Count == 1024 && recording.EventsLost == 2 && copy.Manifest.BookmarksOverwritten == 1 &&
+            copy.Manifest.ScenarioOverride == "Override" && recording.Initial.Context == "main_menu" &&
+            recording.Latest.Title == "Benchmark" && recording.Transitions == 1, "Recording totals or context lost.");
+        var hitch = copy.Markers[1];
+        var change = copy.Markers[1023];
+        Check(copy.Markers[0].Kind == MarkerKind.Manual && hitch.Kind == MarkerKind.Hitch &&
+            hitch.Frame == 3 && hitch.Start == 210 && hitch.Ticks == 265 && hitch.Ticks == copy.Markers[2].Ticks &&
+            hitch.Segment.Boundary == FrameBoundary.PlayerLoopStart && hitch.Current.Kind == ScenarioKind.MainMenu &&
+            recording.Details[0].Coverage == "baseline" && recording.Details[0].Elapsed == 0.165 &&
+            change.Kind == MarkerKind.ScenarioChanged && change.Previous.Kind == ScenarioKind.MainMenu &&
+            change.Current.Title == "Benchmark", "Reopen lost independent, ordered event evidence.");
+        var metadata = Path.Combine(path, "manifest.json");
+        var json = JsonNode.Parse(File.ReadAllText(metadata))!;
+        json["recording"]!["event_details"]![0]!["start_ticks"] = 264;
+        File.WriteAllText(metadata, json.ToJsonString());
+        Throws<InvalidDataException>(() => CaptureReader.Open(path));
+    }
+
     internal static void Run()
     {
         string root = Scratch();
@@ -17,6 +65,7 @@ internal static class ReopenFixture
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            Continuous(Path.Combine(root, "continuous"));
             using var session = Recording();
             var frozen = session.Frozen!;
             var id = frozen.LastSegment.CaptureId;

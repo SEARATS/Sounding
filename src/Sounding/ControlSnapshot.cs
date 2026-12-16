@@ -38,6 +38,9 @@ namespace Sounding
         internal long Revision { get; }
         private readonly long generation, segment, frames, bookmarks, hitches;
         private readonly double elapsed;
+        private readonly RecordingMode manualMode, mode;
+        private readonly ScenarioContext? initial, latest;
+        private readonly long transitions, totalFrames, lostEvents, lostBookmarks, lostFrames;
         private readonly bool shortPrehistory;
         private readonly long tailDrops;
         private readonly Guid? controller;
@@ -67,6 +70,11 @@ namespace Sounding
             generation = session.ExportGeneration;
             var frozen = session.Frozen;
             var history = session.History;
+            mode = session.Mode;
+            manualMode = session.ManualMode;
+            initial = frozen?.InitialContext ?? history?.InitialContext;
+            latest = frozen?.LatestContext ?? history?.LatestContext;
+            transitions = frozen?.Transitions ?? history?.Transitions ?? 0;
             var catalog = frozen?.Catalog ?? history?.Catalog;
             graphics = catalog?.GraphicsApi;
             compatibility = catalog?.Compatibility;
@@ -88,6 +96,10 @@ namespace Sounding
                 var gpu = frozen?.Gpu ?? history!.Gpu;
                 var marks = frozen?.Bookmarks ?? history!.Bookmarks;
                 frames = rows.Count;
+                totalFrames = frozen?.TotalFrames ?? history!.TotalFrames;
+                lostFrames = rows.Overwritten;
+                lostEvents = (frozen?.Automatic ?? history!.Automatic).Overwritten;
+                lostBookmarks = marks.Overwritten;
                 bookmarks = marks.Overwritten + marks.Count;
                 hitches = frozen?.Hitches ?? history!.Hitches;
                 var f = rows.Count > 0 ? rows[rows.Count - 1].Counters : default;
@@ -97,6 +109,12 @@ namespace Sounding
                     m.Graphics, m.Audio, m.Collections, m.PrivateBytes, m.WorkingSet };
             }
         }
+
+        internal bool SameDescription(CaptureSession session) =>
+            manualMode == session.ManualMode &&
+            transitions == (session.Frozen?.Transitions ?? session.History?.Transitions ?? 0) &&
+            latest?.Kind == (session.Frozen?.LatestContext ?? session.History?.LatestContext)?.Kind &&
+            latest?.Title == (session.Frozen?.LatestContext ?? session.History?.LatestContext)?.Title;
 
         internal bool Matches(CaptureSession session) =>
             state == session.State && captureId == session.CaptureId && sessionRef == session.SessionRef &&
@@ -148,13 +166,31 @@ namespace Sounding
         internal void Recording(Utf8JsonWriter json)
         {
             Target(json);
-            json.WriteString("scenario", scenario);
-            json.WriteString("mode", captureId.HasValue ? "freeze-on-hitch" : null);
+            json.WriteString("scenario", scenario ?? latest?.Display);
+            json.WriteString("scenario_override", scenario);
+            WriteContext("initial_context", initial);
+            WriteContext("latest_context", latest);
+            json.WriteNumber("scenario_transitions", transitions);
+            json.WriteString("mode", captureId.HasValue ? mode.WireName() : null);
+            void WriteContext(string key, ScenarioContext? observation)
+            {
+                if (!observation.HasValue) { json.WriteNull(key); return; }
+                var value = observation.Value;
+                json.WriteStartObject(key);
+                json.WriteString("context", value.Context);
+                json.WriteString("detection", value.Status);
+                json.WriteString("title", value.Title);
+                json.WriteEndObject();
+            }
             json.WriteString("preset", captureId.HasValue ? "baseline" : null);
             json.WriteString("capture_started_at", captureStart?.ToString("O"));
             json.WriteNumber("elapsed_seconds", elapsed);
             json.WriteNumber("segment", segment);
             json.WriteNumber("frames", frames);
+            json.WriteNumber("total_frames", totalFrames);
+            json.WriteNumber("frames_overwritten", lostFrames);
+            json.WriteNumber("automatic_events_overwritten", lostEvents);
+            json.WriteNumber("bookmarks_overwritten", lostBookmarks);
             json.WriteNumber("hitches", hitches);
             json.WriteNumber("bookmarks", bookmarks);
             json.WriteString("completion", completion);
@@ -214,12 +250,16 @@ namespace Sounding
             json.WriteString("unity_version", unity);
             json.WriteString("capture_schema", "1.1");
             json.WriteBoolean("manual_control", true);
-            json.WriteString("manual_mode", "freeze_on_hitch");
+            json.WriteString("manual_mode", manualMode == RecordingMode.Continuous ? "continuous" : "freeze_on_hitch");
             json.WriteString("graphics_api", graphics);
             json.WriteString("compatibility", compatibility);
             json.WriteString("scripts_sha256", hash);
             json.WriteString("preset", "baseline");
-            json.WriteString("external_mode", "freeze-on-hitch");
+            json.WriteString("external_mode", "continuous");
+            json.WriteStartArray("recording_modes");
+            json.WriteStringValue("continuous");
+            json.WriteStringValue("freeze-on-hitch");
+            json.WriteEndArray();
             json.WriteBoolean("controlled_verification_only", true);
             json.WriteStartArray("commands");
             foreach (string command in new[] { "start", "mark", "freeze", "stop", "finish", "cancel", "discard", "export",
@@ -232,7 +272,8 @@ namespace Sounding
             if (detailed)
             {
                 json.WriteNumber("frame_capacity", CaptureHistory.FrameCapacity);
-                json.WriteNumber("bookmark_capacity", 512);
+                json.WriteNumber("bookmark_capacity", MarkerHistory.Capacity);
+                json.WriteNumber("automatic_event_capacity", MarkerHistory.Capacity);
                 json.WriteStartArray("providers");
                 for (Metric key = 0; key <= Metric.WorkingSet; key++)
                 {

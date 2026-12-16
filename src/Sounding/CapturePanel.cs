@@ -6,7 +6,7 @@ namespace Sounding
     internal enum ViewCommand
     {
         None, Panel, Overlay, Indicator, Place, Reset, Budget, Arm, Mark, Freeze, Stop, Cancel,
-        Previous, Next, Worst, Latest, Export, Finish, Takeover, Dismiss, Confirm, Retry, Discard,
+        Previous, Next, Worst, Latest, Export, Finish, Takeover, Dismiss, Confirm, Retry, Mode, Discard,
         ClosePanel, CloseOverlay, CloseIndicator
     }
 
@@ -24,7 +24,7 @@ namespace Sounding
         internal int Budget { get; private set; } = 60;
         internal string Message { get; private set; } = "";
         internal string? ControlNotice { get; set; }
-        internal string Scenario { get; set; } = "Baseline";
+        internal string Scenario { get; set; } = "";
         internal Guid Target { get; private set; }
         internal ViewCommand Confirmation { get; private set; }
         internal Guid ConfirmationId { get; private set; }
@@ -85,7 +85,7 @@ namespace Sounding
             Guid id = Identity(session);
             if (id != Target)
             {
-                if (Target != Guid.Empty) Scenario = "Baseline";
+                if (Target != Guid.Empty) Scenario = "";
                 Target = id;
                 Message = "";
             }
@@ -199,6 +199,11 @@ namespace Sounding
                 case ViewCommand.Discard:
                     Prompt(command, session);
                     return;
+                case ViewCommand.Mode:
+                    if (session.State == CaptureState.Idle)
+                        session.ManualMode = session.ManualMode == RecordingMode.FreezeOnHitch
+                            ? RecordingMode.Continuous : RecordingMode.FreezeOnHitch;
+                    return;
                 case ViewCommand.Arm:
                     if (session.State == CaptureState.Idle) startup.Advance(gate, true);
                     return;
@@ -217,6 +222,11 @@ namespace Sounding
                 case ViewCommand.Finish: session.Finish(target); return;
                 case ViewCommand.Export:
                     if (session.External || session.State != CaptureState.Frozen || export != null || frozen.PublishedPath != null) return;
+                    if (!string.IsNullOrWhiteSpace(Scenario) && !ScenarioContext.SafeTitle(Scenario))
+                    {
+                        Message = "Choose a short scenario description without paths or identifying information.";
+                        return;
+                    }
                     exportId = target;
                     export = writer.ExportAsync(session, target, exportRoot, Scenario, Views.Selected(session)?.Number);
                     Message = "Writing capture...";

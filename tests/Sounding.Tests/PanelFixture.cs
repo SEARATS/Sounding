@@ -184,7 +184,12 @@ internal static class PanelFixture
         void Click(ViewCommand command) => panel.Apply(command, panel.Target, startup, StartupGate.Ready, root);
         Click(ViewCommand.Panel);
         panel.Refresh(session);
+        Check(session.ManualMode == RecordingMode.FreezeOnHitch, "Unexpected Manual default.");
+        Click(ViewCommand.Mode);
         Click(ViewCommand.Arm);
+        Click(ViewCommand.Mode);
+        Check(session.Mode == RecordingMode.Continuous && session.ManualMode == session.Mode,
+            "Mode selection changed while armed.");
         now += 250;
         panel.Refresh(session);
         var old = panel.Target;
@@ -260,7 +265,10 @@ internal static class PanelFixture
         panel.Apply(ViewCommand.Confirm, panel.ConfirmationId, startup, StartupGate.Ready, root);
         now += 250;
         panel.Refresh(session);
+        Check(session.ManualMode == RecordingMode.Continuous, "Cancel reset the selected mode.");
+        Click(ViewCommand.Mode);
         Click(ViewCommand.Arm);
+        Check(session.Mode == RecordingMode.FreezeOnHitch, "Could not restore freeze-on-hitch.");
         now += 250;
         panel.Refresh(session);
         Check(panel.Views.ShowIndicator(session) && panel.Target != panel.Views.HiddenIndicator,
