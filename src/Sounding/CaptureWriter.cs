@@ -55,10 +55,24 @@ namespace Sounding
                 if (!enqueue(Write)) throw new InvalidOperationException("The capture writer could not be queued.");
                 return completion.Task;
             }
-            catch
+            catch (Exception error)
             {
+                if (lease != null) Failed(lease.Data, error);
                 Release();
                 throw;
+            }
+
+            void Failed(FrozenCapture capture, Exception error)
+            {
+                if (capture.PublishedPath != null) return;
+                var cause = error.GetBaseException();
+                capture.ExportError = SessionAllocationException.StorageReason(cause);
+                capture.ExportNative = cause.HResult;
+                if (capture.Checkpoints?.LastCompleted != null)
+                {
+                    session.Outcomes.Record(capture, "completed");
+                    capture.FailureEvidence = session.Outcomes.Latest;
+                }
             }
 
             void Release()
@@ -80,13 +94,13 @@ namespace Sounding
                         result = Publish(data, bepInExRoot, data.Scenario ?? scenario, selectedFrame);
                         data.PublishedPath = result;
                         data.ExportError = null;
+                        data.ExportNative = null;
                     }
                 }
                 catch (Exception error)
                 {
                     failure = error;
-                    if (lease!.Data.PublishedPath == null)
-                        lease.Data.ExportError = SessionAllocationException.StorageReason(error.GetBaseException());
+                    Failed(lease!.Data, error);
                 }
                 finally { Release(); }
 

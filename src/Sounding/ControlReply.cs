@@ -19,6 +19,15 @@ namespace Sounding
         private readonly string? source;
         private readonly ControlReply? original;
         private readonly string? inferred;
+        private OutcomeWarning? warning;
+
+        internal ControlReply WithWarning(OutcomeWarning? value)
+        {
+            if (value == null) return this;
+            var copy = (ControlReply)MemberwiseClone();
+            copy.warning = value;
+            return copy;
+        }
 
         internal ControlReply(ControlRequest request, ControlSnapshot snapshot, string message,
             string outcome = "succeeded", string? reason = null, string? guidance = null,
@@ -70,6 +79,7 @@ namespace Sounding
             json.WriteString("guidance", guidance);
             json.WriteBoolean("recovery_required", outcome == "unconfirmed" || inferred == "in_progress");
             json.WriteStartArray("warnings");
+            warning?.Write(json);
             json.WriteEndArray();
             json.WriteStartArray("errors");
             if (native.HasValue)

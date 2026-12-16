@@ -22,6 +22,8 @@ namespace Sounding
         internal CheckpointDestination? Destination { get; set; }
         internal volatile string? PublishedPath;
         internal volatile string? ExportError;
+        internal int? ExportNative;
+        internal System.Threading.Tasks.Task<OutcomeWarning?>? FailureEvidence;
         internal long Hitches => history.Hitches;
         internal RecordingMode Mode => history.Mode;
         internal ScenarioContext InitialContext => history.InitialContext;

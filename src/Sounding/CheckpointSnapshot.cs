@@ -97,12 +97,12 @@ namespace Sounding
     // bounded marker copies. Never pass a live ring, clock, catalog, or session to the writer.
     internal sealed class CheckpointSnapshot
     {
-        private const string MarkerHeader = CaptureTables.Markers +
+        internal const string MarkerHeader = CaptureTables.Markers +
             ",origin,marker_ref,label,category,note,created_at,received_at,applied_at,elapsed_seconds,frame,start_ticks" +
             ",mission_status,mission_seconds,requested_compression,achieved_compression,frame_boundary,coverage" +
             ",context,detection,title,previous_context,previous_detection,previous_title";
         // Investigation phase serialization will extend this header when phase rows are recorded.
-        private const string PhaseHeader = "phase_id,parent_id,depth,label,category,note,start_ticks,end_ticks,state";
+        internal const string PhaseHeader = "phase_id,parent_id,depth,label,category,note,start_ticks,end_ticks,state";
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private readonly CaptureTimebase clock;
         private readonly CaptureSegment last;
