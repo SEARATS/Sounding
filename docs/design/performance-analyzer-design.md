@@ -167,6 +167,8 @@ More active units can legitimately cause more callbacks. Use the flag to pick a 
 
 ## In-game interface
 
+The development build includes [Capture and Phases](../guides/user-guide.md#name-a-recording-and-mark-phases). Both tabs use the same recorder and refresh schedule. The active hierarchy is available during recording. [#102](https://github.com/SEARATS/Sounding/issues/102) adds statistics, scoped navigation, and the overlay summary. [#103](https://github.com/SEARATS/Sounding/issues/103) adds annotation editing.
+
 ### Compact live overlay
 
 Offer a small, opt-in overlay that stays visible during play with the full panel closed. Lead with **Game FPS** and a scrolling frame-time graph in milliseconds, with the selected frame budget marked. For FPS, take the valid frame intervals ending in the past second of the current segment and divide their count by their total duration in seconds. Show a gap when there are no samples. Show the nearest-rank median and peak for the last five seconds of each graph in milliseconds. Use every valid sample in the current segment within that window. Preserve spikes when several frames share a screen pixel. Add labeled graphs for validated main-thread, render-thread, and GPU timings as available. Break the traces at discontinuities and label GPU readings plotted by arrival time **GPU (unaligned)**. Scale the graphs independently so optional timings cannot flatten the frame graph. When [clock precision is insufficient](../building.md#check-gpu-clock-precision), explain the gap and preserve the original observations for diagnosis. [MSFS 2024 visual reference](https://flightsimcoach.com/wp-content/uploads/2025/05/msfs2024-fps-00006.jpg)

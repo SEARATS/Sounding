@@ -19,6 +19,7 @@ internal static class PanelFixture
         Check(!transfer.Wait(false, false) && !transfer.Wait(true, true) && transfer.Wait(true, false),
             "Close or monitor loss waited for a transfer.");
         CheckInput();
+        ConfiguredShortcuts();
         string root = Scratch();
         try
         {
@@ -42,6 +43,13 @@ internal static class PanelFixture
             void CheckColumn(string key, string column) =>
                 Check((string?)labels[key].Attribute("Grid.Column") == column &&
                     (string?)labels[key].Attribute("TextAlignment") == "Right", $"Misaligned {key}.");
+            if (view == "Panel")
+            {
+                Check(document.Descendants().Any(e => e.Name.LocalName == "ControlTemplate" &&
+                    (string?)e.Attribute("TargetType") == "TextBox" &&
+                    e.Descendants().Any(child => (string?)child.Attribute(name) == "PART_ContentHost")),
+                    "Sea Power needs an explicit content host to render text input.");
+            }
             if (view == "Overlay")
             {
                 Check(document.Descendants().Any(e => e.Name.LocalName == "TextBlock" &&
@@ -125,6 +133,58 @@ internal static class PanelFixture
     public sealed record Report(bool StartupComplete, bool ReportOpen);
     private static bool reportOpen;
     public static Report GetUiState() => new Report(true, reportOpen);
+
+    private delegate bool ReadKey(out ViewCommand action);
+
+    private static void ConfiguredShortcuts()
+    {
+        var keyboard = Keyboard.current;
+        var domain = Sounding.AppDomain.CurrentDomain;
+        var previous = domain.KeelType;
+        domain.KeelType = typeof(PanelFixture);
+        try
+        {
+            CheckBindings("z", "None", Key.A + 25, ViewCommand.BeginPhase);
+            CheckBindings("", "Y", Key.A + 24, ViewCommand.EndPhase);
+            CheckBindings("B", "b", Key.B, ViewCommand.None);
+        }
+        finally
+        {
+            keyboard.HeldKey = Key.F1 + 7;
+            keyboard.ShortcutHeld = false;
+            domain.KeelType = previous;
+        }
+
+        void CheckBindings(string begin, string end, Key key, ViewCommand expected)
+        {
+            var plugin = new Plugin();
+            plugin.Config.Bind("Controls", "BeginPhaseKey", begin, "");
+            plugin.Config.Bind("Controls", "EndPhaseKey", end, "");
+            MethodInfo Method(string name) => typeof(Plugin).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Method("OnEnable").Invoke(plugin, null);
+            try
+            {
+                Method("LateUpdate").Invoke(plugin, null);
+                var read = Method("ReadShortcut").CreateDelegate<ReadKey>(plugin);
+                bool Press(Key letter, ViewCommand command)
+                {
+                    keyboard.ShortcutHeld = false;
+                    read(out _);
+                    keyboard.HeldKey = letter;
+                    keyboard.ShortcutHeld = true;
+                    bool pressed = read(out var actual);
+                    return (command == ViewCommand.None ? !pressed : pressed && actual == command) && !read(out _);
+                }
+                Check(Press(Key.B, ViewCommand.None) && Press(Key.E, ViewCommand.None) &&
+                    Press(key, expected) && Press(Key.M, ViewCommand.Mark), "Rebound, disabled, or duplicated keys leaked.");
+            }
+            finally
+            {
+                keyboard.ShortcutHeld = false;
+                Method("OnDisable").Invoke(plugin, null);
+            }
+        }
+    }
 
     private static void CheckInput()
     {

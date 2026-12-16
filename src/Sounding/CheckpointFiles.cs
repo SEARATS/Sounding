@@ -22,6 +22,7 @@ namespace Sounding
         internal string SessionDirectory { get; }
         internal string DirectoryPath { get; }
         internal string FinalPath { get; }
+        internal bool Shortened { get; private set; }
 
         private CheckpointDestination(string root, string session, string captureRef, string captureSuffix)
         {
@@ -41,6 +42,7 @@ namespace Sounding
             string prefix = sessionRef + "_" + sessionStart.ToString("yyyyMMdd-HHmmss", Invariant);
             string sessionSuffix = Suffix(sessionName);
             string captureSuffix = Suffix(captureName);
+            string fullSession = sessionSuffix, fullCapture = captureSuffix;
             if (lockedSessionDirectory != null)
             {
                 string name = Path.GetFileName(lockedSessionDirectory);
@@ -71,7 +73,12 @@ namespace Sounding
                 int final = Path.Combine(session, captureRef + captureSuffix, "capabilities.json").Length;
                 int stage = Path.Combine(session, "0123456789abcdef.partial", "capabilities.json").Length;
                 if (Math.Max(checkpoint, Math.Max(final, stage)) <= Budget)
-                    return new CheckpointDestination(bepInExRoot, session, captureRef, captureSuffix);
+                    return new CheckpointDestination(bepInExRoot, session, captureRef, captureSuffix)
+                    {
+                        Shortened = sessionSuffix != fullSession || captureSuffix != fullCapture ||
+                            (sessionName != null && StringInfo.ParseCombiningCharacters(sessionName).Length > 32) ||
+                            (captureName != null && StringInfo.ParseCombiningCharacters(captureName).Length > 32)
+                    };
                 if (sessionSuffix.Length > 0 && lockedSessionDirectory == null) sessionSuffix = Shorter(sessionSuffix);
                 else captureSuffix = Shorter(captureSuffix);
             }

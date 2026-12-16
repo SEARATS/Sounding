@@ -31,10 +31,67 @@ namespace Sounding
             var mode = state == CaptureState.Idle ? session.ManualMode : session.Mode;
             s.Caption(ViewCommand.Mode, mode == RecordingMode.Continuous ? "Continuous" : "Freeze on hitch");
             s.Enable(ViewCommand.Mode, state == CaptureState.Idle, "Choose the recording mode before arming.");
-            string? scenario = session.Scenario ?? (frozen?.LatestContext ?? history?.LatestContext)?.Display;
-            s.Element<FrameworkElement>("DestinationLock").Visibility = session.NameLocked
+            var latest = frozen?.LatestContext ?? history?.LatestContext;
+            string? scenario = session.Scenario ?? latest?.Display;
+            bool naming = session.MayDescribe && !session.CaptureNameLocked;
+            bool prepare = manual && (session.State == CaptureState.Idle || session.IsSampling);
+            s.Element<StackPanel>("CapturePage").Visibility = model.PhasesTab ? Visibility.Collapsed : Visibility.Visible;
+            s.Element<StackPanel>("PhasesPage").Visibility = model.PhasesTab ? Visibility.Visible : Visibility.Collapsed;
+            s.Element<Button>("CaptureTab").Background = s.Element<Button>(model.PhasesTab ? "Overlay" : "Arm").Background;
+            s.Element<Button>("PhasesTab").Background = s.Element<Button>(model.PhasesTab ? "Arm" : "Overlay").Background;
+            s.Caption(ViewCommand.Detection, session.DetectionEnabled ? "Auto scenario on" : "Auto scenario off");
+            s.Enable(ViewCommand.Detection, manual && state == CaptureState.Idle,
+                manual ? "Change scenario detection before arming." : blocked);
+            const string locked = "The first checkpoint or export attempt fixed this name and destination.";
+            Field("SessionName", naming && !session.NameLocked, "Optional. Up to 64 characters across this session.", session.NameLocked);
+            Field("CaptureName", naming, "Optional. Up to 64 characters for this recording.", session.CaptureNameLocked);
+            Field("Scenario", session.MayDescribe, "Optional. An override keeps the original detection and transitions.");
+            Field("PhaseLabel", prepare, "Up to 96 characters. Begin from the keyboard to generate a label.");
+            Field("PhaseCategory", prepare, "Use up to 32 characters, or leave blank for General.");
+            Field("PhaseNote", prepare, "Up to 256 characters. Begin clears this note and the label.");
+            Field("ClosingNote", prepare, "Up to 256 characters. Saved only with an explicit End.");
+            void Field(string key, bool enabled, string hint, bool fixedName = false)
+            {
+                var box = s.Element<TextBox>(key);
+                box.IsEnabled = enabled;
+                ToolTipService.SetShowOnDisabled(box, true);
+                ToolTipService.SetToolTip(box, enabled ? hint : !manual ? blocked : fixedName ? locked : blocked);
+            }
+
+            if (model.PhasesTab)
+                Phases(s, model, session, blocked);
+            else
+            {
+                var initial = frozen?.InitialContext ?? history?.InitialContext;
+                string context = latest.HasValue ? $"Start  {initial?.Display}    ·    Now  {latest.Value.Display}    ·    " +
+                    $"{frozen?.Transitions ?? history?.Transitions} changes" :
+                    session.DetectionEnabled ? "Automatic detection begins on Arm." : "Automatic detection is off.";
+                Info("Detected", context, context);
+                string? preview = session.PreviewPath;
+                if (preview != null)
+                {
+                    var path = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(preview)) + "/" +
+                        System.IO.Path.GetFileName(preview);
+                    string tip = preview + (session.PlannedCheckpoints is string folder ? "\nCheckpoints  " + folder : "") +
+                        (session.Shortened ? "\nFolder names were shortened. The full descriptions stay in the recording." : "");
+                    Info("Destination", (session.CaptureNameLocked ? "Locked  " : "Preview  ") +
+                        (session.Shortened ? "· Shortened · " : "") + path, tip);
+                }
+                else
+                {
+                    string hint = session.DescriptionError ?? (session.CaptureId == null ?
+                        "Arm to preview the destination with generated recording IDs." : new CheckpointPathException().Message);
+                    Info("Destination", hint, hint);
+                }
+            }
+            void Info(string key, string text, string hint)
+            {
+                s.Label(key, text);
+                ToolTipService.SetToolTip(s.Element<TextBlock>(key), hint);
+            }
+            s.Element<FrameworkElement>("DestinationLock").Visibility = session.NameLocked || !manual
                 ? Visibility.Visible : Visibility.Collapsed;
-            ToolTipService.SetToolTip(s.Element<FrameworkElement>("DestinationLock"), session.CaptureNameLocked
+            ToolTipService.SetToolTip(s.Element<FrameworkElement>("DestinationLock"), !manual ? blocked : session.CaptureNameLocked
                 ? "Session and capture names and destinations are locked by a publication attempt."
                 : "The session name and folder are locked. A new capture has its own name.");
             s.Label("Identity", CapturePanel.IdentityLabel(session) + (scenario == null ? "" : " · " + scenario) +
@@ -47,15 +104,14 @@ namespace Sounding
             bool closing = state == CaptureState.Closing;
             s.Element<Button>("Arm").Visibility = closing ? Visibility.Collapsed : Visibility.Visible;
             s.Element<Button>("Retry").Visibility = closing ? Visibility.Visible : Visibility.Collapsed;
-            s.Enable(ViewCommand.Arm, manual && state == CaptureState.Idle && session.ManualError == null, session.ManualError ?? blocked);
+            s.Enable(ViewCommand.Arm, manual && state == CaptureState.Idle && session.ManualError == null && session.DescriptionError == null, session.DescriptionError ?? session.ManualError ?? blocked);
             s.Enable(ViewCommand.Retry, closing, "No pending cleanup.");
             s.Enable(ViewCommand.Mark, manual && session.IsSampling, blocked);
             s.Enable(ViewCommand.Freeze, manual && state == CaptureState.Armed, blocked);
             s.Enable(ViewCommand.Stop, manual && session.IsSampling, blocked);
             s.Enable(ViewCommand.Cancel, manual && session.IsSampling, blocked);
-            s.Element<TextBox>("Scenario").IsEnabled = manual && session.Scenario == null && !saved &&
-                state != CaptureState.Closing && state != CaptureState.Writing;
-            s.Enable(ViewCommand.Export, manual && review && !saved, saved ? "Already saved." : blocked);
+            s.Enable(ViewCommand.Export, manual && review && !saved && session.DescriptionError == null,
+                session.DescriptionError ?? (saved ? "Already saved." : blocked));
             s.Enable(ViewCommand.Finish, manual && review && saved, manual && review ? "Export before finishing." : blocked);
             s.Enable(ViewCommand.Discard, manual && review, blocked);
             s.Enable(ViewCommand.Takeover, !manual, "No external owner.");
@@ -77,9 +133,11 @@ namespace Sounding
             s.Enable(ViewCommand.Latest, selected.HasValue);
             s.Label("Message", closing ? "Cleanup is incomplete. Select Retry to finish releasing resources." :
                 !manual ? "External Control owns this capture. Inspection remains available." :
+                session.DescriptionError != null ? session.DescriptionError :
                 model.Message.Length > 0 ? model.Message :
                 review ? saved ? "Saved. Finish releases this capture." : "Export before Finish, or discard the unsaved capture." :
                 "Freeze records a tail. Stop now opens review immediately.");
+            if (model.PhasesTab) return;
             var pace = views.LastSecond;
             long hz = session.Clock.Frequency;
             s.Label("Summary", Number(pace.Fps));
@@ -96,7 +154,7 @@ namespace Sounding
             var frame = selected ?? (frames != null && frames.Count > 0 ? frames[frames.Count - 1] : (FrameRecord?)null);
             var row = frame.GetValueOrDefault();
             var c = row.Counters;
-            var mission = row.Mission;
+            var mission = !review && frame.HasValue && segment?.Number != row.Segment.Number ? default : row.Mission;
             s.Label("Frame", frame?.Number.ToString("N0") ?? "—");
             s.Label("FrameSegment", frame?.Segment.Number.ToString() ?? "—");
             s.Label("Duration", frame.HasValue ? $"{(row.EndTicks - row.StartTicks) * 1000.0 / hz:0.00} ms" : "—");
@@ -107,7 +165,7 @@ namespace Sounding
             s.Label("Batches", frame.HasValue ? Counter(c.Batches) : "—");
             s.Label("Triangles", frame.HasValue ? Counter(c.Triangles) : "—");
             s.Label("Mission", frame.HasValue ? mission.Status.ToString() : "—");
-            s.Label("MissionTime", Number(mission.Seconds, " s"));
+            s.Label("MissionTime", mission.AwaitingClock ? "Waiting for clock" : Number(mission.Seconds, " s"));
             s.Label("Requested", Number(mission.Requested, "×"));
             s.Label("Achieved", Number(mission.Achieved, "×"));
 
@@ -142,6 +200,46 @@ namespace Sounding
             }
             s.Label("Marker", marker?.Kind.ToString() ?? absent);
             s.Label("MarkerAge", Number((row.EndTicks - marker?.Ticks) * 1000.0 / hz, " ms"));
+        }
+
+        private static void Phases(Surface s, CapturePanel model, CaptureSession session, string blocked)
+        {
+            var phases = (session.History ?? session.Frozen?.History)?.Phases;
+            int used = phases?.Count ?? 0, depth = phases?.Depth ?? 0;
+            bool manual = session.IsSampling && !session.External;
+            bool valid = RecordingText.Valid(model.PhaseLabel, 96, false) &&
+                RecordingText.Valid(model.PhaseNote, 256, true) && RecordingText.Valid(model.PhaseCategory, 32, true);
+            s.Enable(ViewCommand.BeginPhase, manual && valid && depth < PhaseHistory.DepthLimit && used < PhaseHistory.Capacity,
+                !manual ? blocked : used == PhaseHistory.Capacity ? "All 256 phase IDs have been used." :
+                depth == PhaseHistory.DepthLimit ? "End the innermost phase first." :
+                "Provide a label and check the field limits, paths, and personal information.");
+            s.Enable(ViewCommand.EndPhase, manual && depth > 0 && RecordingText.Valid(model.ClosingNote, 256, true),
+                !manual ? blocked : depth == 0 ? "Begin a phase first." : "Check the closing note.");
+            s.Label("BeginHint", model.BeginHint);
+            s.Label("EndHint", model.EndHint);
+            s.Label("PhaseCapacity", $"DEPTH  {depth} / 8      PHASES  {used} / 256      REMAINING  {256 - used}");
+            s.PaintedPhase = phases?.Active?.Start.Id;
+            s.Caption(ViewCommand.EndPhase, s.PaintedPhase == null ? "End phase" : "End " + s.PaintedPhase);
+            string active = used == 0 ? "No active phase" : "All phases closed";
+            string tree = "";
+            if (depth > 0)
+            {
+                var stack = phases!.Snapshot();
+                var last = stack[depth - 1];
+                double seconds = (session.Clock.ReadTicks() - last.Marker.Ticks) / (double)session.Clock.Frequency;
+                active = $"{last.Id}    {seconds:0.0} s    {last.Marker.Label}";
+                var lines = new System.Text.StringBuilder();
+                foreach (var phase in stack)
+                {
+                    if (lines.Length > 0) lines.AppendLine();
+                    lines.Append(' ', (phase.Depth - 1) * 3).Append(phase.Id).Append("    ")
+                        .Append(phase.Marker.Label).Append("   ·   ").Append(phase.Marker.Category);
+                }
+                tree = lines.ToString();
+            }
+            s.Label("ActivePhase", active);
+            s.Label("Hierarchy", tree);
+            ToolTipService.SetToolTip(s.Element<TextBlock>("Hierarchy"), tree);
         }
 
         internal static void Overlay(Surface s, CapturePanel model)

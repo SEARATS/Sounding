@@ -37,7 +37,7 @@ static void PhaseFiles()
 
 if (args.Length != 1 && args is not ["--validate", _] && args is not ["--validate", _, "--strict"] && args is not ["--open", _] && args is not ["--sample-zip", _] && args is not ["--list", _] && args is not ["--sample", _] && args is not ["--recover", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --zip | --sample-zip <root> | --list <session> | --final | --validate <final> [--strict] | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --phase-files | --phase-statistics | --phases | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --zip | --sample-zip <root> | --list <session> | --final | --validate <final> [--strict] | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --investigation | --phase-files | --phase-statistics | --phases | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
@@ -142,6 +142,19 @@ try
         CheckpointFilesFixture.Run();
         CheckpointSnapshotFixture.Run();
         return 0;
+    }
+
+    if (args[0] == "--investigation")
+    {
+        Investigation();
+        return 0;
+    }
+
+    static void Investigation()
+    {
+        RecordingTextFixture.Run();
+        RecordingDescriptionsFixture.Run();
+        InvestigationControlsFixture.Run();
     }
 
     if (args[0] == "--phase-files")
@@ -303,6 +316,7 @@ try
     ReopenFixture.Run();
     CaptureViewsFixture.Run();
     PanelFixture.Run();
+    Investigation();
     GpuClockFixture.Run();
     string package = args[0];
     string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
