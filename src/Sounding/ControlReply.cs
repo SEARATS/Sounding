@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
@@ -14,10 +15,14 @@ namespace Sounding
         private readonly Bookmark? bookmark;
         private readonly ControlSnapshot? released;
         private readonly int? native;
+        private readonly string? source;
+        private readonly ControlReply? original;
+        private readonly string? inferred;
 
         internal ControlReply(ControlRequest request, ControlSnapshot snapshot, string message,
             string outcome = "succeeded", string? reason = null, string? guidance = null,
-            Bookmark? bookmark = null, ControlSnapshot? released = null, int? native = null)
+            Bookmark? bookmark = null, ControlSnapshot? released = null, int? native = null,
+            string? source = null, ControlReply? original = null, string? inferred = null)
         {
             Request = request;
             Snapshot = snapshot;
@@ -28,6 +33,9 @@ namespace Sounding
             this.bookmark = bookmark;
             this.released = released;
             this.native = native;
+            this.source = source;
+            this.original = original;
+            this.inferred = inferred;
         }
 
         internal void Summary(Utf8JsonWriter json)
@@ -45,57 +53,141 @@ namespace Sounding
         {
             using var buffer = new MemoryStream();
             using (var json = new Utf8JsonWriter(buffer))
+                Write(json, settings, keel, game, unity, next, pending, last);
+            return buffer.ToArray();
+        }
+
+        private void Write(Utf8JsonWriter json, ControlSettings settings, string keel, string game, string unity,
+            long next, ControlRequest? pending, ControlReply? last)
+        {
+            json.WriteStartObject();
+            json.WriteString("file_type", "sounding.external_control.response");
+            json.WriteString("schema_version", "1.0");
+            Summary(json);
+            json.WriteString("message", message);
+            json.WriteString("guidance", guidance);
+            json.WriteBoolean("recovery_required", outcome == "unconfirmed" || inferred == "in_progress");
+            json.WriteStartArray("warnings");
+            json.WriteEndArray();
+            json.WriteStartArray("errors");
+            if (native.HasValue)
             {
                 json.WriteStartObject();
-                json.WriteString("file_type", "sounding.external_control.response");
-                json.WriteString("schema_version", "1.0");
-                Summary(json);
+                json.WriteString("code", reason);
+                json.WriteString("source", "recorder");
                 json.WriteString("message", message);
                 json.WriteString("guidance", guidance);
-                json.WriteBoolean("recovery_required", false);
-                json.WriteStartArray("warnings");
-                json.WriteEndArray();
-                json.WriteStartArray("errors");
-                if (native.HasValue)
-                {
-                    json.WriteStartObject();
-                    json.WriteString("code", reason);
-                    json.WriteString("source", "recorder");
-                    json.WriteString("message", message);
-                    json.WriteString("guidance", guidance);
-                    json.WriteStartObject("details");
-                    json.WriteStartObject("native");
-                    json.WriteNumber("hresult", native.Value);
-                    json.WriteEndObject();
-                    json.WriteEndObject();
-                    json.WriteEndObject();
-                }
-                json.WriteEndArray();
-                json.WriteStartObject("result");
-                if (reason == "state_revision_mismatch" && Request.Expected.HasValue)
-                    json.WriteNumber("expected_state_revision", Request.Expected.Value);
-                if (released != null) released.Target(json);
-                else if (bookmark.HasValue)
-                {
-                    var mark = bookmark.Value;
-                    Snapshot.Target(json);
-                    json.WriteString("marker_ref", mark.Reference);
-                    json.WriteString("label", mark.Label);
-                    json.WriteString("category", mark.Category);
-                    json.WriteString("note", mark.Note);
-                    json.WriteString("created_at", mark.Created);
-                    json.WriteString("received_at", mark.Received);
-                    json.WriteString("applied_at", mark.Applied);
-                    json.WriteNumber("elapsed_seconds", mark.Elapsed);
-                }
-                else if (Request.Observer && outcome == "succeeded")
-                    Snapshot.Write(json, settings, keel, game, unity, next, pending, last, detailed: true);
-                else if (outcome == "succeeded" || Request.Command == "stop" && outcome == "failed")
-                    Snapshot.Recording(json);
+                json.WriteStartObject("details");
+                json.WriteStartObject("native");
+                json.WriteNumber("hresult", native.Value);
+                json.WriteEndObject();
                 json.WriteEndObject();
                 json.WriteEndObject();
             }
-            return buffer.ToArray();
+            json.WriteEndArray();
+            json.WriteStartObject("result");
+            if (reason == "state_revision_mismatch" && Request.Expected.HasValue)
+                json.WriteNumber("expected_state_revision", Request.Expected.Value);
+            if (released != null) released.Target(json);
+            else if (bookmark.HasValue)
+            {
+                var mark = bookmark.Value;
+                Snapshot.Target(json);
+                json.WriteString("marker_ref", mark.Reference);
+                json.WriteString("label", mark.Label);
+                json.WriteString("category", mark.Category);
+                json.WriteString("note", mark.Note);
+                json.WriteString("created_at", mark.Created);
+                json.WriteString("received_at", mark.Received);
+                json.WriteString("applied_at", mark.Applied);
+                json.WriteNumber("elapsed_seconds", mark.Elapsed);
+            }
+            else if (Request.Observer && Request.Original == null && outcome == "succeeded")
+                Snapshot.Write(json, settings, keel, game, unity, next, pending, last, detailed: true);
+            else if (!Request.Observer && (outcome == "succeeded" || Request.Command == "stop" && outcome == "failed"))
+                Snapshot.Recording(json);
+            json.WriteEndObject();
+            if (Request.Command == "recover")
+            {
+                json.WritePropertyName("original_request");
+                if (Request.Original == null) json.WriteNullValue();
+                else Request.Original.Write(json);
+                json.WriteString("recovery_source", source ?? "none");
+                json.WritePropertyName("original_result");
+                if (original != null) original.Write(json, settings, keel, game, unity, next, pending, last);
+                else if (inferred == null) json.WriteNullValue();
+                else
+                {
+                    bool active = inferred == "in_progress";
+                    json.WriteStartObject();
+                    json.WriteString("outcome", inferred);
+                    json.WriteString("reason_code", active ? "operation_in_progress" : "request_expired");
+                    json.WriteString("message", active ? "The operation is still running." : "The sequence was unused at expiry.");
+                    json.WriteString("guidance", active ? "Check again after completion." : "Check current status before a new request.");
+                    json.WriteStartObject("result");
+                    json.WriteEndObject();
+                    json.WriteEndObject();
+                }
+            }
+            json.WriteEndObject();
+        }
+
+        // Only current, complete, unambiguous responses are eligible for housekeeping.
+        internal static bool Valid(byte[] bytes, Guid? id)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 16 });
+                var root = document.RootElement;
+                var keys = new HashSet<string>();
+                foreach (var item in root.EnumerateObject())
+                    if (!keys.Add(item.Name)) return false;
+                JsonElement Field(string key) => root.GetProperty(key);
+                string? Text(string key) => Field(key).GetString();
+                Guid request = Field("request_guid").GetGuid();
+                string? command = Text("command");
+                if (Text("file_type") != "sounding.external_control.response" || Text("schema_version") != "1.0" ||
+                    request == Guid.Empty || (id.HasValue && id.Value != request) ||
+                    Field("session_guid").GetGuid() == Guid.Empty || Field("controller_guid").GetGuid() == Guid.Empty ||
+                    (Field("capture_guid").ValueKind != JsonValueKind.Null && Field("capture_guid").GetGuid() == Guid.Empty) ||
+                    Field("sequence").GetInt64() <= 0 || !Field("responded_at").TryGetDateTimeOffset(out _) ||
+                    string.IsNullOrWhiteSpace(command) || string.IsNullOrWhiteSpace(Text("message")) ||
+                    string.IsNullOrWhiteSpace(Text("recorder_state")) || Field("state_revision").GetInt64() < 1 ||
+                    Field("warnings").ValueKind != JsonValueKind.Array || Field("errors").ValueKind != JsonValueKind.Array ||
+                    Field("result").ValueKind != JsonValueKind.Object) return false;
+                _ = Field("recovery_required").GetBoolean();
+                _ = Text("guidance");
+                string? reason = Text("reason_code");
+                switch (Text("outcome"))
+                {
+                    case "succeeded": if (reason != null) return false; break;
+                    case "failed": case "busy": case "rejected": case "expired": case "unconfirmed": case "in_progress":
+                        if (string.IsNullOrWhiteSpace(reason)) return false;
+                        break;
+                    default: return false;
+                }
+                if (command != "recover") return keys.Count == 19;
+                return keys.Count == 22 && Text("recovery_source") != null &&
+                    ObjectOrNull(Field("original_request")) && ObjectOrNull(Field("original_result"));
+            }
+            catch (Exception error) when (error is JsonException || error is InvalidOperationException ||
+                error is FormatException || error is KeyNotFoundException || error is ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        private static bool ObjectOrNull(JsonElement field) =>
+            field.ValueKind == JsonValueKind.Object || field.ValueKind == JsonValueKind.Null;
+
+        internal static ControlReply Lookup(ControlRequest query, ControlSnapshot snapshot, string source,
+            ControlReply? retained = null, string? inferred = null, string? unknown = null)
+        {
+            if (unknown != null)
+                return new ControlReply(query, snapshot, "The original outcome cannot be established.", "unconfirmed",
+                    unknown, "Keep the pending request and check the original response.", source: "none");
+            return new ControlReply(query, snapshot, "Original operation located.", source: source,
+                original: retained, inferred: inferred);
         }
     }
 }

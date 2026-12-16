@@ -7,7 +7,28 @@ namespace Sounding
     // Only the game thread calls these methods. The writer and reader borrow sealed data only.
     internal sealed class RecorderCommands
     {
+        // Only a proposed new operation may reach Apply. Pending retries wait for the
+        // original reply, and a completed retry carries the original immutable result.
+        internal sealed class Admission
+        {
+            internal readonly ControlRequest Request;
+            internal readonly ControlReply? Reply;
+            internal readonly bool Execute;
+            internal readonly bool Collision;
+
+            internal Admission(ControlRequest request, ControlReply? reply = null, bool execute = false,
+                bool collision = false)
+            {
+                Request = request;
+                Reply = reply;
+                Execute = execute;
+                Collision = collision;
+            }
+        }
+
         private readonly string root;
+        private readonly Func<DateTimeOffset> clock;
+        private ControlReply? retained, refusal;
         private readonly CaptureWriter writer;
         private Task<string>? publication;
         private bool validating;
@@ -16,10 +37,11 @@ namespace Sounding
         internal ControlReply? Last { get; private set; }
         internal long Next { get; private set; } = 1;
 
-        internal RecorderCommands(string root, CaptureWriter writer)
+        internal RecorderCommands(string root, CaptureWriter writer, Func<DateTimeOffset> clock)
         {
             this.root = root;
             this.writer = writer;
+            this.clock = clock;
         }
 
         internal bool Observe(CaptureSession session)
@@ -31,18 +53,69 @@ namespace Sounding
 
         // Reserve a sequence and pin any refusal before releasing the slot. A busy Finish
         // never becomes an eligible command because the writer returned in the meantime.
-        internal ControlReply? Admit(ControlRequest request, CaptureSession session)
+        internal Admission Admit(ControlRequest request, CaptureSession session, bool occupied)
         {
-            if (request.Session != session.Id) return Reject(request, "session_mismatch");
-            if (request.Sequence != Next) return Reject(request, "sequence_mismatch");
-            if (Pending?.Request == request.Request || Last?.Request.Request == request.Request)
-                return Reject(request, "request_conflict");
+            // A conflicting sender cannot claim the reply name of an operation still in flight.
+            if (Pending?.Request == request.Request)
+                return new Admission(request, collision: !Pending.SameContents(request));
+            var previous = retained?.Request.Request == request.Request ? retained :
+                refusal?.Request.Request == request.Request ? refusal : null;
+            if (previous != null && previous.Request.SameContents(request))
+                return new Admission(request, previous);
+            if (occupied) return new Admission(request, collision: true);
+            if (request.Session != session.Id)
+                return new Admission(request, request.Original != null
+                    ? ControlReply.Lookup(request, Current, "none", unknown: "session_changed")
+                    : Reject(request, "session_mismatch"));
+            if (previous != null || Last?.Request.Request == request.Request)
+                return new Admission(request, Reject(request, "request_conflict"));
+            if (request.Sequence != Next)
+                return new Admission(request, Reject(request, "sequence_mismatch"));
+
+            // Capture the evidence before this lookup consumes its own sequence.
+            long unused = Next;
+            DateTimeOffset admission = clock();
             Next = checked(Next + 1);
-            if (request.Invalid != null) return Reject(request, request.Invalid);
-            var error = Check(request, session);
-            if (error != null) return error;
+            var error = request.Invalid != null ? Reject(request, request.Invalid) : Check(request, session);
+            if (error != null)
+            {
+                if (!request.Observer) refusal = error;
+                return new Admission(request, error);
+            }
+            if (request.Original != null)
+                return new Admission(request, Recover(request, unused, admission));
             if (!request.Observer) Pending = request;
-            return null;
+            return new Admission(request, execute: true);
+        }
+
+        private ControlReply Recover(ControlRequest query, long unused, DateTimeOffset admission)
+        {
+            var original = query.Original!;
+            ControlReply Unknown(string reason) => ControlReply.Lookup(query, Current, "none", unknown: reason);
+            if (Pending?.Request == original.Request)
+                return original.Matches(Pending, query.Controller)
+                    ? ControlReply.Lookup(query, Current, "active_request", inferred: "in_progress")
+                    : Unknown("conflicting_evidence");
+
+            var result = retained?.Request.Request == original.Request ? retained :
+                refusal?.Request.Request == original.Request ? refusal : null;
+            if (result != null)
+                return original.Matches(result.Request, query.Controller)
+                    ? ControlReply.Lookup(query, Current, "retained_result", result)
+                    : Unknown("conflicting_evidence");
+
+            // The client holds the original pending-record lock (§67). A higher
+            // counter alone cannot identify which request took an earlier number.
+            if (unused == original.Sequence && admission >= original.Expires)
+                return ControlReply.Lookup(query, Current, "sequence_evidence", inferred: "expired");
+            return Unknown("insufficient_evidence");
+        }
+
+        internal void Abandon(ControlRequest request)
+        {
+            // The inspected slot was replaced before release. Never execute either
+            // the proposed command or its replacement under this admission.
+            if (Pending == request) Pending = null;
         }
 
         private ControlReply Reject(ControlRequest request, string reason, string outcome = "rejected", int? native = null)
@@ -56,15 +129,22 @@ namespace Sounding
                 "controller_mismatch" => "Use the owning controller or confirm takeover in the panel.",
                 "session_allocation_unavailable" => "Check the installation state before starting another recording.",
                 "invalid_parameters" => "Check the command parameters and target.",
+                "request_conflict" => "Preserve the original request and use a unique GUID for each new request.",
+                "sequence_mismatch" => "Do not renumber a submitted request. Recover it using its original identity.",
+                "request_expired" => "Select the current target again before submitting a new command.",
+                "session_mismatch" => "Check the live session GUID and preserve the original response.",
+                "state_revision_mismatch" => "Check recorder status and select the intended capture again.",
                 "publication_mismatch" => "Check the original published recording. Sounding will not replace it.",
                 _ => "Check the current status before trying again."
             };
-            return new ControlReply(request, Current, reason.Replace('_', ' ') + ".", outcome, reason, guidance, native: native);
+            string message = reason == "state_revision_mismatch"
+                ? "The recorder state changed after target selection." : reason.Replace('_', ' ') + ".";
+            return new ControlReply(request, Current, message, outcome, reason, guidance, native: native);
         }
 
         private ControlReply? Check(ControlRequest request, CaptureSession session)
         {
-            if (request.Expires <= DateTimeOffset.Now) return Reject(request, "request_expired", "expired");
+            if (request.Expires <= clock()) return Reject(request, "request_expired", "expired");
             if (request.Observer) return null;
             if (request.Expected != Current.Revision) return Reject(request, "state_revision_mismatch");
             if (request.Command == "start")
@@ -94,7 +174,13 @@ namespace Sounding
             if (request.Observer) return error ?? new ControlReply(request,
                 new ControlSnapshot(session, Current.Revision), "Live recorder observation.");
             if (Pending != request) throw new InvalidOperationException();
-            if (error != null) return Complete(error);
+            if (error != null)
+            {
+                Pending = null;
+                refusal = error;
+                return error;
+            }
+            retained = null;
             try
             {
                 switch (request.Command)
@@ -167,7 +253,7 @@ namespace Sounding
         private ControlReply Complete(ControlReply reply)
         {
             Pending = null;
-            Last = reply;
+            Last = retained = reply;
             return reply;
         }
     }
