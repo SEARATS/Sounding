@@ -173,8 +173,102 @@ namespace Sounding
                 row.Optional("start_ticks"), mission);
         }
 
+        private static void ValidateSamples(CaptureReader capture, JsonElement root)
+        {
+            // Recompute complete histories. With rollover, the retained observations
+            // can bound the cumulative totals but cannot establish omitted values.
+            var totals = new CheckpointMeasurements();
+            var buckets = new Dictionary<(long Segment, ulong Minute), TrendBucket>();
+            var clock = capture.Timebase;
+            (long, ulong) Key(CaptureSegment segment, long ticks) =>
+                (segment.Number, unchecked((ulong)(ticks - segment.StartTicks)) / (ulong)clock.Frequency / 60);
+            for (int i = 0; i < capture.Frames.Count; i++)
+            {
+                var f = capture.Frames[i];
+                totals.Counters(f.EndTicks, f.Counters);
+                var key = Key(f.Segment, f.EndTicks);
+                buckets.TryGetValue(key, out var b);
+                ulong duration = unchecked((ulong)(f.EndTicks - f.StartTicks));
+                b.FrameCount++;
+                b.TotalFrameTicks += duration;
+                b.WorstFrameTicks = Math.Max(b.WorstFrameTicks, duration);
+                if (f.IsHitch) b.Hitches++;
+                buckets[key] = b;
+            }
+            for (int i = 0; i < capture.Memory.Count; i++)
+            {
+                var sample = capture.Memory[i];
+                totals.Memory(sample.Ticks, sample.Counters);
+                if (i > 0) Require((decimal)sample.Ticks - capture.Memory[i - 1].Ticks >= clock.Frequency,
+                    "Memory observations are too close together.");
+                var key = Key(sample.Segment, sample.Ticks);
+                buckets.TryGetValue(key, out var b);
+                if (sample.ManagedUsedBytes is long value)
+                {
+                    b.MinManagedUsedBytes = Math.Min(value, b.MinManagedUsedBytes ?? value);
+                    b.MaxManagedUsedBytes = Math.Max(value, b.MaxManagedUsedBytes ?? value);
+                }
+                buckets[key] = b;
+            }
+            for (int i = 0; i < capture.Gpu.Count; i++)
+            {
+                var sample = capture.Gpu[i];
+                totals.Gpu(sample.ReceivedTicks, sample.Duration);
+            }
+
+            var trends = capture.Trends;
+            bool allFrames = capture.Frames.Count == capture.Manifest.Recording!.Frames;
+            bool allMemory = capture.Memory.Overwritten == 0;
+            for (int i = 0; i < trends.Count; i++)
+            {
+                var actual = trends[i];
+                if (i > 0)
+                {
+                    var prior = trends[i - 1];
+                    Require(prior.Segment.Number < actual.Segment.Number || prior.Segment.Number == actual.Segment.Number &&
+                        prior.Minute < actual.Minute, "Duplicate or out-of-order trend.");
+                }
+                var key = (actual.Segment.Number, actual.Minute);
+                bool found = buckets.TryGetValue(key, out var saved);
+                Require(found || !allFrames || !allMemory, "Trend has no corresponding observations.");
+                if (allFrames)
+                    Require(saved.FrameCount == actual.FrameCount && saved.TotalFrameTicks == actual.TotalFrameTicks &&
+                        saved.WorstFrameTicks == actual.WorstFrameTicks && saved.Hitches == actual.Hitches,
+                        "Trend disagrees with retained frames.");
+                if (allMemory)
+                    Require(saved.MinManagedUsedBytes == actual.MinManagedUsedBytes &&
+                        saved.MaxManagedUsedBytes == actual.MaxManagedUsedBytes, "Trend disagrees with retained memory.");
+                buckets.Remove(key);
+            }
+            Require(buckets.Count <= trends.Overwritten, "Missing trend coverage.");
+            foreach (var provider in root.GetProperty("capabilities").GetProperty("providers").EnumerateArray())
+            {
+                var key = Enum.Parse<Metric>(provider.GetProperty("id").GetString()!);
+                var saved = totals.Providers[(int)key];
+                long Count(string field) => provider.GetProperty(field).GetInt64();
+                Require(saved.Valid <= Count("valid") && saved.Unavailable <= Count("unavailable") &&
+                    saved.Changes <= Count("status_changes"), "Provider totals exclude retained samples.");
+                bool complete = key == Metric.Gpu ? capture.Gpu.Overwritten == 0 :
+                    key >= Metric.GcUsed ? allMemory : capture.Frames.Overwritten == 0 && capture.Manifest.Recording.Trimmed == 0;
+                if (!complete || saved.Valid + saved.Unavailable == 0) continue;
+                Require(saved.Changes == Count("status_changes") &&
+                    saved.Started == Count("first_observation_ticks") && saved.Observed == Count("last_observation_ticks") &&
+                    provider.GetProperty("initial_reason").GetString() == (saved.Initial == Missing.None ? null : saved.Initial.ToString()) &&
+                    (saved.Changes == 0 || saved.Changed == Count("last_change_ticks")) &&
+                    (saved.Unavailable == 0 || provider.GetProperty("last_failure").GetString() == saved.Failure.ToString()),
+                    "Provider history disagrees with observations.");
+                if (key >= Metric.GcUsed && saved.Valid > 0)
+                    Require(saved.First == Count("first") && saved.Last == Count("last") &&
+                        saved.Minimum == Count("minimum") && saved.Maximum == Count("maximum") &&
+                        saved.FirstAt == Count("first_ticks") && saved.LastAt == Count("last_ticks") &&
+                        saved.MinimumAt == Count("minimum_ticks") && saved.MaximumAt == Count("maximum_ticks"),
+                        "Memory summary disagrees with observations.");
+            }
+        }
+
         internal static void Validate(CaptureReader capture, JsonElement root)
         {
+            ValidateSamples(capture, root);
             var stats = capture.Statistics;
             var summary = root.GetProperty("summary");
             var ranks = root.GetProperty("percentiles");

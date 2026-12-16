@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Shared by assembly metadata and the generated product version constant. -->
-    <Version>0.2.10.1</Version>
+    <Version>0.2.10.2</Version>
     <!-- Keep Git metadata out of the build. Record the revision with the test evidence. -->
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
