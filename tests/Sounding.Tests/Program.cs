@@ -20,7 +20,7 @@ if (args is ["--capacity", var scratch, var retry])
 }
 if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --checkpoints | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
@@ -49,6 +49,14 @@ try
     {
         using var session = WriterFixture.Recording();
         Console.WriteLine(WriterFixture.Save(session, Path.GetFullPath(sampleRoot)));
+        return 0;
+    }
+
+    if (args[0] == "--checkpoints")
+    {
+        CheckpointFixture.Run();
+        CheckpointFilesFixture.Run();
+        CheckpointSnapshotFixture.Run();
         return 0;
     }
 
@@ -163,6 +171,9 @@ try
     ControlFixture.Run();
     CommandFixture.Run();
     ContinuousFixture.Run();
+    CheckpointFixture.Run();
+    CheckpointFilesFixture.Run();
+    CheckpointSnapshotFixture.Run();
     ReplayFixture.Run();
     HousekeepingFixture.Run();
     IdentityFixture.Run();

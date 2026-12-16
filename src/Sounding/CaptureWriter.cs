@@ -32,6 +32,8 @@ namespace Sounding
         private readonly PublicationFiles files;
         private readonly Func<WaitCallback, bool> enqueue;
         private static int busy;
+        internal static bool TryReserve() => Interlocked.CompareExchange(ref busy, 1, 0) == 0;
+        internal static void ReleaseSlot() => Volatile.Write(ref busy, 0);
 
         internal CaptureWriter(PublicationFiles? files = null, Func<WaitCallback, bool>? enqueue = null)
         {
@@ -43,7 +45,7 @@ namespace Sounding
             long? selectedFrame = null, CancellationToken cancellation = default, Guid? controller = null)
         {
             var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
+            if (!TryReserve())
                 throw new InvalidOperationException("A capture writer is already active.");
 
             CaptureExport? lease = null;
@@ -62,7 +64,7 @@ namespace Sounding
             void Release()
             {
                 lease?.Dispose();
-                Volatile.Write(ref busy, 0);
+                ReleaseSlot();
             }
 
             void Write(object? state)
@@ -98,15 +100,17 @@ namespace Sounding
         {
             if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("Use an absolute BepInEx root.", nameof(root));
             var last = capture.LastSegment;
-            string parent = Path.Combine(root, "PerformanceAnalyzer", "Captures", last.SessionId.ToString("N"));
+            capture.Destination?.EnsureSessionDirectory();
+            string parent = capture.Destination?.SessionDirectory ??
+                Path.Combine(root, "PerformanceAnalyzer", "Captures", last.SessionId.ToString("N"));
             var manifest = CaptureManifest.Create(capture, scenario, selectedFrame);
             string stamp = CaptureDirectory.Timestamp(capture.Timebase.UtcAnchor, manifest.StartUs);
-            string final = Path.Combine(parent, stamp + "_" + manifest.CaptureId);
+            string final = capture.Destination?.FinalPath ?? Path.Combine(parent, stamp + "_" + manifest.CaptureId);
             string legacy = Path.Combine(parent, manifest.CaptureId);
             if (Directory.Exists(final) || File.Exists(final) || Directory.Exists(legacy) || File.Exists(legacy))
                 throw new IOException("This capture name is already published. The original was left intact.");
 
-            string partial = Path.Combine(parent, Guid.NewGuid().ToString("N") + ".partial");
+            string partial = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 16) + ".partial");
             Directory.CreateDirectory(partial);
             try
             {
@@ -131,7 +135,7 @@ namespace Sounding
             var stream = files.Create(path);
             try
             {
-                write(stream);
+                using (var paced = WriteBudget.Wrap(stream)) write(paced);
                 stream.Flush();
             }
             catch (Exception writeError)

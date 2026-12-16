@@ -154,7 +154,7 @@ internal static class CommandFixture
         }
         Receive(Submit("finish"), "invalid_recorder_state");
         Receive(Submit("stop"), "export_in_progress");
-        string blocked = Path.Combine(root, "PerformanceAnalyzer");
+        string blocked = Path.Combine(root, "Sounding", "Captures");
         File.WriteAllText(blocked, "occupied");
         write!(null);
         Receive(stop, "io_error");

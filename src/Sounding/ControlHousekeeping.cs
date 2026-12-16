@@ -303,6 +303,7 @@ namespace Sounding
             using var file = Open(temp, WriteAccess | DeleteAccess, FileMode.CreateNew);
             try
             {
+                WriteBudget.Charge(bytes.Length);
                 if (!WriteFile(file, bytes, bytes.Length, out var written, IntPtr.Zero) || !FlushFileBuffers(file))
                     throw Failure(Marshal.GetLastWin32Error());
                 if (written != bytes.Length) throw new IOException();

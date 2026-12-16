@@ -184,7 +184,8 @@ namespace Sounding
 
             private static void Write(FileStream stream, long next, JsonElement source)
             {
-                using (var writer = new Utf8JsonWriter(stream))
+                using var content = new MemoryStream();
+                using (var writer = new Utf8JsonWriter(content))
                 {
                     writer.WriteStartObject();
                     if (source.ValueKind == JsonValueKind.Object)
@@ -197,6 +198,8 @@ namespace Sounding
                     writer.WriteNumber("last_session_number", next);
                     writer.WriteEndObject();
                 }
+                WriteBudget.ChargeState(checked((int)content.Length));
+                content.WriteTo(stream);
                 stream.Flush(true);
             }
         }

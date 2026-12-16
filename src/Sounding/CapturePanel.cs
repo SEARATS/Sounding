@@ -70,7 +70,9 @@ namespace Sounding
                 frozen.PublishedPath != null ? "The saved export will remain on disk. Use Finish to release a saved capture." :
                 frozen.ExportError != null ? "Export failed. There is no saved copy." : "This capture has no saved export.";
             return $"{session.CaptureRef}  ·  {ticks / (double)session.Clock.Frequency:0.0} s\n" +
-                publication + " Checkpoints are unavailable.\n" +
+                publication + " " + (session.Checkpoints is CheckpointSchedule checkpoints ?
+                    $"Checkpoints preserved: {checkpoints.Completed}." +
+                    (checkpoints.Busy ? " A sealed checkpoint will finish." : "") : "Checkpoints disabled.") + "\n" +
                 "You will lose all unsaved measurements and bookmarks.";
         }
 
@@ -119,6 +121,15 @@ namespace Sounding
         internal static string IdentityLabel(CaptureSession session) =>
             (session.CaptureRef ?? session.SessionRef ?? "Unassigned") +
             (session.IdentityWarning == null ? "" : "  ·  " + session.IdentityWarning);
+
+        internal static string CheckpointLabel(CaptureSession session)
+        {
+            if (session.State == CaptureState.Idle && session.ManualError != null) return "\n" + session.ManualError;
+            if (!(session.Checkpoints is CheckpointSchedule s)) return "";
+            return $"\nCheckpoints {s.Completed}/{s.Options.Limit} · {s.Skipped} skipped · {s.Failed} failed" +
+                (s.AtLimit ? " · Limit reached" : s.Busy ? " · Writing" : "") +
+                (s.Error == null ? "" : " · " + s.Error);
+        }
 
         internal static string IndicatorLabel(CaptureSession session)
         {

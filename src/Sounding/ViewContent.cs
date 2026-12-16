@@ -32,8 +32,13 @@ namespace Sounding
             s.Caption(ViewCommand.Mode, mode == RecordingMode.Continuous ? "Continuous" : "Freeze on hitch");
             s.Enable(ViewCommand.Mode, state == CaptureState.Idle, "Choose the recording mode before arming.");
             string? scenario = session.Scenario ?? (frozen?.LatestContext ?? history?.LatestContext)?.Display;
+            s.Element<FrameworkElement>("DestinationLock").Visibility = session.NameLocked
+                ? Visibility.Visible : Visibility.Collapsed;
+            ToolTipService.SetToolTip(s.Element<FrameworkElement>("DestinationLock"), session.CaptureNameLocked
+                ? "Session and capture names and destinations are locked by a publication attempt."
+                : "The session name and folder are locked. A new capture has its own name.");
             s.Label("Identity", CapturePanel.IdentityLabel(session) + (scenario == null ? "" : " · " + scenario) +
-                (model.ControlNotice == null ? "" : "\n" + model.ControlNotice));
+                CapturePanel.CheckpointLabel(session) + (model.ControlNotice == null ? "" : "\n" + model.ControlNotice));
             s.Enable(ViewCommand.Indicator, session.IsSampling);
             s.Caption(ViewCommand.Indicator, views.ShowIndicator(session) ? "Hide indicator" : "Show indicator");
             s.Caption(ViewCommand.Overlay, views.OverlayVisible ? "Hide overlay" : "Show overlay");
@@ -42,7 +47,7 @@ namespace Sounding
             bool closing = state == CaptureState.Closing;
             s.Element<Button>("Arm").Visibility = closing ? Visibility.Collapsed : Visibility.Visible;
             s.Element<Button>("Retry").Visibility = closing ? Visibility.Visible : Visibility.Collapsed;
-            s.Enable(ViewCommand.Arm, manual && state == CaptureState.Idle, blocked);
+            s.Enable(ViewCommand.Arm, manual && state == CaptureState.Idle && session.ManualError == null, session.ManualError ?? blocked);
             s.Enable(ViewCommand.Retry, closing, "No pending cleanup.");
             s.Enable(ViewCommand.Mark, manual && session.IsSampling, blocked);
             s.Enable(ViewCommand.Freeze, manual && state == CaptureState.Armed, blocked);
