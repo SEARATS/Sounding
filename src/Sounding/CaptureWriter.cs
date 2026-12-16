@@ -40,7 +40,7 @@ namespace Sounding
         }
 
         internal Task<string> ExportAsync(CaptureSession session, Guid id, string bepInExRoot, string scenario,
-            long? selectedFrame = null, CancellationToken cancellation = default)
+            long? selectedFrame = null, CancellationToken cancellation = default, Guid? controller = null)
         {
             var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
@@ -49,7 +49,7 @@ namespace Sounding
             CaptureExport? lease = null;
             try
             {
-                lease = session.BeginExport(id) ?? throw new InvalidOperationException("Export needs the named frozen capture.");
+                lease = session.BeginExport(id, controller) ?? throw new InvalidOperationException("Export needs the named frozen capture.");
                 if (!enqueue(Write)) throw new InvalidOperationException("The capture writer could not be queued.");
                 return completion.Task;
             }
@@ -73,9 +73,19 @@ namespace Sounding
                 {
                     // Once writing starts, abandoning the caller's wait must not release the data.
                     if (!cancellation.IsCancellationRequested)
-                        result = Publish(lease!.Data, bepInExRoot, scenario, selectedFrame);
+                    {
+                        var data = lease!.Data;
+                        result = Publish(data, bepInExRoot, data.Scenario ?? scenario, selectedFrame);
+                        data.PublishedPath = result;
+                        data.ExportError = null;
+                    }
                 }
-                catch (Exception error) { failure = error; }
+                catch (Exception error)
+                {
+                    failure = error;
+                    if (lease!.Data.PublishedPath == null)
+                        lease.Data.ExportError = SessionAllocationException.StorageReason(error.GetBaseException());
+                }
                 finally { Release(); }
 
                 if (failure != null) completion.SetException(failure);

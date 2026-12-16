@@ -20,7 +20,7 @@ if (args is ["--capacity", var scratch, var retry])
 }
 if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --commands | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
@@ -46,6 +46,12 @@ try
     {
         using var session = WriterFixture.Recording();
         Console.WriteLine(WriterFixture.Save(session, Path.GetFullPath(sampleRoot)));
+        return 0;
+    }
+
+    if (args[0] == "--commands")
+    {
+        CommandFixture.Run();
         return 0;
     }
 
@@ -134,6 +140,7 @@ try
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
     ControlFixture.Run();
+    CommandFixture.Run();
     IdentityFixture.Run();
     CaptureTimelineFixture.Run();
     CaptureHistoryFixture.Run();

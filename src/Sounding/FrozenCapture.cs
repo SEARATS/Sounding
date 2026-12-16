@@ -18,6 +18,13 @@ namespace Sounding
             Completion = completion;
         }
 
+        internal volatile string? PublishedPath;
+        internal volatile string? ExportError;
+        internal long Hitches => history.Hitches;
+        internal string? SessionName => history.SessionName;
+        internal string? CaptureName => history.CaptureName;
+        internal string? Scenario => history.Scenario;
+        internal IHistoryView<Bookmark> Bookmarks => history.Bookmarks;
         internal CaptureSegment LastSegment { get; }
         internal CaptureTimebase Timebase { get; }
         internal long StartTicks => history.StartTicks;

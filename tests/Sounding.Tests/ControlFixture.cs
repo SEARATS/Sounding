@@ -65,7 +65,7 @@ internal static class ControlFixture
         var logs = new List<string>();
         using var disabled = Create(root, logs, new ControlSettings(true, [Off]));
         for (int i = 0; i < 10000; i++) disabled.Tick(session, i);
-        Check(disabled.Attempts == 0 && logs.Count == 0 && !Directory.EnumerateFileSystemEntries(root).Any(),
+        Check(disabled.Polls == 0 && disabled.Attempts == 0 && logs.Count == 0 && !Directory.EnumerateFileSystemEntries(root).Any(),
             "Disabled control touched storage.");
         session.StartCapture();
         Check(session.CaptureRef == "S0001-C0001" && !Directory.Exists(Path.GetDirectoryName(PathOf(root))),
@@ -91,17 +91,18 @@ internal static class ControlFixture
         Check(idle.GetProperty("file_type").GetString() == "sounding.external_control.session" &&
             idle.GetProperty("schema_version").GetString() == "1.0" &&
             idle.GetProperty("sounding_version").GetString() == ProductVersion.Value &&
-            idle.GetProperty("session_guid").GetGuid() == session.Id && !idle.GetProperty("ready").GetBoolean() &&
+            idle.GetProperty("session_guid").GetGuid() == session.Id && idle.GetProperty("ready").GetBoolean() &&
             idle.GetProperty("can_arm").GetBoolean() && idle.GetProperty("next_sequence").GetInt64() == 1 &&
             idle.GetProperty("state_revision").GetInt64() == 1 && idle.GetProperty("recorder_state").GetString() == "idle" &&
-            idle.GetProperty("capabilities").GetProperty("commands").GetArrayLength() == 0 &&
+            idle.GetProperty("capabilities").GetProperty("commands").GetArrayLength() == 6 &&
             idle.GetProperty("external_control_enabled").GetBoolean() && !idle.GetProperty("saved_enabled").GetBoolean() &&
             idle.GetProperty("launch_override").GetString() == "enable" &&
             !File.Exists(Path.Combine(root, "Sounding", "state.json")), "Initial snapshot claimed readiness or allocated.");
         foreach (string key in new[] { "session_ref", "session_name", "capture_guid", "capture_ref", "capture_name",
             "controller_guid", "owner", "last_completion", "pending_operation" })
             Check(idle.GetProperty(key).ValueKind == JsonValueKind.Null, "Unexpected initial " + key);
-        for (int i = 0; i < 10000; i++) owner.Tick(session, i);
+        for (int i = 0; i < 10000; i++) owner.Tick(session, 0);
+        owner.Complete(0);
         Check(owner.Attempts == 1, "Repeated an idle publication.");
 
         using (var before = File.Open(PathOf(root), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
