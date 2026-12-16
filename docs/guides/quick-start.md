@@ -19,7 +19,7 @@ Use this walkthrough with the [verified Milestone 1 build](../verification/miles
 4. Enter a short scenario description without private details. Choose **Export capture** and wait for the saved path. If export fails, keep the game open, correct the storage issue, and retry while the recording is Frozen.
 5. Keep the whole exported folder. Choose **Finish** after saving. You can now arm again in the same game session. [Reopen the baseline recording offline](../building.md#reopen-a-capture-offline) to check that the selected frame survived.
 
-> **Protect an unsaved baseline recording.** In M1, pressing Arm again during sampling cancels it. Finish and Discard can release unsaved frozen data. Avoid **Ctrl+Shift+D** unless you intend to lose that recording. The [planned recorder](../design/controls.md) adds confirmation and publication checks.
+> **Protect an unsaved baseline recording.** In M1, pressing Arm again during sampling cancels it. Finish and Discard can release unsaved frozen data. Avoid **Ctrl+Shift+D** unless you intend to lose that recording. In the [Milestone 2 development build](../building.md#check-shared-command-execution), Finish requires successful publication, and Discard prompts before releasing unsaved data.
 
 ## Record a longer session in a planned M2 build
 

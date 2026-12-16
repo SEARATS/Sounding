@@ -166,9 +166,11 @@
                      Background="#0A161E" Foreground="#EAF3F8" Padding="6,3" BorderBrush="#456174" BorderThickness="1"/>
         </DockPanel>
         <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
-            <Button x:Name="Export" Content="Export capture" Background="#156360" MinWidth="150"/>
-            <Button x:Name="Finish" Content="Finish" MinWidth="98"/>
-            <Button x:Name="Discard" Content="Discard" MinWidth="98"/>
+            <Button x:Name="Export" Content="Export" Background="#156360" MinWidth="70"/>
+            <Button x:Name="Finish" Content="Finish" MinWidth="65"/>
+            <Button x:Name="Discard" Content="Discard" MinWidth="78"/>
+            <Button x:Name="Takeover" Content="Take Manual Control"/>
+            <Button x:Name="Dismiss" Content="Cancel"/>
         </StackPanel>
         <TextBlock x:Name="Message" TextWrapping="Wrap" Foreground="#A3C6D7" Margin="0,7,0,10"/>
         <StackPanel Orientation="Horizontal">

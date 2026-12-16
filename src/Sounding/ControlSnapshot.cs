@@ -11,9 +11,12 @@ namespace Sounding
         internal bool Enabled { get; }
         internal string? Override { get; }
 
-        internal ControlSettings(bool saved, string[] arguments)
+        internal int Interval { get; }
+
+        internal ControlSettings(bool saved, string[] arguments, int interval = 100)
         {
             Saved = saved;
+            Interval = interval == 200 ? 200 : 100;
             bool on = Array.IndexOf(arguments, "--sounding-external-control") >= 0;
             bool off = Array.IndexOf(arguments, "--sounding-no-external-control") >= 0;
             Override = off ? on ? "conflict" : "disable" : on ? "enable" : null;
@@ -33,6 +36,15 @@ namespace Sounding
         private readonly Guid? captureId;
         private readonly CaptureState state;
         internal long Revision { get; }
+        private readonly long generation, segment, frames, bookmarks, hitches;
+        private readonly double elapsed;
+        private readonly Guid? controller;
+        private readonly string? controllerName, sessionName, captureName, scenario, destination, exportError, completion;
+        private readonly CaptureSession.Transfer? transfer;
+        private readonly string? graphics, compatibility, hash, limitation;
+        private readonly CounterValue[]? samples;
+        private readonly DateTimeOffset? captureStart;
+        internal string State => state.ToString().ToLowerInvariant();
 
         internal ControlSnapshot(CaptureSession session, long revision)
         {
@@ -44,58 +56,179 @@ namespace Sounding
             captureRef = session.CaptureRef;
             state = session.State;
             Revision = revision;
+            controller = session.Controller;
+            controllerName = session.ControllerName;
+            sessionName = session.SessionName;
+            captureName = session.CaptureName;
+            scenario = session.Scenario;
+            transfer = session.Takeover;
+            generation = session.ExportGeneration;
+            var frozen = session.Frozen;
+            var history = session.History;
+            var catalog = frozen?.Catalog ?? history?.Catalog;
+            graphics = catalog?.GraphicsApi;
+            compatibility = catalog?.Compatibility;
+            limitation = catalog?.GpuTimingIssue;
+            hash = frozen?.ScriptsHash ?? history?.ScriptsHash;
+            if (frozen?.PublishedPath is string path)
+                destination = "PerformanceAnalyzer/Captures/" + sessionId.ToString("N") + "/" + Path.GetFileName(path);
+            exportError = frozen?.ExportError;
+            completion = frozen?.Completion.ToString();
+            segment = (frozen?.LastSegment ?? session.CurrentSegment)?.Number ?? 0;
+            if ((frozen?.StartTicks ?? history?.StartTicks) is long first)
+            {
+                captureStart = start.AddSeconds((first - session.Clock.OriginTicks) / (double)session.Clock.Frequency);
+                elapsed = ((frozen?.CutoffTicks ?? session.Clock.ReadTicks()) - first) / (double)session.Clock.Frequency;
+                var rows = frozen?.Frames ?? history!.Frames;
+                var memory = frozen?.Memory ?? history!.Memory;
+                var gpu = frozen?.Gpu ?? history!.Gpu;
+                var marks = frozen?.Bookmarks ?? history!.Bookmarks;
+                frames = rows.Count;
+                bookmarks = marks.Overwritten + marks.Count;
+                hitches = frozen?.Hitches ?? history!.Hitches;
+                var f = rows.Count > 0 ? rows[rows.Count - 1].Counters : default;
+                var m = memory.Count > 0 ? memory[memory.Count - 1].Counters : default;
+                samples = new[] { f.MainThread, f.RenderThread, gpu.Count > 0 ? gpu[gpu.Count - 1].Duration : default,
+                    f.DrawCalls, f.Batches, f.Triangles, m.GcUsed, m.GcReserved, m.TotalUsed, m.TotalReserved,
+                    m.Graphics, m.Audio, m.Collections, m.PrivateBytes, m.WorkingSet };
+            }
         }
 
         internal bool Matches(CaptureSession session) =>
-            state == session.State && captureId == session.CaptureId && sessionRef == session.SessionRef;
+            state == session.State && captureId == session.CaptureId && sessionRef == session.SessionRef &&
+            controller == session.Controller && generation == session.ExportGeneration &&
+            (destination != null) == (session.Frozen?.PublishedPath != null) && exportError == session.Frozen?.ExportError;
 
-        internal byte[] Encode(ControlSettings settings, string keel, string game, string unity)
+        internal byte[] Encode(ControlSettings settings, string keel, string game, string unity,
+            long next = 1, ControlRequest? pending = null, ControlReply? last = null)
         {
             using var buffer = new MemoryStream();
             using (var json = new Utf8JsonWriter(buffer))
             {
                 json.WriteStartObject();
-                json.WriteString("file_type", FileType);
-                json.WriteString("schema_version", "1.0");
-                json.WriteString("sounding_version", ProductVersion.Value);
-                json.WriteString("session_started_at", start);
-                json.WriteString("observed_at", observed);
-                json.WriteString("session_guid", sessionId);
-                json.WriteString("session_ref", sessionRef);
-                json.WriteNull("session_name");
-                json.WriteString("capture_guid", captureId?.ToString("D"));
-                json.WriteString("capture_ref", captureRef);
-                json.WriteNull("capture_name");
-                json.WriteBoolean("temporary_numbering", temporary);
-                json.WriteString("recorder_state", state.ToString().ToLowerInvariant());
-                json.WriteNumber("state_revision", Revision);
-                json.WriteString("owner", captureId.HasValue ? "manual" : null);
-                json.WriteNull("controller_guid");
-                json.WriteBoolean("recording", state == CaptureState.Armed || state == CaptureState.Tail);
-                json.WriteBoolean("can_arm", state == CaptureState.Idle);
-                json.WriteBoolean("ready", false);
-                json.WriteString("readiness_reason", "commands_unsupported");
-                json.WriteBoolean("external_control_enabled", settings.Enabled);
-                json.WriteBoolean("saved_enabled", settings.Saved);
-                json.WriteString("launch_override", settings.Override);
-                json.WriteNumber("next_sequence", 1);
-                json.WriteNull("pending_operation");
-                json.WriteNull("last_completion");
-                json.WriteStartObject("capabilities");
-                json.WriteString("keel_version", keel);
-                json.WriteString("game_version", game);
-                json.WriteString("unity_version", unity);
-                json.WriteString("capture_schema", "1.1");
-                json.WriteBoolean("manual_control", true);
-                json.WriteString("manual_mode", "freeze_on_hitch");
-                json.WriteStartArray("commands");
-                json.WriteEndArray();
-                json.WriteString("measurement_state", "unverified");
-                json.WriteString("measurement_reason", "snapshot_has_no_provider_evidence");
-                json.WriteEndObject();
+                Write(json, settings, keel, game, unity, next, pending, last);
                 json.WriteEndObject();
             }
             return buffer.ToArray();
+        }
+
+        internal void Target(Utf8JsonWriter json)
+        {
+            json.WriteString("session_guid", sessionId);
+            json.WriteString("session_ref", sessionRef);
+            json.WriteString("session_name", sessionName);
+            json.WriteString("capture_guid", captureId?.ToString("D"));
+            json.WriteString("capture_ref", captureRef);
+            json.WriteString("capture_name", captureName);
+        }
+
+        internal void Recording(Utf8JsonWriter json)
+        {
+            Target(json);
+            json.WriteString("scenario", scenario);
+            json.WriteString("mode", captureId.HasValue ? "freeze-on-hitch" : null);
+            json.WriteString("preset", captureId.HasValue ? "baseline" : null);
+            json.WriteString("capture_started_at", captureStart?.ToString("O"));
+            json.WriteNumber("elapsed_seconds", elapsed);
+            json.WriteNumber("segment", segment);
+            json.WriteNumber("frames", frames);
+            json.WriteNumber("hitches", hitches);
+            json.WriteNumber("bookmarks", bookmarks);
+            json.WriteString("completion", completion);
+            json.WriteString("destination", destination);
+            json.WriteString("export_error", exportError);
+            json.WriteString("owner", controller.HasValue ? "external" : captureId.HasValue ? "manual" : null);
+            json.WriteString("controller_guid", controller?.ToString("D"));
+            json.WriteString("controller_name", controllerName);
+        }
+
+        internal void Write(Utf8JsonWriter json, ControlSettings settings, string keel, string game, string unity,
+            long next, ControlRequest? pending, ControlReply? last, bool detailed = false)
+        {
+            json.WriteString("file_type", FileType);
+            json.WriteString("schema_version", "1.0");
+            json.WriteString("sounding_version", ProductVersion.Value);
+            json.WriteString("session_started_at", start);
+            json.WriteString("observed_at", observed);
+            Recording(json);
+            json.WriteBoolean("temporary_numbering", temporary);
+            json.WriteString("recorder_state", state.ToString().ToLowerInvariant());
+            json.WriteNumber("state_revision", Revision);
+            if (transfer != null)
+            {
+                json.WriteStartObject("manual_takeover");
+                json.WriteString("transferred_at", transfer.At);
+                json.WriteString("previous_controller_guid", transfer.Previous);
+                json.WriteString("recorder_state", transfer.State.ToString().ToLowerInvariant());
+                json.WriteEndObject();
+            }
+            json.WriteBoolean("recording", state == CaptureState.Armed || state == CaptureState.Tail);
+            json.WriteBoolean("can_arm", state == CaptureState.Idle);
+            json.WriteBoolean("ready", true);
+            json.WriteNull("readiness_reason");
+            json.WriteNumber("poll_interval_ms", settings.Interval);
+            json.WriteBoolean("external_control_enabled", settings.Enabled);
+            json.WriteBoolean("saved_enabled", settings.Saved);
+            json.WriteString("launch_override", settings.Override);
+            json.WriteNumber("next_sequence", next);
+            if (pending == null) json.WriteNull("pending_operation");
+            else
+            {
+                json.WriteStartObject("pending_operation");
+                pending.WriteIdentity(json);
+                json.WriteEndObject();
+            }
+            if (last == null) json.WriteNull("last_completion");
+            else
+            {
+                json.WriteStartObject("last_completion");
+                last.Summary(json);
+                json.WriteEndObject();
+            }
+            json.WriteStartObject("capabilities");
+            json.WriteString("keel_version", keel);
+            json.WriteString("game_version", game);
+            json.WriteString("unity_version", unity);
+            json.WriteString("capture_schema", "1.1");
+            json.WriteBoolean("manual_control", true);
+            json.WriteString("manual_mode", "freeze_on_hitch");
+            json.WriteString("graphics_api", graphics);
+            json.WriteString("compatibility", compatibility);
+            json.WriteString("scripts_sha256", hash);
+            json.WriteString("preset", "baseline");
+            json.WriteString("external_mode", "freeze-on-hitch");
+            json.WriteBoolean("controlled_verification_only", true);
+            json.WriteStartArray("commands");
+            foreach (string command in new[] { "start", "mark", "stop", "finish", "status", "capabilities" })
+                json.WriteStringValue(command);
+            json.WriteEndArray();
+            json.WriteString("measurement_state", frames > 0 ? "available" : "unverified");
+            json.WriteString("measurement_reason", frames > 0 ? null : "no_frame_observed");
+            json.WriteString("measurement", "frame_interval");
+            if (detailed)
+            {
+                json.WriteNumber("frame_capacity", CaptureHistory.FrameCapacity);
+                json.WriteNumber("bookmark_capacity", 512);
+                json.WriteStartArray("providers");
+                for (Metric key = 0; key <= Metric.WorkingSet; key++)
+                {
+                    var definition = CounterCatalog.Describe(key);
+                    var sample = samples?[(int)key] ?? default;
+                    bool limited = key == Metric.Gpu && sample.Value.HasValue && limitation != null;
+                    json.WriteStartObject();
+                    json.WriteString("id", key.ToString());
+                    json.WriteString("source", definition.Source);
+                    json.WriteString("name", definition.Name);
+                    json.WriteString("unit", definition.Unit);
+                    json.WriteString("cadence", definition.Cadence);
+                    json.WriteString("state", limited ? "limited" : sample.Value.HasValue ? "available" :
+                        sample.Reason == Missing.Unavailable || sample.Reason == Missing.NoSample ? "unverified" : "unavailable");
+                    json.WriteString("reason", limited ? limitation : sample.Value.HasValue ? null : sample.Reason.ToString());
+                    json.WriteEndObject();
+                }
+                json.WriteEndArray();
+            }
+            json.WriteEndObject();
         }
 
         // Only a recognizable complete snapshot may be replaced on a new enable. A header alone is insufficient.

@@ -393,7 +393,13 @@ namespace Sounding
 
         internal string Scenario => scenario!.Text;
         internal void Label(string name, string text) => Element<TextBlock>(name).Text = text;
-        internal void Enable(ViewCommand command, bool enabled) => buttons[(int)command]!.IsEnabled = enabled;
+        internal void Enable(ViewCommand command, bool enabled, string? reason = null)
+        {
+            var button = buttons[(int)command]!;
+            button.IsEnabled = enabled;
+            ToolTipService.SetShowOnDisabled(button, true);
+            ToolTipService.SetToolTip(button, enabled ? null : reason);
+        }
         internal void Caption(ViewCommand command, string text) => buttons[(int)command]!.Content = text;
 
         // Noesis can unload and reload this exact window during transfer. The event

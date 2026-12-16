@@ -55,6 +55,33 @@ namespace Sounding
 
     internal sealed class CaptureHistory
     {
+        internal string? SessionName, CaptureName, Scenario;
+        internal long Hitches { get; private set; }
+        internal readonly HistoryRing<Bookmark> Bookmarks = new HistoryRing<Bookmark>(512);
+
+        internal Bookmark Bookmark(long now, long frequency, string? label = null, string? category = null,
+            string? note = null, DateTimeOffset? requested = null, DateTimeOffset? received = null)
+        {
+            long number = Bookmarks.Overwritten + Bookmarks.Count + 1;
+            FrameRecord? frame = frames.Count > 0 && frames.Newest.Segment.Number == segment.Number
+                ? frames.Newest : (FrameRecord?)null;
+            var mark = new Bookmark
+            {
+                Reference = "M" + number.ToString("D4", System.Globalization.CultureInfo.InvariantCulture),
+                Label = label ?? "Bookmark " + number.ToString("D4", System.Globalization.CultureInfo.InvariantCulture),
+                Category = category ?? "General", Note = note ?? "",
+                Origin = requested.HasValue ? "external" : "manual",
+                Created = requested?.ToString("O"), Received = received?.ToString("O"),
+                Applied = DateTimeOffset.Now.ToString("O"), Ticks = now, Segment = segment.Number,
+                Elapsed = (now - StartTicks) / (double)frequency, Frame = frame?.Number,
+                Mission = frame?.Mission.Seconds, Compression = frame?.Mission.Requested,
+                Context = frame?.Mission.Status.ToString() ?? "Unavailable"
+            };
+            Mark(now, requested.HasValue ? MarkerKind.External : MarkerKind.Manual);
+            Bookmarks.Append(mark);
+            return mark;
+        }
+
         internal const int GpuCapacity = 4096;
         private readonly HistoryRing<GpuObservation> gpu = new HistoryRing<GpuObservation>(GpuCapacity);
         internal IHistoryView<GpuObservation> Gpu => gpu;
@@ -150,6 +177,7 @@ namespace Sounding
             if (hitch)
             {
                 bucket.Hitches++;
+                Hitches++;
                 Mark(end, MarkerKind.Hitch);
             }
 

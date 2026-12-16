@@ -20,14 +20,18 @@ The panel starts at **Unassigned**. Your first recording gets a short reference 
 
 ### Publish recorder state
 
-The development build can publish the current recorder state for another tool to read. This is off by default. To enable it, close Sea Power and set the following in `BepInEx/config/dev.sewerlabs.sounding.cfg` before the next launch.
+**Controlled verification only.** Enabling this setting allows tools with access to the installation to send recorder commands. Leave it off for ordinary play while [replay and recovery](https://github.com/SEARATS/Sounding/issues/27) are under development. It defaults to off. To enable it, close Sea Power and set the following in `BepInEx/config/dev.sewerlabs.sounding.cfg` before the next launch.
 
 ```ini
 [ExternalControl]
 Enabled = true
 ```
 
-Use `--sounding-external-control` or `--sounding-no-external-control` to override the saved setting for one launch. Supplying both turns publication off and logs a warning. Enabling it leaves the recorder idle. The [snapshot](integrators.md#initial-session-snapshot) reports `ready = false` until command handling is implemented.
+Use `--sounding-external-control` or `--sounding-no-external-control` to override the saved setting for one launch. Supplying both turns publication off and logs a warning. Enabling it leaves the recorder idle. The [snapshot](integrators.md#controlled-command-verification) reports command readiness separately from recording and the ability to arm.
+
+The panel shows the owner. When an external controller owns a recording, you can inspect it, change views, and move the displays. The recording shortcuts and buttons stay restricted even if the controller stops sending commands. To interrupt automation, choose **Take Manual Control**. Choose **Cancel** to keep the controller, or **Confirm takeover** to take ownership until release. This preserves the capture and any active writer.
+
+Manual **Stop now** opens frozen review. Choose **Export** and wait for success before **Finish**. Retry a failed export with the same recording. To abandon unsaved frozen data, choose **Discard** or press **Ctrl+Shift+D**, then confirm in the panel.
 
 Only one instance per installation publishes. If another instance owns the file, you can still record manually. Restart after closing the owner to try again. For temporary write failures, Sounding retries every five seconds while recording continues. For a protected file, preserve it, check the spelling and permissions under `BepInEx/Sounding/Control/`, and restart after resolving the problem.
 

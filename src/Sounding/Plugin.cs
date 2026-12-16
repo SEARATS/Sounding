@@ -73,8 +73,9 @@ namespace Sounding
             Logger.LogInfo($"Sounding controls initialized (Ctrl+Shift+F{armFunctionKey.Value}).");
             Logger.LogInfo($"Sounding panel shortcut is Ctrl+Shift+F{PanelKey}.");
             controlSettings ??= new ControlSettings(Config.Bind("ExternalControl", "Enabled", false,
-                "Publish a session snapshot on the next game launch. Commands are unavailable in this build.").Value,
-                Environment.GetCommandLineArgs());
+                "Enable controlled command verification on the next launch. Leave off for ordinary play.").Value,
+                Environment.GetCommandLineArgs(), Config.Bind("ExternalControl", "PollIntervalMs", 100,
+                    "Verification polling interval in milliseconds. Use 100 or 200.").Value);
             if (controlSettings.Override == "conflict")
                 Logger.LogWarning("Both Sounding External Control flags were supplied. External Control is disabled.");
             Logger.LogInfo($"Sounding External Control saved={controlSettings.Saved}, effective={controlSettings.Enabled}, " +
@@ -244,8 +245,11 @@ namespace Sounding
                 }
                 if (command == Shortcut.Mark && captures.Mark()) Logger.LogInfo("Sounding marker recorded.");
                 if (command == Shortcut.Stop && captures.Stop()) Logger.LogInfo("Sounding capture stopped.");
-                if (command == Shortcut.Discard && captures.Frozen is FrozenCapture frozen &&
-                    captures.Discard(frozen.LastSegment.CaptureId)) Logger.LogInfo("Sounding capture discarded.");
+                if (command == Shortcut.Discard && !captures.External && captures.State == CaptureState.Frozen)
+                {
+                    panel ??= new CapturePanel();
+                    panel.RequestDiscard(captures);
+                }
                 return;
             }
             switch (result)

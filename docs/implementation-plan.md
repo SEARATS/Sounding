@@ -1,6 +1,6 @@
 # Sounding implementation and build plan
 
-Sounding is an optional Keel companion. [Milestone 1](verification/milestone-1.md) records the tested baseline. Milestones 2–4 are planned. Each issue retains its identifier when the build order changes. [Implementation board](https://github.com/orgs/SEARATS/projects/3/views/3) · [Build sequence](https://github.com/orgs/SEARATS/projects/3/views/2) · [Design index](design/README.md) · [Architecture](design/architecture-overview.md)
+Sounding is an optional Keel companion. [Milestone 1](verification/milestone-1.md) records the tested baseline. [Milestone 2](verification/milestone-2.md) is in progress. Milestones 3 and 4 are planned. Each issue retains its identifier when the build order changes. [Implementation board](https://github.com/orgs/SEARATS/projects/3/views/3) · [Build sequence](https://github.com/orgs/SEARATS/projects/3/views/2) · [Design index](design/README.md) · [Architecture](design/architecture-overview.md)
 
 ## Build order
 
