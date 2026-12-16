@@ -118,7 +118,7 @@ internal static class RecordingLibraryFixture
             "A GUID selection drifted or unrelated outcome evidence applied to an imported recording.");
     }
 
-    private static string Legacy(string parent, Guid session)
+    internal static string Legacy(string parent, Guid session, int minor = 1)
     {
         string name = Guid.NewGuid().ToString("N");
         string folder = Directory.CreateDirectory(Path.Combine(parent, name)).FullName;
@@ -131,7 +131,7 @@ internal static class RecordingLibraryFixture
         foreach (var pair in files) File.WriteAllText(Path.Combine(folder, pair.Key), pair.Value + "\n");
         File.WriteAllBytes(Path.Combine(folder, "manifest.json"), JsonSerializer.SerializeToUtf8Bytes(new
         {
-            schema_major = 1, schema_minor = 1, session_id = session.ToString("N"), capture_id = name, generation = 3,
+            schema_major = 1, schema_minor = minor, session_id = session.ToString("N"), capture_id = name, generation = 3,
             kind = "final", mode = "baseline", scenario = "Legacy", completion = "Stopped",
             origin_ticks = 0, frequency_hz = 1000, utc_anchor = DateTimeOffset.UnixEpoch.ToString("O"),
             segments = new[] { new { segment = 1, start_ticks = 0, start_us = 0 } }, counters = Array.Empty<object>(),

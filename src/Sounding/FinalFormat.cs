@@ -65,7 +65,8 @@ namespace Sounding
             json.WriteEndArray();
         }
 
-        internal static CaptureManifest Read(RecordingSource source, JsonElement root, Version version)
+        internal static CaptureManifest Read(RecordingSource source, JsonElement root, Version version,
+            out IReadOnlyList<PhaseSummary> phases)
         {
             var data = CheckpointReader.ReadEvidence(root, source.ReadBytes);
             var c = root.GetProperty("capabilities");
@@ -93,7 +94,8 @@ namespace Sounding
             void Check(string name, long count, long loss) =>
                 Require(tables.Any(t => t.File == name && t.Rows == count && t.Overwritten == loss),
                     "Inconsistent coverage for " + name);
-            Check("phases.csv", 0, 0);
+            phases = data.Phases;
+            Check("phases.csv", phases.Count, 0);
             Check("markers.csv", N("automatic_events") + N("bookmarks"),
                 checked(N("automatic_events_overwritten") + N("bookmarks_overwritten")));
             Check("frames.csv", N("frames"), N("frames_overwritten"));
@@ -266,6 +268,7 @@ namespace Sounding
         internal static void Validate(CaptureReader capture, JsonElement root)
         {
             ValidateSamples(capture, root);
+            PhaseValidation.Recalculate(capture);
             var stats = capture.Statistics;
             var summary = root.GetProperty("summary");
             var ranks = root.GetProperty("percentiles");

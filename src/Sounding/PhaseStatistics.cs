@@ -53,6 +53,16 @@ namespace Sounding
         internal long? NetChange => Valid >= 2 && firstSegment == lastSegment && firstRun == lastRun
             ? last - first : (long?)null;
 
+        internal static MemoryStatistics FromStored(long valid, long unavailable,
+            long first, long firstAt, long last, long lastAt, long min, long minAt, long max, long maxAt,
+            bool continuous) => new MemoryStatistics
+        {
+            Valid = valid, Unavailable = unavailable,
+            first = first, firstAt = firstAt, last = last, lastAt = lastAt,
+            minimum = min, minimumAt = minAt, maximum = max, maximumAt = maxAt,
+            lastRun = continuous ? 0 : 1
+        };
+
         internal void Observe(long ticks, long segment, int run, CounterValue sample)
         {
             if (!(sample.Value is long value))
@@ -154,6 +164,8 @@ namespace Sounding
     internal readonly struct ScopeStatistics
     {
         private readonly PhaseTotals totals;
+        internal PhaseTotals CopyTotals() => totals.Copy();
+        internal readonly long RetainedFrames;
         private readonly ulong frequency;
         internal readonly ulong ElapsedTicks, GapTicks;
         internal readonly long Segments;
@@ -176,7 +188,7 @@ namespace Sounding
         internal MemoryStatistics Memory(Metric metric) => totals.Memory[metric - Metric.GcUsed];
 
         internal ScopeStatistics(PhaseTotals totals, ulong frequency, ulong elapsed, ulong gaps,
-            long segments, FramePercentiles percentiles)
+            long segments, FramePercentiles percentiles, long retainedFrames)
         {
             this.totals = totals;
             this.frequency = frequency;
@@ -184,6 +196,7 @@ namespace Sounding
             GapTicks = gaps;
             Segments = segments;
             Percentiles = percentiles;
+            RetainedFrames = retainedFrames;
         }
     }
 }

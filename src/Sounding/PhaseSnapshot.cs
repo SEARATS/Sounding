@@ -100,11 +100,15 @@ namespace Sounding
 
         internal PhaseSummary(InvestigationPhase phase, long through, long segment,
             ScopeStatistics inclusive, ScopeStatistics exclusive)
+            : this(phase.Start, phase.End, phase.State, phase.Cutoff, through, segment, inclusive, exclusive) { }
+
+        internal PhaseSummary(PhaseStart start, Bookmark? end, PhaseState state, CaptureCompletion? cutoff,
+            long through, long segment, ScopeStatistics inclusive, ScopeStatistics exclusive)
         {
-            Start = phase.Start;
-            End = phase.End;
-            State = phase.State;
-            Cutoff = phase.Cutoff;
+            Start = start;
+            End = end;
+            State = state;
+            Cutoff = cutoff;
             ThroughTicks = through;
             ThroughSegment = segment;
             Inclusive = inclusive;
@@ -126,7 +130,7 @@ namespace Sounding
             internal long End, Segment;
             internal ulong Elapsed, Gaps, ChildElapsed, ChildGaps;
             private long cursorTicks, cursorSegment, countedThrough;
-            internal long OwnSegments;
+            internal long OwnSegments, Retained, OwnRetained;
 
             internal Window(InvestigationPhase phase, long through, long segment, ulong observed)
             {
@@ -169,7 +173,7 @@ namespace Sounding
             ulong elapsed = unchecked((ulong)(cutoff - history.StartTicks));
             var ranks = CompletedRanks.Read(frames, work, 0, phases.Count, history.StartTicks);
             Capture = new ScopeStatistics(total, frequency, elapsed, elapsed - total.Frames.Ticks, segment,
-                ranks.Result(total.Frames.Valid));
+                ranks.Result(total.Frames.Valid), ranks.Result(total.Frames.Valid).Count);
 
             var rows = new PhaseSummary[phases.Count];
             Phases = Array.AsReadOnly(rows);
@@ -179,6 +183,14 @@ namespace Sounding
                 var phase = phases[i];
                 windows[i] = new Window(phase, cutoff, segment, total.Frames.Ticks);
                 if (phase.Parent != 0) windows[phase.Parent - 1].Skip(phase.Start, windows[i]);
+            }
+            // Completed ranks can outlive the raw ring. Count retained observations
+            // independently, once per snapshot, and roll them up with the totals.
+            for (int i = 0; i < frames.Count && windows.Length != 0; i++)
+            {
+                var frame = frames[i];
+                if (frame.Phase != 0 && frame.EndTicks > frame.StartTicks)
+                    windows[frame.Phase - 1].OwnRetained++;
             }
             for (int i = rows.Length - 1; i >= 0; i--)
             {
@@ -191,12 +203,17 @@ namespace Sounding
                 int last = phase.EndTicks.HasValue ? phase.LastDescendant : phases.Count;
                 var allRanks = Ranks(phase, phase.InclusiveRanks, last, window.Totals.Frames.Valid);
                 var ownRanks = first == last ? allRanks : Ranks(phase, phase.ExclusiveRanks, first, own.Frames.Valid);
+                window.Retained += window.OwnRetained;
                 var inclusive = new ScopeStatistics(window.Totals, frequency, window.Elapsed, window.Gaps,
-                    window.Segment - phase.Start.Marker.Segment + 1, allRanks);
+                    window.Segment - phase.Start.Marker.Segment + 1, allRanks, window.Retained);
                 var exclusive = new ScopeStatistics(own, frequency, window.Elapsed - window.ChildElapsed,
-                    window.Gaps - window.ChildGaps, window.OwnSegments, ownRanks);
+                    window.Gaps - window.ChildGaps, window.OwnSegments, ownRanks, window.OwnRetained);
                 rows[i] = new PhaseSummary(phase, window.End, window.Segment, inclusive, exclusive);
-                if (phase.Parent != 0) windows[phase.Parent - 1].Totals.Include(window.Totals);
+                if (phase.Parent != 0)
+                {
+                    windows[phase.Parent - 1].Totals.Include(window.Totals);
+                    windows[phase.Parent - 1].Retained += window.Retained;
+                }
             }
 
             FramePercentiles Ranks(InvestigationPhase phase, CompletedRanks cached, int last, long expected)

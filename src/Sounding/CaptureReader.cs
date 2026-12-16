@@ -68,6 +68,7 @@ namespace Sounding
         internal JsonElement? Capabilities { get; }
         internal bool CapabilityWarning => Manifest.Major == 2 && Capabilities == null;
         internal JsonElement? FinalManifest { get; }
+        internal IReadOnlyList<PhaseSummary> Phases { get; } = Array.Empty<PhaseSummary>();
 
         private CaptureReader(RecordingSource source, bool distinguishSchema)
         {
@@ -87,7 +88,8 @@ namespace Sounding
                     Require(!root.TryGetProperty("schema_major", out _) && root.GetProperty("kind").GetString() == "final",
                         "Conflicting schema or recording kind.");
                     bool report = FinalIntegrity.Verify(source);
-                    Manifest = FinalFormat.Read(source, root, version);
+                    Manifest = FinalFormat.Read(source, root, version, out var phases);
+                Phases = phases;
                     FinalManifest = root.Clone();
                     if (report) Capabilities = FinalCapabilities.Read(source, Manifest, root);
                 }

@@ -51,7 +51,7 @@ Include all four files in every completed checkpoint. Write a header-only CSV wh
 |---|---|
 | `manifest.json` | Shared schema under §96, capture identity, configuration, timing, cutoff, cumulative statistics, compact capability information, segments, coverage, gaps, and loss accounting. |
 | `markers.csv` | Retained automatic events and user bookmarks with their original context and metadata under §16. |
-| `phases.csv` | All accepted investigation phases, hierarchy, boundaries, lifecycle states, inclusive and exclusive statistics, and coverage under §§19–20. |
+| `phases.csv` | All accepted investigation phases, hierarchy, boundaries, lifecycle states, inclusive and exclusive statistics, and coverage under §§19–20. See the [ordered columns](phase-table.md). |
 | `checksums.sha256` | Independent SHA-256 digests covering the other three files under §40. |
 
 1. **Consistent cutoff.** Seal all information at the same recording cutoff. Keep active phases open in the snapshot. Continue sampling while the background worker serializes and publishes the checkpoint under §31.
