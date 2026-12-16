@@ -34,7 +34,7 @@ dotnet run --project tests/Sounding.Tests -c Release --no-build -- dist/Sounding
 
 **Current development package.** `PackageWorkshop` stages `Sounding.dll`, `_info.ini`, and `LICENSE.txt` in `dist/Sounding/`. It stops if it finds another file in the staging directory. Move any unexpected files out before retrying. Sea Power, Unity, BepInEx, and HarmonyX provide the compile references in place. The Steam **Add/Remove Required Items** setting for Keel is a release step. [Task 4.4b](https://github.com/SEARATS/Sounding/issues/68) · [Keel’s Workshop packaging guide](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
 
-**Code documentation.** Builds generate `Sounding.xml` and `Sounding.Tests.xml` beside the respective assemblies. The current Workshop package excludes these files. Review new XML warnings and check documentation depth against the [code documentation standard](code-documentation.md#build-and-review).
+**Code documentation.** Each project generates an XML documentation file beside its assembly, including `Sounding.Client.xml` for the library. The current Workshop package excludes these files. Review new XML warnings and check documentation depth against the [code documentation standard](code-documentation.md#build-and-review).
 
 To verify an existing staged folder on a machine with only the SDK, build and run the test project directly. It reads the package and DLL metadata without loading Unity, BepInEx, or the game.
 
@@ -45,6 +45,19 @@ dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Soundin
 On Windows, expect 49 `PASS` lines followed by the SHA-256 of `Sounding.dll`. The [offline runner](../tests/Sounding.Tests/Program.cs) checks startup, External Control, recording and recovery, phase review, annotations, UI behavior, and the Workshop payload. Record the source revision and DLL hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 When comparing packages, use the same checkout line endings for both builds. The plugin embeds XAML as bytes. A change from LF to CRLF in a view can change the DLL hash even if the rendered text is identical.
+
+## Build and test the independent client
+
+The .NET 10 SDK can build [Sounding.Client](../src/Sounding.Client/Sounding.Client.csproj) and run its [fixtures](../tests/Sounding.Client.Tests/Program.cs) without Sea Power, Unity, BepInEx, or Keel. Use native .NET on Linux, including when the player runs through Proton.
+
+```powershell
+dotnet build src/Sounding.Client/Sounding.Client.csproj -c Release
+dotnet run --project tests/Sounding.Client.Tests -c Release
+```
+
+Expect five passing groups covering installation discovery, snapshots, response validation, deadlines, and competing publishers. The fixtures use temporary files and simulated deadlines. They report any link or permission check the current account cannot perform. For a standalone check, copy the runner’s Release output to a host with the .NET 10 runtime and run `dotnet Sounding.Client.Tests.dll`.
+
+The [integration example](guides/integrators.md#read-a-session-from-net) uses the public read-only surface. [#104](https://github.com/SEARATS/Sounding/issues/104) reserves mutations for controlled verification until [#105](https://github.com/SEARATS/Sounding/issues/105) passes and merges. The test-only retail procedure requires a fresh session and a separate fixture that delays the first export worker. Keep the helper and test assemblies out of the Workshop package.
 
 ## Check the External Control handshake
 

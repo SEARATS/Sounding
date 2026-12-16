@@ -1,6 +1,6 @@
 # Automate a capture and integrate the results
 
-**Design preview for developers.** The development build writes schema 2.0 checkpoints and [ZIP or directory finals](../building.md#check-compressed-recordings). The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. The CLI and Sounding.Client remain planned. Verify the examples below against the packaged version before using them in a rig.
+**Design preview for developers.** The development build writes schema 2.0 checkpoints and [ZIP or directory finals](../building.md#check-compressed-recordings). The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. The [development client](#read-a-session-from-net) supports installation discovery and read-only observations. The CLI remains planned. Verify the examples below against the packaged version before using them in a rig.
 
 ## Initial session snapshot
 
@@ -270,7 +270,7 @@ The recorder distinguishes two ways to deal with a lost reply. First check for a
 - **Exact retry.** Resubmit the same bytes only under the [retry rules](../design/recording.md#13--automatic-retries-lost-acknowledgements-and-retention). A duplicate of an active command shares its eventual response. A retained duplicate returns the original result, including after expiry or after Finish, Cancel, or Discard released the capture. A new accepted mutation supersedes that replay entry. A refusal of a later retry tells you only what happened to the retry.
 - **Read-only lookup.** Send `recover` with a fresh GUID, the next sequence, and its own deadline in the original live session and controller context. Keep the capture and revision null at the top level. Supply just the [five original fields](../design/external-control.md#65--external-control--recovery-query-fields). Read the lookup outcome and the original outcome separately. This operation never submits the original command.
 
-An active request returns `active_request` with a nested `in_progress`. For an authoritative saved mutation with no competing submission, a lookup after its deadline can establish `expired` if the original sequence was still next immediately before the lookup. A higher counter alone cannot establish the outcome. Preserve unresolved evidence. The planned client will manage the pending record and its lock.
+An active request returns `active_request` with a nested `in_progress`. For an authoritative saved mutation with no competing submission, a lookup after its deadline can establish `expired` if the original sequence was still next immediately before the lookup. A higher counter alone cannot establish the outcome. Preserve unresolved evidence. Persistent pending records and request-specific locks are planned in [#105](https://github.com/SEARATS/Sounding/issues/105).
 
 The worker checks eligible files at startup and every 15 minutes. It keeps up to 256 abandoned replies for up to 24 hours and up to 32 quarantined requests for up to seven days. Recognized abandoned worker temporaries become eligible after an hour. Clients own their temporary files. The Windows player opens the exact file for quarantine or release. Use a closed temporary file and a no-replacement rename on both platforms. Do not write into the shared slot in place. Native Linux tools can operate outside Wine’s sharing rules.
 
@@ -458,12 +458,44 @@ Response
 }
 ```
 
+## Read a session from .NET
+
+Build [Sounding.Client](../building.md#build-and-test-the-independent-client) and reference its project from a .NET 10 application. Use native paths on each platform. Pass the Steam root and the game directory observed for the running player. Under Proton, the latter is the Linux path in the player’s `STEAM_COMPAT_INSTALL_PATH`. A Wine drive letter alone cannot select an installation.
+
+```csharp
+using Sounding.Client;
+
+var install = Installation.Discover(args[0], args[1]);
+var client = new ControlClient(install, Guid.NewGuid());
+var snapshot = await client.ReadSnapshotAsync();
+Console.WriteLine($"Last known state: {snapshot.State}");
+
+var live = await client.ObserveAsync(snapshot);
+if (live.Verified && live.Outcome == "succeeded")
+{
+    var result = live.Response!.Value.GetProperty("result");
+    Console.WriteLine(result.GetProperty("recorder_state").GetString());
+}
+else
+{
+    Console.WriteLine($"{live.Outcome} {live.ReasonCode}");
+}
+```
+
+Use `Installation.Open(gameDirectory)` for a known game root. `Installation.Discover()` checks the default Steam registration and registered libraries. If several installations qualify, supply the observed directory. When the Windows game path under Proton is also known, pass it as `protonGameDirectory` to check both generated path lengths independently. All file access still uses the native path.
+
+Neither call creates controller state. Catch `ClientException` for discovery or snapshot failures. Use `Code` for reporting and keep path-bearing inner exceptions local.
+
+This short-lived controller only observes. Reading a snapshot sends no request and proves no liveness. Set `includeCapabilities: true` on `ObserveAsync` to request Capabilities. A fresh reply must match all six request fields and the original session. Check the outcome separately from `Verified`. The complete response includes the result, warnings, and errors. The client removes its own validated reply after reading it.
+
+The shared slot wait is five seconds. A new request expires after ten seconds if the recorder has yet to accept it. The default response wait is 30 seconds for observations and 120 seconds for commands that export. A shorter response wait changes neither admission nor execution. A timeout leaves the original request available on the exchange and cannot prove failure. The [next client task](https://github.com/SEARATS/Sounding/issues/105) owns persistent controllers, automatic retries, and read-only recovery. Mutations remain confined to controlled verification.
+
 ## Choose an interface
 
 | Goal | Start with |
 |---|---|
 | Run a benchmark from a shell, Python, or CI agent | Invoke the native CLI as a child process and consume JSON. |
-| Build a .NET orchestrator | Use Sounding.Client for installation discovery, typed requests and results, persistence, replay, and read-only recovery. [Library delivery](../design/client-tasks.md#153--task-222j--package-document-and-verify-the-client-library-and-cli) |
+| Build a .NET orchestrator | Use [Sounding.Client](#read-a-session-from-net) for discovery, snapshots, and live queries. Persistent controllers, retries, and recovery are planned. [Library delivery](../design/client-tasks.md#153--task-222j--package-document-and-verify-the-client-library-and-cli) |
 | Read data in a spreadsheet, dashboard, or trace viewer | Validate a saved item, then import the manifest and applicable CSVs. Reading offline requires no control of a running game. |
 | Implement another transport client | Follow the [filesystem protocol](../design/external-control.md) and [file contracts](../design/wire-format.md). Preserve controller state across process restarts. |
 

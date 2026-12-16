@@ -1,0 +1,20 @@
+<!--
+  Sounding · Independent client fixtures
+
+  Purpose
+    Exercise the public client and controlled protocol exchanges on both operating systems.
+  Responsibilities
+    Build a console runner against the library alone, without plugin sources or references.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sounding.Client/Sounding.Client.csproj" />
+  </ItemGroup>
+</Project>
