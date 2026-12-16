@@ -100,6 +100,9 @@ namespace Sounding
                 detect: detectScenario ? () => RetailScenario.Read(mission) : (Func<ScenarioContext>?)null);
             if (System.IO.Path.IsPathFullyQualified(Paths.BepInExRootPath))
                 session.Captures.InstallationRoot = Paths.BepInExRootPath;
+            var format = Config.Bind("Storage", "CaptureFormat", CaptureFormat.Compressed,
+                "Save final recordings as a Compressed ZIP or an Uncompressed directory. Checkpoints stay in directories.");
+            session.Captures.ReadFormat = () => format.Value;
             session.Captures.ReadManualScenario = () => windows?.Scenario ?? panel?.Scenario;
             string interval = Config.Bind("Recording", "CheckpointInterval", "",
                 "Manual checkpoint interval in whole seconds, at least 30. Leave both settings blank to disable.").Value;

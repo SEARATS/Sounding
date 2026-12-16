@@ -58,6 +58,7 @@ namespace Sounding
         private readonly CounterValue[]? samples;
         private readonly DateTimeOffset? captureStart;
         internal readonly OutcomeWarning? OutcomeWarning;
+        internal CaptureFormat Format { get; }
         internal string State => state.ToString().ToLowerInvariant();
 
         internal ControlSnapshot(CaptureSession session, long revision)
@@ -100,6 +101,7 @@ namespace Sounding
             compatibility = catalog?.Compatibility;
             limitation = catalog?.GpuTimingIssue;
             hash = frozen?.ScriptsHash ?? history?.ScriptsHash;
+            Format = frozen?.Format ?? session.Format;
             if (frozen?.PublishedPath is string path)
                 destination = (frozen.Destination == null ? "PerformanceAnalyzer" : "Sounding") +
                     "/Captures/" + Path.GetFileName(Path.GetDirectoryName(path)) + "/" + Path.GetFileName(path);

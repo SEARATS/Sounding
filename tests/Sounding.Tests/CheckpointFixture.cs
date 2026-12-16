@@ -175,7 +175,7 @@ internal static class CheckpointFixture
     {
         long now = 0;
         using var session = new CaptureSession(new SessionClock(() => now, 1000, Epoch),
-            reserve: () => new SessionAllocation(88, null)) { InstallationRoot = root };
+            reserve: () => new SessionAllocation(88, null)) { InstallationRoot = root, Format = CaptureFormat.Uncompressed };
         session.StartCapture(RecordingMode.Continuous, new CheckpointOptions(30, 1));
         var schedule = session.Checkpoints!;
         Check(CaptureWriter.TryReserve(), "Writer not released.");
@@ -353,6 +353,7 @@ internal static class CheckpointFixture
         now = 30000;
         session.PollCheckpoints();
         var reference = session.CaptureRef;
+        session.Format = CaptureFormat.Uncompressed; // The first seal already committed the default ZIP.
         var schedule = session.Checkpoints!;
         var request = New(action, action == "cancel" ? new { confirmed = true } : new { });
         Check(Apply(request) == null && session.State == CaptureState.Closing && session.CaptureRef == reference &&
@@ -375,7 +376,9 @@ internal static class CheckpointFixture
         if (action == "stop")
         {
             Check(session.State == CaptureState.Frozen && session.Frozen!.CutoffTicks == 30000 &&
-                File.Exists(Path.Combine(session.Frozen.PublishedPath!, "manifest.json")), "Stop did not publish.");
+                session.Frozen.PublishedPath!.EndsWith(".zip", StringComparison.Ordinal) &&
+                CaptureReader.Open(session.Frozen.PublishedPath).Manifest.CompletedCheckpoints == 1,
+                "Stop did not preserve the format locked by the first checkpoint.");
             Apply(New("discard", new { confirmed = true }));
         }
         Check(session.State == CaptureState.Idle && session.CaptureName == null && session.NameLocked &&

@@ -561,19 +561,19 @@ internal sealed class ReplayFixture : IDisposable
         Check(JsonElement.DeepEquals(recovered, published.Body), "Explicit Export recovery lost the saved result.");
         Replay(export, published);
         var result = published.Body.GetProperty("result");
-        Check(result.GetProperty("format").GetString() == "directory" && !result.GetProperty("checksums_generated").GetBoolean() &&
+        Check(result.GetProperty("format").GetString() == "zip" && result.GetProperty("checksums_generated").GetBoolean() &&
             result.GetProperty("capture_guid").GetGuid() == target && result.GetProperty("owner").GetString() == "external",
             "Export misreported publication or ownership.");
         string destination = result.GetProperty("destination").GetString()!;
         string path = Path.Combine(root, destination);
-        var saved = Directory.GetFiles(path, "*", SearchOption.AllDirectories).ToDictionary(file => file, File.ReadAllBytes);
+        Check(path.EndsWith(".zip", StringComparison.Ordinal), "Expected a compressed publication.");
+        var saved = File.ReadAllBytes(path);
         Release("discard", destination);
         Check(Arm() != target, "Discard reused a capture GUID.");
         foreach (var request in new[] { New("freeze"), New("export"), Confirmed("cancel"), Confirmed("discard") })
             Reject(request with { Sequence = Next, Target = target }, "capture_mismatch");
         Check(writes == 2 && files.Attempts == 2 && files.Published == 1 &&
-            saved.Count == Directory.GetFiles(path, "*", SearchOption.AllDirectories).Length &&
-            saved.All(file => File.ReadAllBytes(file.Key).SequenceEqual(file.Value)) &&
+            saved.SequenceEqual(File.ReadAllBytes(path)) &&
             CaptureReader.Open(path).Manifest.CaptureId == target.ToString("N"), "Discard changed published data.");
         Console.WriteLine("  Explicit Export retried once after disk_full. Discard preserved every saved byte.");
     }
