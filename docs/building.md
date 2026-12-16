@@ -55,9 +55,11 @@ dotnet build src/Sounding.Client/Sounding.Client.csproj -c Release
 dotnet run --project tests/Sounding.Client.Tests -c Release
 ```
 
-Expect five passing groups covering installation discovery, snapshots, response validation, deadlines, and competing publishers. The fixtures use temporary files and simulated deadlines. They report any link or permission check the current account cannot perform. For a standalone check, copy the runner’s Release output to a host with the .NET 10 runtime and run `dotnet Sounding.Client.Tests.dll`.
+Expect eight passing groups covering installation discovery, snapshots, response validation, deadlines, competing publishers, controller storage, recovery evidence, and process locks. The lock fixture starts separate copies of the runner and terminates its own submitting child after publication. The fixtures use temporary files and simulated deadlines. They report any link or permission check the current account cannot perform. For a standalone check, copy the runner’s Release output to a host with the .NET 10 runtime and run `dotnet Sounding.Client.Tests.dll`.
 
-The [integration example](guides/integrators.md#read-a-session-from-net) uses the public read-only surface. [#104](https://github.com/SEARATS/Sounding/issues/104) reserves mutations for controlled verification until [#105](https://github.com/SEARATS/Sounding/issues/105) passes and merges. The test-only retail procedure requires a fresh session and a separate fixture that delays the first export worker. Keep the helper and test assemblies out of the Workshop package.
+The [integration example](guides/integrators.md#read-a-session-from-net) uses the public observation API. [Persistent controllers](guides/integrators.md#recover-a-persistent-request) also support read-only recovery. Keep mutation submission in controlled verification through acceptance and merge of [#105](https://github.com/SEARATS/Sounding/issues/105). The later command tasks own their public entry points.
+
+For the [controlled recovery fixture](../tests/Sounding.Client.Tests/RetailRecoveryFixture.cs), use a disposable installation with a fresh session, External Control enabled, and the separate writer gate described in the task PR. Run `dotnet Sounding.Client.Tests.dll --verify-recovery <steam-root> <running-game-root>` in native .NET. Expect three final writers for three captures. Restart the player with the same data, and run the same command with `--verify-restart`. Expect a retained Finish, one unresolved request from the previous session, and a new session still at sequence 1. Keep test assemblies and the gate outside the Workshop package.
 
 ## Check the External Control handshake
 

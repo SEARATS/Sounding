@@ -21,6 +21,17 @@ public sealed class Installation
     public string ClientDirectory { get; }
     public string? ProtonGameDirectory { get; }
 
+    // Count application bytes across all controllers sharing this installation handle.
+    private long readBytes, writtenBytes;
+    public long BytesRead => Interlocked.Read(ref readBytes);
+    public long BytesWritten => Interlocked.Read(ref writtenBytes);
+
+    /// <summary>Accounts for client file reads separately from Steam discovery and directory enumeration.</summary>
+    internal void RecordRead(int count) => Interlocked.Add(ref readBytes, count);
+
+    /// <summary>Charges each attempted payload write, including staging and retries.</summary>
+    internal void RecordWrite(int count) => Interlocked.Add(ref writtenBytes, count);
+
     /// <summary>Checks existing directories without requiring a first run or creating client state.</summary>
     private Installation(string game, string? protonGameDirectory)
     {

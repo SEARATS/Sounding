@@ -15,7 +15,7 @@ namespace Sounding.Client.Tests;
 
 internal sealed class ProtocolFixture : TimeProvider
 {
-    private readonly Guid session = Guid.NewGuid(), controller = Guid.NewGuid();
+    private readonly Guid session = Guid.NewGuid(), controller;
     private readonly Installation game;
     private readonly string directory, handshake, slot;
     private readonly ControlClient client, reader;
@@ -29,7 +29,8 @@ internal sealed class ProtocolFixture : TimeProvider
         directory = game.ControlDirectory;
         handshake = Path.Combine(directory, "session.json");
         slot = Path.Combine(directory, "request.json");
-        client = new ControlClient(game, controller, this, AdvanceAsync);
+        client = ControlClient.Open(game, "default", this, AdvanceAsync);
+        controller = client.ControllerId;
         reader = new ControlClient(game, controller);
     }
 
@@ -52,23 +53,7 @@ internal sealed class ProtocolFixture : TimeProvider
     }
 
     /// <summary>Replaces the handshake atomically, as the in-game publisher does.</summary>
-    private void Publish(JsonObject data)
-    {
-        File.WriteAllText(handshake + ".new", data.ToJsonString());
-        if (!File.Exists(handshake)) File.Move(handshake + ".new", handshake);
-        else
-        {
-            for (int retry = 0; ; retry++)
-            {
-                try { File.Replace(handshake + ".new", handshake, null); break; }
-                catch (IOException e) when ((e.HResult & 0xffff) == 1175 && retry < 2)
-                {
-                    // Match the recorder's bounded retry for ERROR_UNABLE_TO_REMOVE_REPLACED.
-                    Thread.Sleep(500 << retry);
-                }
-            }
-        }
-    }
+    private void Publish(JsonObject data) => PublishPeer(handshake, data, replace: true);
 
     /// <summary>Runs compatibility, targeting, and timing cases against separate session generations.</summary>
     internal async Task RunAsync()

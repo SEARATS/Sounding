@@ -36,14 +36,14 @@ internal static class SlotRaceFixture
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         string snapshotPath = Path.Combine(installation.ControlDirectory, "session.json");
         string slot = Path.Combine(installation.ControlDirectory, "request.json");
-        Guid session = Guid.NewGuid(), owner = Guid.NewGuid(), capture = Guid.NewGuid();
+        Guid session = Guid.NewGuid(), owner = ControlClient.Open(installation).ControllerId, capture = Guid.NewGuid();
         Guid replacement = Guid.NewGuid();
         var previous = PreviousStatus(session);
-        Publish(slot, previous);
-        Publish(snapshotPath, Fixture.Snapshot(session, 42, 7, capture, owner, "armed"), replace: true);
+        Fixture.PublishPeer(slot, previous);
+        Fixture.PublishPeer(snapshotPath, Fixture.Snapshot(session, 42, 7, capture, owner, "armed"), replace: true);
 
-        var first = new ControlClient(installation, owner);
-        var second = new ControlClient(installation, owner);
+        var first = ControlClient.Open(installation);
+        var second = ControlClient.Open(installation);
         var firstTarget = await first.ReadSnapshotAsync();
         var secondTarget = await second.ReadSnapshotAsync();
         var firstParameters = JsonSerializer.SerializeToElement(new { label = "First client", note = "Original A" });
@@ -75,7 +75,7 @@ internal static class SlotRaceFixture
             // snapshot also describes a new capture, which must not become the waiting Mark's target.
             var changed = Fixture.Snapshot(session, 43, 10, replacement, owner, "armed");
             changed["capture_ref"] = changed["session_ref"]!.GetValue<string>() + "-C0042";
-            Publish(snapshotPath, changed, replace: true);
+            Fixture.PublishPeer(snapshotPath, changed, replace: true);
             Release(slot, winner);
             var accepted = Fixture.Reply(winner);
             accepted["recorder_state"] = "armed";
@@ -89,7 +89,7 @@ internal static class SlotRaceFixture
             Check(Id(winner) != Id(refreshed), "Two Mark calls reused one request GUID.");
 
             changed["next_sequence"] = 44L;
-            Publish(snapshotPath, changed, replace: true);
+            Fixture.PublishPeer(snapshotPath, changed, replace: true);
             Release(slot, refreshed);
             var rejected = Fixture.Reply(refreshed, "rejected", "state_revision_mismatch");
             rejected["recorder_state"] = "armed";
@@ -117,16 +117,16 @@ internal static class SlotRaceFixture
         string slot = Path.Combine(installation.ControlDirectory, "request.json");
         string preservedStage = Path.Combine(installation.ControlDirectory, Guid.NewGuid().ToString("N") + ".tmp");
         File.WriteAllText(preservedStage, "Another caller's staged bytes");
-        Guid session = Guid.NewGuid(), owner = Guid.NewGuid(), capture = Guid.NewGuid();
+        Guid session = Guid.NewGuid(), owner = ControlClient.Open(installation).ControllerId, capture = Guid.NewGuid();
         Guid statusController = Guid.NewGuid(), capabilitiesController = Guid.NewGuid();
         var frozen = Fixture.Snapshot(session, 42, 7, capture, owner, "frozen");
         var previous = PreviousStatus(session);
         var preservedReply = ObserverReply(previous, frozen);
         string preservedPath = ReplyPath(installation, previous);
-        Publish(preservedPath, preservedReply);
-        Publish(snapshotPath, frozen, replace: true);
+        Fixture.PublishPeer(preservedPath, preservedReply);
+        Fixture.PublishPeer(snapshotPath, frozen, replace: true);
 
-        var exporter = new ControlClient(installation, owner);
+        var exporter = ControlClient.Open(installation);
         var statusClient = new ControlClient(installation, statusController);
         var capabilitiesClient = new ControlClient(installation, capabilitiesController);
         var work = new List<Task>();
@@ -142,7 +142,7 @@ internal static class SlotRaceFixture
             {
                 var snapshot = Fixture.Snapshot(session, next, 8, capture, owner, "writing");
                 snapshot["pending_operation"] = Identity(export);
-                Publish(snapshotPath, snapshot, replace: true);
+                Fixture.PublishPeer(snapshotPath, snapshot, replace: true);
                 return snapshot;
             }
 
@@ -179,7 +179,7 @@ internal static class SlotRaceFixture
             foreach (string field in new[] { "responded_at", "recorder_state", "state_revision", "outcome", "reason_code" })
                 completion[field] = reply[field]?.DeepClone();
             completed["last_completion"] = completion;
-            Publish(snapshotPath, completed, replace: true);
+            Fixture.PublishPeer(snapshotPath, completed, replace: true);
             PublishReply(installation, export, reply);
             CheckExchange(await exportWork, export, "succeeded");
 
@@ -298,23 +298,11 @@ internal static class SlotRaceFixture
 
     /// <summary>Publishes a reply under the accepted request GUID.</summary>
     private static void PublishReply(Installation installation, JsonObject request, JsonObject reply) =>
-        Publish(ReplyPath(installation, request), reply);
+        Fixture.PublishPeer(ReplyPath(installation, request), reply);
 
     /// <summary>Locates the unique response path matching the request.</summary>
     private static string ReplyPath(Installation installation, JsonObject request) =>
         Path.Combine(Responses(installation), Id(request).ToString("D") + ".json");
-
-    /// <summary>Publishes a complete peer file by renaming a sibling stage.</summary>
-    private static void Publish(string path, JsonObject json, bool replace = false)
-    {
-        string stage = Path.Combine(Path.GetDirectoryName(path)!, Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            File.WriteAllText(stage, json.ToJsonString());
-            File.Move(stage, path, overwrite: replace);
-        }
-        finally { File.Delete(stage); }
-    }
 
     /// <summary>Returns the response directory used by the mock peer and the client.</summary>
     private static string Responses(Installation installation) => Path.Combine(installation.ControlDirectory, "Responses");
