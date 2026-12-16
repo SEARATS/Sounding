@@ -9,6 +9,9 @@
   <ItemGroup>
     <Compile Include="../../src/Sounding/RetailCounters.cs" Link="RetailCounters.cs" />
     <Compile Include="../../src/Sounding/Counters.cs" Link="Counters.cs" />
+    <Compile Include="../../src/Sounding/RecordingInfo.cs" Link="RecordingInfo.cs" />
+    <Compile Include="../../src/Sounding/Recording.cs" Link="Recording.cs" />
+    <Compile Include="../../src/Sounding/RetailScenario.cs" Link="RetailScenario.cs" />
     <Compile Include="../../src/Sounding/MissionClock.cs" Link="MissionClock.cs" />
     <Compile Include="../../src/Sounding/FrameHeartbeat.cs" Link="FrameHeartbeat.cs" />
     <Compile Include="../../src/Sounding/SessionAllocation.cs" Link="SessionAllocation.cs" />

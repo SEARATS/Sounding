@@ -20,7 +20,7 @@ if (args is ["--capacity", var scratch, var retry])
 }
 if (args.Length != 1 && args is not ["--open", _] && args is not ["--sample", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
@@ -33,6 +33,9 @@ try
         if (capture.Manifest.GpuTimingIssue is string issue)
             Console.WriteLine($"GPU timing unavailable ({issue}). Raw observations are diagnostic only.");
         Console.WriteLine($"Capture {capture.Manifest.CaptureId}");
+        if (capture.Manifest.Recording is { } recording)
+            Console.WriteLine($"{recording.Mode}, {recording.Frames} total frames, {recording.Hitches} hitches, " +
+                $"{recording.Transitions} scenario transitions, and {recording.EventsLost} automatic events overwritten.");
         Console.WriteLine($"Valid frames {stats.Count}, hitches {stats.Hitches}, markers {capture.Markers.Count}, " +
             $"memory samples {capture.Memory.Count}, and GPU observations {capture.Gpu.Count}");
         Console.WriteLine(stats.Count == 0 ? "No frame percentiles available." :
@@ -46,6 +49,12 @@ try
     {
         using var session = WriterFixture.Recording();
         Console.WriteLine(WriterFixture.Save(session, Path.GetFullPath(sampleRoot)));
+        return 0;
+    }
+
+    if (args[0] == "--continuous")
+    {
+        ContinuousFixture.Run();
         return 0;
     }
 
@@ -153,6 +162,7 @@ try
     StartupPerformanceFixture.Run();
     ControlFixture.Run();
     CommandFixture.Run();
+    ContinuousFixture.Run();
     ReplayFixture.Run();
     HousekeepingFixture.Run();
     IdentityFixture.Run();

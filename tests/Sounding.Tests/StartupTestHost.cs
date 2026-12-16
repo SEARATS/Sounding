@@ -81,6 +81,19 @@ namespace UnityEngine.InputSystem
     }
 }
 
+namespace SeaPower
+{
+    internal enum SceneIndex { MainMenu, Mission, ScenarioEditor, DynamicCampaign, LinearCampaign }
+    internal sealed class SceneCreator
+    {
+        public static bool InstanceExists(bool log) => false;
+        public static SceneCreator Instance => throw new InvalidOperationException("Missing game context.");
+        public bool IsLoadingDone => false;
+        public bool _isLinearCampaign => false;
+        public string? CurrentMissionName => null;
+    }
+}
+
 namespace UnityEngine.SceneManagement
 {
     internal static class SceneManager
@@ -90,6 +103,7 @@ namespace UnityEngine.SceneManagement
         public static event Action<Scene>? sceneUnloaded;
         public static event Action<Scene, Scene>? activeSceneChanged;
         public static Scene GetSceneByName(string name) => default;
+        public static Scene GetSceneByBuildIndex(int index) => default;
         internal static bool Subscribed => sceneLoaded != null || sceneUnloaded != null || activeSceneChanged != null;
         internal static void Switch(bool active)
         {

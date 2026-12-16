@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-On Windows, expect 22 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+On Windows, expect 23 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, continuous recording and scenario tracking, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Check the External Control handshake
 
@@ -70,6 +70,26 @@ dotnet run --project tests/Sounding.Tests -c Release -- --commands
 The [fixture](../tests/Sounding.Tests/CommandFixture.cs) sends files through the actual request slot. Expect 0, 100, and 50 empty polls over 1,001 simulated ticks for disabled control, 100 ms, and 200 ms. It holds Stop in Writing, checks two live observers, rejects premature Finish, blocks the export directory, retries explicitly, and checks for missing or replaced output. A manual takeover must preserve the original cutoff and writer lease.
 
 On each retail rig, use three starts with the same package. Compare a manual capture at the same settled menu with control off, then with `PollIntervalMs` set to 100 and 200 in `[ExternalControl]`. Record frame intervals separately from request, receipt, and application times. Follow the [controlled protocol](guides/integrators.md#controlled-command-verification) with the panel closed. Exercise the unfocused, paused player while its game loop runs. Try conflicting shortcuts, cancel the takeover prompt, confirm takeover, and verify the previous controller can inspect the capture but cannot mark it.
+
+## Check continuous recording
+
+Run the [continuous fixture](../tests/Sounding.Tests/ContinuousFixture.cs), [command replay](../tests/Sounding.Tests/ReplayFixture.cs), and [reopen checks](../tests/Sounding.Tests/ReopenFixture.cs).
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release -- --continuous
+dotnet run --project tests/Sounding.Tests -c Release -- --replay
+dotnet run --project tests/Sounding.Tests -c Release -- --reopen
+```
+
+Expect 4,113 completed intervals, 4,112 hitches, 17 overwritten frames, 3,600 overwritten automatic events, three overwritten bookmarks, and no managed allocations in the warmed ingestion loop. The scenario fixture follows the [five-transition sequence](design/storage.md#116--scenario-transitions-during-recording) through 13 minutes and 22 seconds in each mode. Reopening a separate saturated recording must recover 513 cumulative hitches after the last raw hitch has rolled out.
+
+On both rigs, use the [file protocol](guides/integrators.md#controlled-command-verification). Start at the main menu with no mode parameter. Capture live Status around groups of three frame delays above 50 ms with the panel closed, open, and the game unfocused. Confirm that the interval and hitch counts grow, the display refreshes, and the recording stays Armed. Keep the same capture through two Intro scenarios and the menu between them. Check detected titles against the briefings. Mark, Freeze, Export, Finish, and reopen the recording. Repeat with manual **Continuous** and **Stop now**. Restore **Freeze on hitch** and check the automatic tail.
+
+### What the detector can observe
+
+[RetailScenario](../src/Sounding/RetailScenario.cs) reads loaded Unity scenes and the existing `SceneCreator` on the [qualified scripts build](../src/Sounding/MissionClock.cs). It checks once at arm and then at most once per 250 ms of unscaled game time while sampling. A stalled game loop or a short-lived scene can hide a transition. Setting `[Recording]` → `DetectScenario = false` disables both checks. Missing signals never block the capture. A later title can refine a known scenario without counting another transition.
+
+With Sea Power 0.9.3-261116 on Windows and Ubuntu with Proton, both Intro briefings matched the detected titles. Each recording went from Main menu through Loading, the first mission, Main menu, Loading, and the second mission. The menu includes scenario selection. A loaded Mission scene with a creator still initializing reports Loading. When `IsLoadingDone` becomes true, the localized `CurrentMissionName` can appear before the loading screen clears. Titles are not unique scenario identifiers. The editor scene, campaign scenes, and linear campaign flag supply additional context when available. The Intro scenarios exercise standalone missions. Editor and campaign identification still need [separate retail checks](https://github.com/SEARATS/Sounding/issues/101). An unrecognized scripts build, a missing creator, or incomplete initialization can leave the context unknown. The last confirmed context survives a temporary failure. Check [detection and fallback](design/storage.md#115--automatic-scenario-detection-and-fallback) before extending these signals.
 
 ## Check replay and recovery
 
@@ -218,6 +238,8 @@ The fixture rejects and throws during queue submission, cancels before the worke
 
 **Baseline capture format.** The writer accepts a BepInEx root and creates `PerformanceAnalyzer/Captures/<session-id>/<start-utc>_<capture-id>/`. The prefix is the recording start in ISO 8601 basic UTC format, for example `20261213T142558.123456Z`. It uses the session UTC anchor plus `start_us` and stays the same across segment changes, delayed exports, and retries. The ID distinguishes simultaneous starts. The reader also accepts older ID-only folders. The [planned recorder](design/recording.md#03--storage-path-contract-and-time) writes under `BepInEx/Sounding/`. Preserve legacy read support.
 
+Build `0.2.7.1` adds an optional `recording` object to the development manifest. Check `recording.mode` for the effective recording mode. The existing top-level `mode` still identifies the baseline preset. Whole-recording totals, initial and latest contexts, transition counts, and the loss count for automatic events accompany the retained rows. Each hitch or transition in `event_details` refers to a zero-based marker row. Hitches retain timing, source, coverage, and available context even after their frames roll out. The two independent 512-entry buffers can produce up to 1,024 marker rows. Use the matching reader for these exports. Earlier readers can reject new event kinds or larger tables. Checkpoint storage and schema 2.0 are planned.
+
 Schema 1.1 uses a JSON manifest and the same UTF-8 CSV tables as 1.0. The optional `gpu_timing_issue` field flags [unreliable GPU timing](#check-gpu-clock-precision). Older captures remain readable. A missing flag does not establish timing accuracy. The manifest records the plugin version, writer assembly, time base, segment sources, display settings and registered BepInEx IDs when known, counter definitions, retained row counts, overwrites, tail drops, and the optional selected frame. Use a short nonpersonal scenario label. The exporter omits unrecognized text and never reads logs or save contents. Review labels and plugin IDs before sharing.
 
 | File | Baseline fields |
@@ -226,7 +248,7 @@ Schema 1.1 uses a JSON manifest and the same UTF-8 CSV tables as 1.0. The option
 | `memory.csv` | Timestamped memory gauges in bytes and collection count |
 | `gpu.csv` | Receipt time and GPU duration in nanoseconds, without frame attribution |
 | `trends.csv` | Per-segment minute ranges, frame and hitch totals, tick totals, worst duration, and managed memory range |
-| `markers.csv` | Bookmarks, hitches, mission changes, and discontinuities |
+| `markers.csv` | Bookmarks, hitches, mission changes, confirmed scenario transitions, and discontinuities |
 | `summary.csv` | Spreadsheet-safe scenario, retained frame count, total duration, nearest ranks, maximum, above-budget count, and hitch count |
 
 A missing counter carries its reason beside the empty value. A mission status explains unavailable mission time or speed. Achieved speed also requires an uninterrupted baseline. No qualified unit count, Linux RSS, detailed probes, or calibrated method data are available at this stage. Use the [panel](#check-the-in-game-views) to export a frozen recording.
@@ -289,7 +311,7 @@ Press **Ctrl+Shift+F9** to toggle the [panel](../src/Sounding/Views/Panel.xaml).
 
 1. Start at the main menu. Choose **Show overlay** to see Game FPS, the selected frame budget, and five-second median and peak times in milliseconds. Each graph uses the valid samples from the current segment in that window. Compare the nearest-rank median with the original samples, including those that share a pixel. FPS still uses one second. Cycle the budget between 60, 120, and 30 FPS. It changes the reference line only. Each timing graph scales to its own five-second peak with a minimum range of 33.33 ms. GPU observations use receipt time. The overlay shows **Bottleneck   Not implemented** until the diagnostic feature is available.
 2. In a mission, choose **Arm**. Look for the recording indicator. Hide the panel and reopen it. Check that frame numbers advance on the same recording. **Mark** inserts a marker. **Freeze** starts a two-second tail, and **Stop now** goes directly to review. **Cancel recording** asks for confirmation before releasing the live recording.
-3. Select **Slowest**, **Previous**, **Next**, or **Latest**. Check the aligned columns for frame number, segment, timing, workload, mission, most recent memory sample, and marker. The top section follows the latest intervals even when you select an earlier frame. Enter a scenario name and choose **Export capture**. The [published folder](#reopen-a-capture-offline) must reopen with the frame selected at export.
+3. Select **Slowest**, **Previous**, **Next**, or **Latest**. Check the aligned columns for frame number, segment, timing, workload, mission, most recent memory sample, and marker. The top section follows the latest intervals even when you select an earlier frame. Check the detected context or enter a short scenario description and choose **Export**. The [published folder](#reopen-a-capture-offline) must reopen with the frame selected at export.
 4. For the [lifetime check](verification/planned-tests.md#open-cases-and-evidence), hold the writer in a separate test harness. Hide and reopen review during Writing. Verify the selection and the disabled release controls. Let the writer return. Check the selection again, choose **Finish**, and arm a new capture. Keep the previous window and handlers reachable while checking weak references to all five histories.
 5. Look for the overlay and recording indicator along the right edge below the time controls. Use **Move displays** to drag their headers, then **Lock displays** for play. **Reset Sounding layout** should restore Sounding-owned positions, including hidden ones. Use the UI mod’s own layout controls for views it manages. The previous preview’s exact default coordinates move to the new positions. Other saved coordinates remain in effect. Click a header without moving, then drag it and close both the panel and overlay. Reopen them to check that the last drop position survived. Hide the overlay, reset, and show it again. With the native UI at 1920 × 1080, both compact displays should end 18 UI units from the right edge. Placement, input, and compatibility with other UI mods are tracked in [task #21](https://github.com/SEARATS/Sounding/issues/21).
 

@@ -12,6 +12,15 @@ Open the panel with **Ctrl+Shift+F9** while the game has focus and Keel’s repo
 
 Closing the panel or overlay leaves sampling alone. Closing the recording indicator hides it for this capture. Choose **Show indicator** to restore it. Return to the mission and reopen the panel after leaving a mission screen.
 
+### Choose a recording mode
+
+While idle, click **Freeze on hitch** to switch to **Continuous**. Click again to switch back. The selection applies to **Arm** and **Ctrl+Shift+F8**. You can change it again after releasing the capture. A new game session starts in **Freeze on hitch**.
+
+- **Freeze on hitch** keeps two seconds of follow-up after the first frame lasting at least 50 ms.
+- **Continuous** marks those frames and keeps recording. Use **Freeze** for two more seconds or **Stop now** to end immediately. Export before releasing a recording you want to keep. There are no automatic saves yet.
+
+The panel shows the best available game context beside the recording number. Use a short, nonpersonal scenario override for export if needed. To disable automatic detection, set `DetectScenario = false` under `[Recording]` in Sounding’s configuration before launching.
+
 ### Recording numbers in the development build
 
 The panel starts at **Unassigned**. Your first recording gets a short reference such as `S0042-C0001`. The next recording in that session gets `S0042-C0002`, even if you canceled the first. Gaps are normal. Current exports still use their full identifiers.

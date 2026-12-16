@@ -27,6 +27,8 @@ namespace Sounding
         private float nextStartupCheck;
         private bool bindKeel;
         private Task<MissionBinding>? mission;
+        private float nextScenarioCheck;
+        private bool detectScenario;
         private FrameHeartbeat? heartbeat;
         private Shortcut held;
         private enum Shortcut { None, Panel, Arm, Mark, Stop, Discard, Conflict }
@@ -80,6 +82,8 @@ namespace Sounding
                 Logger.LogWarning("Both Sounding External Control flags were supplied. External Control is disabled.");
             Logger.LogInfo($"Sounding External Control saved={controlSettings.Saved}, effective={controlSettings.Enabled}, " +
                 $"override={controlSettings.Override ?? "none"}.");
+            detectScenario = Config.Bind("Recording", "DetectScenario", true,
+                "Detect the current game context and localized mission title during recording.").Value;
             session = new StartupSession(() =>
             {
                 var scripts = typeof(MenuSystemViewModel).Assembly;
@@ -89,7 +93,8 @@ namespace Sounding
                         Application.unityVersion, message => Logger.LogInfo(message), message => Logger.LogWarning(message));
                 Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations).");
             }, attach: Attach, sessionId: sessionId, reserve: new SessionAllocator(Paths.BepInExRootPath).Reserve,
-                warn: message => Logger.LogWarning(message));
+                warn: message => Logger.LogWarning(message),
+                detect: detectScenario ? () => RetailScenario.Read(mission) : (Func<ScenarioContext>?)null);
         }
 
         private int PanelKey => panelFunctionKey!.Value != armFunctionKey!.Value
@@ -144,6 +149,11 @@ namespace Sounding
                 return;
 
             session.Captures.PollTail();
+            if (detectScenario && session.Captures.IsSampling && Time.unscaledTime >= nextScenarioCheck)
+            {
+                nextScenarioCheck = Time.unscaledTime + 0.25f;
+                session.Captures.PollScenario();
+            }
             HandleInput();
             if (control != null && session != null) control.Tick(session.Captures, Time.unscaledTime);
             RefreshWindows();

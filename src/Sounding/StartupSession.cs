@@ -26,10 +26,11 @@ namespace Sounding
         private bool disposed;
 
         internal StartupSession(Action discover, SessionClock? clock = null, Action<CaptureSampling>? attach = null,
-            Guid? sessionId = null, Func<SessionAllocation>? reserve = null, Action<string>? warn = null)
+            Guid? sessionId = null, Func<SessionAllocation>? reserve = null, Action<string>? warn = null,
+            Func<ScenarioContext>? detect = null)
         {
             this.discover = discover;
-            Captures = new CaptureSession(clock ?? new SessionClock(), attach, sessionId, reserve, warn);
+            Captures = new CaptureSession(clock ?? new SessionClock(), attach, sessionId, reserve, warn, detect);
         }
 
         internal CaptureSession Captures { get; }

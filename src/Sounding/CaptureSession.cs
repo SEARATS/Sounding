@@ -46,19 +46,22 @@ namespace Sounding
         private CaptureCompletion completion;
         private readonly Func<SessionAllocation>? reserve;
         private readonly Action<string>? warn;
+        private readonly Func<ScenarioContext>? detect;
         private SessionAllocation? allocation;
         private long captureNumber;
         private long generation;
         private long? lastHeartbeat;
 
         internal CaptureSession(SessionClock clock, Action<CaptureSampling>? attach = null,
-            Guid? sessionId = null, Func<SessionAllocation>? reserve = null, Action<string>? warn = null)
+            Guid? sessionId = null, Func<SessionAllocation>? reserve = null, Action<string>? warn = null,
+            Func<ScenarioContext>? detect = null)
         {
             Clock = clock;
             this.attach = attach;
             Id = sessionId ?? Guid.NewGuid();
             this.reserve = reserve;
             this.warn = warn;
+            this.detect = detect;
         }
 
         internal Guid Id { get; }
@@ -81,11 +84,11 @@ namespace Sounding
         }
 
         internal void StartControlled(Guid controller, string? controllerName, string? sessionName,
-            string? captureName, string? scenario)
+            string? captureName, string? scenario, RecordingMode mode = RecordingMode.Continuous)
         {
             if (controller == Guid.Empty || (NameLocked && sessionName != null && sessionName != SessionName))
                 throw new InvalidOperationException();
-            StartAutomatedCapture();
+            StartCapture(true, mode);
             Controller = controller;
             ControllerName = controllerName;
             History!.SessionName = SessionName = sessionName ?? SessionName;
@@ -136,9 +139,27 @@ namespace Sounding
             }
         }
 
-        internal void StartCapture() => StartCapture(automated: false);
+        internal RecordingMode ManualMode { get; set; }
+        internal RecordingMode Mode { get; private set; }
+        internal void StartCapture() => StartCapture(ManualMode);
+        internal void StartCapture(RecordingMode mode) => StartCapture(false, mode);
+        internal void StartAutomatedCapture() => StartCapture(true, RecordingMode.Continuous);
 
-        internal void StartAutomatedCapture() => StartCapture(automated: true);
+        private ScenarioContext Detect()
+        {
+            if (detect == null) return new ScenarioContext(ScenarioKind.Disabled);
+            try { return detect(); }
+            catch (Exception) { return default; }
+        }
+
+        internal void PollScenario()
+        {
+            if (!IsSampling || detect == null) return;
+            var context = Detect();
+            if (!context.Confirmed) return;
+            long now = Clock.ReadTicks();
+            if (!CompleteTail(now)) History!.ObserveContext(now, context);
+        }
 
         private SessionAllocation Allocate(bool automated)
         {
@@ -158,18 +179,21 @@ namespace Sounding
             }
         }
 
-        private void StartCapture(bool automated)
+        private void StartCapture(bool automated, RecordingMode mode)
         {
             if (phase != CaptureState.Idle)
                 throw new InvalidOperationException("Arming requires an idle session.");
 
+            if (mode != RecordingMode.Continuous && mode != RecordingMode.FreezeOnHitch)
+                throw new ArgumentOutOfRangeException(nameof(mode));
             long nextGeneration = checked(generation + 1);
             long nextCapture = checked(captureNumber + 1);
             // Finish reservation before reading the recording start tick or attaching any sampling callbacks.
             var reservation = Allocate(automated);
             var first = new CaptureSegment(Id, Guid.NewGuid(), nextGeneration, 1, Clock.ReadTicks(),
                 captureRef: reservation.CaptureReference(nextCapture));
-            History = new CaptureHistory(first, Clock.Frequency) { SessionName = SessionName };
+            Mode = mode;
+            History = new CaptureHistory(first, Clock.Frequency, mode, Detect()) { SessionName = SessionName };
             CurrentSegment = first;
             generation = nextGeneration;
             lastHeartbeat = null;
