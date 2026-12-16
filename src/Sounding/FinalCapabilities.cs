@@ -197,19 +197,18 @@ namespace Sounding
         {
             try
             {
-                if ((File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0) return null;
-                using var stream = File.OpenRead(path);
-                long size = stream.Length;
-                if (size <= 0 || size > MaximumBytes) return null;
-                byte[] bytes = new byte[(int)size];
-                int offset = 0;
-                while (offset < bytes.Length)
-                {
-                    int read = stream.Read(bytes, offset, bytes.Length - offset);
-                    if (read == 0) return null;
-                    offset += read;
-                }
-                if (stream.ReadByte() != -1) return null;
+                using var source = RecordingSource.Open(Path.GetDirectoryName(Path.GetFullPath(path))!);
+                return Read(source, manifest, root);
+            }
+            catch (Exception error) when (error is IOException || error is InvalidDataException ||
+                error is UnauthorizedAccessException) { return null; }
+        }
+
+        internal static JsonElement? Read(RecordingSource source, CaptureManifest manifest, JsonElement root)
+        {
+            try
+            {
+                var bytes = source.ReadBytes("capabilities.json", MaximumBytes);
                 using var doc = JsonDocument.Parse(bytes);
                 var report = doc.RootElement;
                 CheckpointReader.Unique(report);

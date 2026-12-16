@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 
 namespace Sounding
 {
+    internal enum CaptureFormat { Compressed, Uncompressed }
     internal enum CaptureState { Idle, Arming, Armed, Tail, Closing, Frozen, Writing, Disposed }
 
     // Immutable so a retained record keeps its identity across segment changes and re-arms.
@@ -71,6 +72,9 @@ namespace Sounding
         }
 
         internal string? InstallationRoot { get; set; }
+        internal CaptureFormat Format { get; set; } = CaptureFormat.Compressed;
+        internal Func<CaptureFormat>? ReadFormat { get; set; }
+        private CaptureFormat? lockedFormat;
         internal Func<string?>? ReadManualScenario { get; set; }
         internal string? ManualError { get; set; }
         internal CheckpointOptions ManualCheckpoints { get; set; }
@@ -90,6 +94,8 @@ namespace Sounding
                 Destination = planned;
                 sessionDirectory = planned.SessionDirectory;
             }
+            // The first sealed checkpoint or final attempt commits both choices for this capture.
+            lockedFormat ??= ReadFormat?.Invoke() ?? Format;
             NameLocked = true;
             return Destination;
         }
@@ -257,6 +263,7 @@ namespace Sounding
             var reservation = Allocate(automated);
             var reference = reservation.CaptureReference(nextCapture);
             planned = null;
+            lockedFormat = null;
             if (InstallationRoot != null)
             {
                 try
@@ -536,6 +543,7 @@ namespace Sounding
                 return null;
             if (Controller != controller) return null;
             Frozen.Destination = LockDestination();
+            Frozen.Format = lockedFormat!.Value;
             ExportGeneration++;
             writer = new CaptureExport(Frozen);
             return writer;

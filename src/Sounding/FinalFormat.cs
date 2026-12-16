@@ -65,15 +65,9 @@ namespace Sounding
             json.WriteEndArray();
         }
 
-        internal static CaptureManifest Read(string directory, JsonElement root, Version version)
+        internal static CaptureManifest Read(RecordingSource source, JsonElement root, Version version)
         {
-            var data = CheckpointReader.ReadEvidence(root, (name, limit) =>
-            {
-                using var file = File.OpenRead(Path.Combine(directory, name));
-                Require(file.Length > 0 && file.Length <= limit, "Invalid length of " + name);
-                using var reader = new BinaryReader(file);
-                return reader.ReadBytes((int)file.Length);
-            });
+            var data = CheckpointReader.ReadEvidence(root, source.ReadBytes);
             var c = root.GetProperty("capabilities");
             string? Text(string name) => root.GetProperty(name).GetString();
             long? Optional(string name) => root.GetProperty(name).ValueKind == JsonValueKind.Null ?

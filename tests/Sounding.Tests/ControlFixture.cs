@@ -304,6 +304,11 @@ internal static class ControlFixture
             {
                 Message("OnEnable")();
                 Message("LateUpdate")();
+                var startup = (StartupSession)typeof(Plugin).GetField("session", flags)!.GetValue(plugin)!;
+                var expected = last.HasValue ? CaptureFormat.Uncompressed : CaptureFormat.Compressed;
+                Check(startup.Captures.ReadFormat!() == expected, "Storage format default or persistence changed.");
+                plugin.Config.Bind("Storage", "CaptureFormat", CaptureFormat.Compressed, "test").Value = CaptureFormat.Uncompressed;
+                Check(startup.Captures.ReadFormat() == CaptureFormat.Uncompressed, "Updated storage preference was ignored.");
                 var control = (ExternalControl)typeof(Plugin).GetField("control", flags)!.GetValue(plugin)!;
                 control.Complete(0);
                 var current = Read(root).GetProperty("session_guid").GetGuid();

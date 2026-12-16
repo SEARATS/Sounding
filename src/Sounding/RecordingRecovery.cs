@@ -20,6 +20,8 @@ namespace Sounding
         internal string? Failure { get; private set; }
         internal string? OutcomeProblem { get; private set; }
         internal string? FinalProblem { get; private set; }
+        internal string? FinalPath { get; private set; }
+        internal string? AlternativePath { get; private set; }
         internal string? CheckpointProblem { get; private set; }
         internal long? EndTicks { get; private set; }
         internal long? RecoverableTicks => Checkpoint?.CutoffTicks ?? Final?.Manifest.End;
@@ -65,13 +67,32 @@ namespace Sounding
             }
             if (folder.Name.EndsWith(Suffix, StringComparison.Ordinal))
             {
-                string name = folder.Name.Substring(0, folder.Name.Length - Suffix.Length);
-                return Inspect(folder.Parent!.FullName, name, checkpoints: true);
+                string collection = folder.Name.Substring(0, folder.Name.Length - Suffix.Length);
+                return Inspect(folder.Parent!.FullName, collection, checkpoints: true);
             }
-            if (!CheckpointDestination.TryParseFinal(folder.Name, out var reference))
-                throw new InvalidDataException("Choose a checkpoint, checkpoint collection, or numbered final directory.");
-            if (!folder.Exists) throw new DirectoryNotFoundException();
-            return Inspect(folder.Parent!.FullName, reference);
+            // Explicit selection pins this source even when sibling copies disagree.
+            string name = IsZip(folder.Name) ? Path.GetFileNameWithoutExtension(folder.Name) : folder.Name;
+            bool numbered = CheckpointDestination.TryParseFinal(name, out var reference);
+            if (!numbered && !CaptureDirectory.TryParse(name, out _, out _))
+                throw new InvalidDataException("Choose a checkpoint, checkpoint collection, final ZIP, or final directory.");
+            var result = new RecordingRecovery();
+            result.ReadFinal(folder.FullName, numbered ? reference : null, null, null);
+            if (result.Final != null && numbered)
+            {
+                var m = result.Final.Manifest;
+                result.ApplyOutcome(folder.Parent!.FullName, reference, Guid.ParseExact(m.SessionId, "N"), Guid.ParseExact(m.CaptureId, "N"));
+            }
+            else if (result.Final == null && IsZip(folder.Name))
+            {
+                try
+                {
+                    var rows = RecordingLibrary.List(folder.Parent!.FullName, numbered ? reference : null);
+                    var entry = rows.FirstOrDefault(row => row.Paths.Contains(folder.FullName, StringComparer.Ordinal));
+                    if (entry != null) result.OfferDirectory(entry);
+                }
+                catch (Exception error) when (EvidenceError(error)) { /* Keep the original ZIP failure. */ }
+            }
+            return result;
         }
 
         // An independently observed attempt may have left no files. Never infer a
@@ -82,19 +103,10 @@ namespace Sounding
             if (!CheckpointDestination.TryParseFinal(reference, out var bare) || bare != reference)
                 throw new InvalidDataException("Invalid capture reference.");
             var result = new RecordingRecovery { Checkpoint = selected };
-            string? final = null, collection = null, outcome = null;
-            foreach (var entry in new DirectoryInfo(session).EnumerateFileSystemInfos())
-            {
-                if (entry.Name == reference + Suffix) collection = entry.FullName;
-                else if (entry.Name == reference + ".outcome.json") outcome = entry.FullName;
-                else if (CheckpointDestination.TryParseFinal(entry.Name, out var id) && id == reference)
-                {
-                    if (final != null) throw new InvalidDataException("Conflicting final copies.");
-                    final = entry.FullName;
-                }
-            }
+            var rows = RecordingLibrary.List(session, reference);
+            string collection = Path.Combine(session, reference + Suffix);
 
-            if (selected == null && collection != null && (checkpoints || final == null))
+            if (selected == null && Directory.Exists(collection) && (checkpoints || rows.Length == 0))
             {
                 try
                 {
@@ -121,68 +133,119 @@ namespace Sounding
                 result.Availability = "checkpoint-only";
             }
 
-            if (final != null)
+            if (rows.Length != 0)
             {
-                try
+                var matching = rows.Where(row => (!sessionId.HasValue || row.SessionId == sessionId) &&
+                    (!captureId.HasValue || row.CaptureId == captureId)).ToArray();
+                if (matching.Length > 1)
+                    throw new InvalidDataException("Ambiguous capture reference. Choose a GUID or an explicit path.");
+                var row = matching.SingleOrDefault() ?? (rows.Length == 1 && !rows[0].SessionId.HasValue ? rows[0] : null);
+                if (row == null || row.Problem == "conflict")
                 {
-                    if ((File.GetAttributes(final) & FileAttributes.ReparsePoint) != 0)
-                        throw new InvalidDataException("Linked final.");
-                    var read = CaptureReader.Open(final, distinguishSchema: true);
-                    var m = read.Manifest;
-                    var sid = Guid.ParseExact(m.SessionId, "N");
-                    var cid = Guid.ParseExact(m.CaptureId, "N");
-                    if (sid == Guid.Empty || cid == Guid.Empty || m.CaptureRef != reference ||
-                        m.SessionRef != reference.Substring(0, reference.LastIndexOf("-C", StringComparison.Ordinal)) ||
-                        sessionId.HasValue && sid != sessionId || captureId.HasValue && cid != captureId ||
-                        cp != null && (m.Start != cp.StartTicks || m.End < cp.CutoffTicks || m.Frequency != cp.Frequency ||
-                            m.Origin != cp.Manifest.GetProperty("origin_ticks").GetInt64() ||
-                            read.Timebase.UtcAnchor != cp.Manifest.GetProperty("utc_anchor").GetDateTimeOffset()))
-                        throw new InvalidDataException("Final identity or clock mismatch.");
-                    sessionId = sid;
-                    captureId = cid;
-                    result.Final = read;
-                    result.Availability = "final";
-                    result.Outcome = "completed";
-                    result.Publication = "published";
-                    result.EndTicks = m.End;
+                    result.FinalProblem = "conflict";
+                    result.Availability = "damaged";
                 }
-                catch (Exception error) when (EvidenceError(error))
+                else
                 {
-                    // Never silently claim that a checkpoint is the requested final.
-                    result.Availability = result.FinalProblem = Problem(error);
+                    result.ReadFinal(row.Paths[0], reference, sessionId ?? row.SessionId, captureId ?? row.CaptureId);
+                    if (result.Final == null && IsZip(row.Paths[0])) result.OfferDirectory(row);
+                    if (result.Final != null)
+                    {
+                        sessionId = Guid.ParseExact(result.Final.Manifest.SessionId, "N");
+                        captureId = Guid.ParseExact(result.Final.Manifest.CaptureId, "N");
+                        result.FinalProblem = row.Problem;
+                    }
                 }
             }
 
-            if (outcome != null && sessionId.HasValue && captureId.HasValue)
+            if (sessionId.HasValue && captureId.HasValue)
+                result.ApplyOutcome(session, reference, sessionId.Value, captureId.Value);
+            return result;
+        }
+
+        private static bool IsZip(string path) => path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+
+        private CaptureReader ValidateFinal(string path, string? reference, Guid? sessionId, Guid? captureId)
+        {
+            var read = CaptureReader.Open(path, distinguishSchema: true);
+            var m = read.Manifest;
+            var sid = Guid.ParseExact(m.SessionId, "N");
+            var cid = Guid.ParseExact(m.CaptureId, "N");
+            var cp = Checkpoint;
+            if (sid == Guid.Empty || cid == Guid.Empty || sessionId.HasValue && sid != sessionId ||
+                captureId.HasValue && cid != captureId || reference != null && (m.CaptureRef != reference ||
+                    m.SessionRef != reference.Substring(0, reference.LastIndexOf("-C", StringComparison.Ordinal))) ||
+                cp != null && (m.Start != cp.StartTicks || m.End < cp.CutoffTicks || m.Frequency != cp.Frequency ||
+                    m.Origin != cp.Manifest.GetProperty("origin_ticks").GetInt64() ||
+                    read.Timebase.UtcAnchor != cp.Manifest.GetProperty("utc_anchor").GetDateTimeOffset()))
+                throw new InvalidDataException("Final identity or clock mismatch.");
+            return read;
+        }
+
+        private void ReadFinal(string path, string? reference, Guid? sessionId, Guid? captureId)
+        {
+            FinalPath = path;
+            try
             {
+                Final = ValidateFinal(path, reference, sessionId, captureId);
+                Availability = "final";
+                Outcome = "completed";
+                Publication = "published";
+                EndTicks = Final.Manifest.End;
+            }
+            catch (Exception error) when (EvidenceError(error))
+            {
+                // Never silently substitute a directory or checkpoint for a damaged ZIP.
+                Availability = FinalProblem = Problem(error);
+            }
+        }
+
+        private void OfferDirectory(RecordingEntry entry)
+        {
+            foreach (string candidate in entry.Paths)
+            {
+                if (IsZip(candidate)) continue;
                 try
                 {
-                    var evidence = RecordingOutcome.Read(outcome);
-                    if (evidence.SessionId != sessionId || evidence.CaptureId != captureId || evidence.CaptureRef != reference ||
-                        cp != null && (evidence.StartTicks != cp.StartTicks || evidence.Frequency != cp.Frequency ||
-                            evidence.OriginTicks != cp.Manifest.GetProperty("origin_ticks").GetInt64() ||
-                            evidence.UtcAnchor != cp.Manifest.GetProperty("utc_anchor").GetDateTimeOffset() ||
-                            evidence.CutoffTicks < cp.CutoffTicks || !evidence.LastCheckpoint.HasValue || evidence.LastCheckpoint < cp.Sequence))
-                        throw new InvalidDataException("Outcome identity or clock mismatch.");
-                    var manifest = result.Final?.Manifest;
-                    if (manifest != null && (evidence.StartTicks != manifest.Start || evidence.Frequency != manifest.Frequency ||
-                        evidence.OriginTicks != manifest.Origin || evidence.UtcAnchor != result.Final!.Timebase.UtcAnchor ||
-                        evidence.CutoffTicks != manifest.End))
-                        throw new InvalidDataException("Outcome and final clocks differ.");
-                    if (manifest == null || evidence.Outcome == "discarded")
+                    ValidateFinal(candidate, entry.CaptureRef, entry.SessionId, entry.CaptureId);
+                    AlternativePath = candidate;
+                    return;
+                }
+                catch (Exception error) when (EvidenceError(error)) { /* Only offer a verified directory. */ }
+            }
+        }
+
+        private void ApplyOutcome(string session, string reference, Guid sessionId, Guid captureId)
+        {
+            string outcome = Path.Combine(session, reference + ".outcome.json");
+            if (!File.Exists(outcome)) return;
+            var cp = Checkpoint;
+            try
+            {
+                var evidence = RecordingOutcome.Read(outcome);
+                if (evidence.SessionId != sessionId || evidence.CaptureId != captureId || evidence.CaptureRef != reference ||
+                    cp != null && (evidence.StartTicks != cp.StartTicks || evidence.Frequency != cp.Frequency ||
+                        evidence.OriginTicks != cp.Manifest.GetProperty("origin_ticks").GetInt64() ||
+                        evidence.UtcAnchor != cp.Manifest.GetProperty("utc_anchor").GetDateTimeOffset() ||
+                        evidence.CutoffTicks < cp.CutoffTicks || !evidence.LastCheckpoint.HasValue || evidence.LastCheckpoint < cp.Sequence))
+                    throw new InvalidDataException("Outcome identity or clock mismatch.");
+                var manifest = Final?.Manifest;
+                if (manifest != null && (evidence.StartTicks != manifest.Start || evidence.Frequency != manifest.Frequency ||
+                    evidence.OriginTicks != manifest.Origin || evidence.UtcAnchor != Final!.Timebase.UtcAnchor ||
+                    evidence.CutoffTicks != manifest.End))
+                    throw new InvalidDataException("Outcome and final clocks differ.");
+                if (manifest == null || evidence.Outcome == "discarded")
+                {
+                    Outcome = evidence.Outcome;
+                    EndTicks = evidence.CutoffTicks;
+                    if (manifest == null)
                     {
-                        result.Outcome = evidence.Outcome;
-                        result.EndTicks = evidence.CutoffTicks;
-                        if (manifest == null)
-                        {
-                            result.Publication = evidence.Publication;
-                            result.Failure = evidence.Reason;
-                        }
+                        Publication = evidence.Publication;
+                        Failure = evidence.Reason;
                     }
                 }
-                catch (Exception error) when (EvidenceError(error)) { result.OutcomeProblem = Problem(error); }
             }
-            return result;
+            catch (Exception error) when (EvidenceError(error)) { OutcomeProblem = Problem(error); }
         }
 
         private static bool EvidenceError(Exception error) => error is IOException || error is InvalidDataException ||

@@ -128,8 +128,8 @@ namespace Sounding
                     Snapshot.Coverage(json);
                 if (Request.Command == "export")
                 {
-                    json.WriteString("format", "directory");
-                    json.WriteBoolean("checksums_generated", false);
+                    json.WriteString("format", Snapshot.Format == CaptureFormat.Compressed ? "zip" : "directory");
+                    json.WriteBoolean("checksums_generated", outcome == "succeeded");
                 }
             }
             json.WriteEndObject();
