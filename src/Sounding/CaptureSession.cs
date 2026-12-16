@@ -359,6 +359,34 @@ namespace Sounding
                 History!.Bookmark(now, Clock.Frequency, label, category, note, requested, received);
         }
 
+        // Both input paths must pin the capture and the phase selected for End.
+        // Reject before assigning a marker number, including at the exact Tail cutoff.
+        internal string? MarkPhase(Guid? controller, Guid target, PhaseAction action, string? id,
+            string? label, string? category, string? note, out PhaseStart start, out Bookmark marker,
+            DateTimeOffset? requested = null, DateTimeOffset? received = null)
+        {
+            start = default;
+            marker = default;
+            if (!IsSampling) return "invalid_recorder_state";
+            if (CaptureId != target) return "capture_mismatch";
+            if (Controller != controller) return "controller_mismatch";
+            long now = Clock.ReadTicks();
+            if (CompleteTail(now)) return "invalid_recorder_state";
+            var history = History!;
+            var phases = history.Phases;
+            string? error = phases.Check(action, id, label);
+            if (error != null) return error;
+            if (action == PhaseAction.End)
+            {
+                var opening = phases.Active!.Start.Marker;
+                label = opening.Label;
+                category = opening.Category;
+            }
+            marker = history.Bookmark(now, Clock.Frequency, label, category, note, requested, received);
+            start = action == PhaseAction.Begin ? phases.Begin(marker) : phases.End(marker);
+            return null;
+        }
+
         internal void Heartbeat(CaptureSampling source, FrameBoundary boundary, bool skipped)
         {
             if (!IsSampling || source != sampling) return;
@@ -481,6 +509,8 @@ namespace Sounding
                 terminalEnd = cutoff ?? release ?? (Destination != null ? Clock.ReadTicks() : terminalStart);
                 terminal = disposed ? "interrupted" : release.HasValue ? "cancelled" : exporting ? null : "completed";
             }
+            if (cutoff.HasValue)
+                History!.Phases.Truncate(cutoff.Value, CurrentSegment!.Number, reason);
             pendingCutoff = cutoff;
             completion = reason;
             phase = CaptureState.Closing;
