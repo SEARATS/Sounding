@@ -118,7 +118,7 @@ namespace Sounding
             s.Enable(ViewCommand.Discard, manual && review, blocked);
             s.Enable(ViewCommand.Takeover, !manual, "No external owner.");
             s.ConfirmationId = model.ConfirmationId;
-            s.Element<StackPanel>("Controls").IsEnabled = !confirming;
+            s.Element<Grid>("Controls").IsEnabled = !confirming;
             s.Element<Border>("ConfirmationDialog").Visibility = confirming ? Visibility.Visible : Visibility.Collapsed;
             if (confirming)
             {
