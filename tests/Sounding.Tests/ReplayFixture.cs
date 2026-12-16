@@ -455,6 +455,22 @@ internal sealed class ReplayFixture : IDisposable
         var reply = Exchange(start, consume: false);
         Check(JsonElement.DeepEquals(recovered, reply.Body) && starts == 1, "Lost acknowledgement repeated Start.");
         Replay(start, reply);
+
+        // A genuine hitch can advance the recorder between submission and replay.
+        // Compare the stored response independently of the current live revision.
+        var target = reply.Body.GetProperty("result").GetProperty("capture_guid").GetGuid();
+        long end = session.Clock.ReadTicks();
+        Check(session.History!.RecordFrame(end - 75, end), "Expected a 75 ms hitch.");
+        Tick();
+        Check(session.State == CaptureState.Tail, "Missing automatic tail.");
+        Replay(start, reply);
+        Tick(2);
+        session.PollTail();
+        Tick();
+        Check(session.State == CaptureState.Frozen && session.CaptureId == target &&
+            starts == 1 && writes == 0, "A Start retry interrupted the hitch tail.");
+        Replay(start, reply);
+        Console.WriteLine("  Original Start remained byte-identical through Tail and Frozen.");
         Check(!Directory.Exists(Path.Combine(root, "Sounding", "Client")), "Lookup created client storage.");
         Console.WriteLine("  Unpublished Start expired at sequence 42, a blocked pending snapshot timed out, and a lost reply recovered.");
     }

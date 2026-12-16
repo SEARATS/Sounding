@@ -14,7 +14,9 @@ internal static class CommandFixture
             else Console.WriteLine("  Shared slot lifecycle requires Windows file operations.");
             Takeover(root);
             SealedTakeover(root);
-            Console.WriteLine("PASS shared commands, targeting, observers, retention, retry, and release");
+            Console.WriteLine(OperatingSystem.IsWindows()
+                ? "PASS shared commands, targeting, observers, retention, retry, and release"
+                : "PASS poll cadence, takeover, and protection without Windows slot operations");
         }
         finally { Directory.Delete(root, true); }
     }
@@ -24,8 +26,9 @@ internal static class CommandFixture
         using var session = new CaptureSession(new SessionClock());
         foreach (int interval in new[] { 0, 100, 200 })
         {
+            var warnings = new List<string>();
             using var control = new ExternalControl(root, new ControlSettings(interval > 0, [], interval),
-                "0.9.0", "game", "unity", _ => { }, message => throw new InvalidDataException(message));
+                "0.9.0", "game", "unity", _ => { }, warnings.Add);
             for (int i = 0; i <= 1000; i++)
             {
                 double now = i * 0.010001;
@@ -33,6 +36,11 @@ internal static class CommandFixture
                 control.Complete(now);
             }
             Console.WriteLine($"  {interval} ms, 1,001 ticks, {control.Polls} polls, {control.Attempts} publications");
+            if (OperatingSystem.IsWindows() || interval == 0)
+                Check(warnings.Count == 0, "Unexpected warning during idle polls.");
+            else
+                Check(warnings is [var warning] && warning.Contains("request.json"),
+                    "Expected a single warning when Windows slot operations are unavailable.");
             Check(control.Polls == (interval == 0 ? 0 : 10000 / interval) &&
                 control.Attempts == (interval == 0 ? 0 : 1), "Wrong cadence or an idle rewrite.");
         }
