@@ -43,6 +43,17 @@ If you use Pop-Out, return the panel to the main screen before pausing. In one P
 
 During External Control you can inspect the recording and change tabs. To take over the current recording, select **Take Manual Control**, check the reference, and confirm. Active phases stay open.
 
+### Review a phase
+
+Open **Phases** and choose **Review phases**. Stopping a recording opens this view on the Phases tab. Choose **Phase controls** to return to your prepared text. **Show active phase** adds the innermost ID, name, elapsed time, and depth to the timing overlay. Turn on **Show overlay** to see it. The phase line starts off and disappears after the last phase ends.
+
+1. Use **+** and **−** to open and close branches. **Earlier** and **Later** page through the visible rows. Select the row itself to see the full label, category, notes, and duration. IDs distinguish phases with the same name. Collapsing a branch leaves the selection alone.
+2. **Inclusive** counts the phase and its children. Press it to switch to **Exclusive**, which skips the children. **Whole capture** clears the restriction. **Budget** cycles through 60, 120, and 30 FPS without changing the measurements.
+3. Browse the bookmarks and choose **Go to frame**, or switch to **Capture**. **Previous**, **Next**, **Slowest**, and **Latest** stay inside the selected scope. Slowest picks the earliest tie among retained frames. A bookmark can outlive its frame. An out-of-scope bookmark becomes accessible in Whole capture if its frame still exists.
+4. Read the completion state, measurement gaps, and retained counts separately. A completed phase can have gaps or lose raw frames. The maximum covers all measured frames. Percentiles say whether they cover the full scope or only the listed retained samples. A missing memory counter differs from a measured zero.
+
+The selection survives hiding, reopening, and transfer to Pop-Out. You can inspect an externally owned capture without taking over. The live overlay continues to show current game timing. For files on disk, use the [offline review fixture](../building.md#check-phase-review). A checkpoint can show statistics without individual frames.
+
 ### Recording numbers in the development build
 
 The panel starts at **Unassigned**. Your first recording gets a short reference such as `S0042-C0001`. The next recording in that session gets `S0042-C0002`, even if you canceled the first. Gaps are normal. Current exports use the short reference in the folder name and keep the full identifiers in the manifest.

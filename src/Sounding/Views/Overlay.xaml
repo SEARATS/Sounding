@@ -14,6 +14,7 @@
             <TextBlock x:Name="Mode" HorizontalAlignment="Right" Foreground="#73DDC8"/>
         </Grid>
         <TextBlock x:Name="BudgetLabel" Margin="0,4,0,6" Foreground="#F6CD85"/>
+        <TextBlock x:Name="LivePhase" Margin="0,0,0,6" Visibility="Collapsed" Foreground="#84DBC9" TextWrapping="Wrap"/>
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="116"/>

@@ -53,6 +53,7 @@ namespace Sounding
 
         internal bool Editing => Current(panel)?.Editing == true;
         internal string? PaintedPhase => Current(panel)?.PaintedPhase;
+        internal string? ReviewTarget(ViewCommand action) => Current(panel)?.ReviewTargets[(int)action];
         internal void ReadEdits(CapturePanel model, CaptureSession session) =>
             Current(panel)?.ReadEdits(model, session);
 
@@ -112,7 +113,7 @@ namespace Sounding
             if (panel?.Detached == false)
             {
                 panel.SetFields(model);
-                panel.Element<ScrollViewer>("Details").MaxHeight = Math.Max(180, Math.Min(540, bounds.ActualHeight - 370));
+                panel.Element<ScrollViewer>("Details").MaxHeight = Math.Max(150, Math.Min(504, bounds.ActualHeight - 407));
                 ViewContent.Panel(panel, model, session);
             }
 
@@ -287,6 +288,7 @@ namespace Sounding
         private int changed;
         private string[]? edits;
         internal string? PaintedPhase { get; set; }
+        internal readonly string?[] ReviewTargets = new string?[(int)ViewCommand.Discard + 1];
         private static readonly string[] FieldNames =
             { "SessionName", "CaptureName", "Scenario", "PhaseLabel", "PhaseCategory", "PhaseNote", "ClosingNote" };
         private readonly PlacementOwners owners;
@@ -391,6 +393,7 @@ namespace Sounding
             next.edits = edits;
             next.changed = changed;
             next.PaintedPhase = PaintedPhase;
+            ReviewTargets.CopyTo(next.ReviewTargets, 0);
             next.SetFields(model);
             next.Window.IsHitTestVisible = next.Window.Draggable = kind == CaptureView.Panel || model.Placing;
             Abandon();

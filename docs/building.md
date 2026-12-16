@@ -443,6 +443,25 @@ Expect separate name lifetimes, previews matching both output formats, shortenin
 2. While recording continuously, visit the editor, return without saving, and start a campaign mission. Compare the displayed title with its briefing. Prepare a nested phase and separate notes. Hide the panel, reopen it, and use the [transfer procedure](#check-window-close-transfer-and-recovery) to open the phase in Pop-Out and close it back in the game. Check the label, category, active stack, and both notes. Repeat transfers in freeze-on-hitch mode.
 3. Arm a continuous recording, begin a phase with the panel closed, and load Intro 01. Pause after the clock advances. Return to the menu and load Intro 02 without stopping. Compare the second briefing with the first paused clock. When identical, expect **Waiting for clock** until fresh evidence or play. Check the new segment, unchanged phase, and resumed clock. Close the phase, stop, export, and compare the recording with the preview and transitions. Run strict validation and reopen the checkpoint.
 
+## Check phase review
+
+Use the [#102 cases](verification/recording-checks.md#investigation-phases-and-review) and [player steps](guides/user-guide.md#review-a-phase). Run the following with the Release test executable. Set `$final` to a published ZIP or directory and `$checkpoint` to a numbered checkpoint. Use the phase and bookmark IDs in that recording.
+
+```powershell
+dotnet $tests --phase-review
+dotnet $tests --phase-statistics
+dotnet $tests --phase-files
+dotnet $tests --review $final P0001 exclusive 120 slowest
+dotnet $tests --review $final P0001 M0003 jump next
+dotnet $tests --review $checkpoint P0001
+```
+
+The offline test executable accepts an ordered list of actions after the path. Use `~P0001` to toggle a branch, a phase ID to select it, `inclusive`, `exclusive`, or `whole` for scope, and `30`, `60`, or `120` for the budget. Select a bookmark by ID before `jump`. Frame actions are `previous`, `next`, `slowest`, and `latest`. An unavailable action returns 2. The standalone client and CLI remain planned.
+
+Compare the 120-second accounting fixture before export and after reopening. Check that Exclusive steps from frame 300 to 601 and back, that an empty scope clears frame details, and that unavailable bookmarks keep their explanations. After losing the entire raw window, preserve only exact full-scope ranks. Check model allocations and text formatting separately with 256 phases, depth eight, 512 bookmarks, and a full frame ring. Count shared updates over 100 simulated seconds with the overlay hidden and visible.
+
+On both guests, use the same package in both recording modes. Begin a parent and child, watch the enabled overlay return to the parent, and end it. Check locked overlay hit testing. Review a selected branch in-game and in Pop-Out, hide and reopen it, and check the phase, scope, and frame through transfer. Compare the exported selection with offline review. Repeat the presenter checks with external ownership in the offline fixture.
+
 ## Check the in-game views
 
 Press **Ctrl+Shift+F9** to toggle the [panel](../src/Sounding/Views/Panel.xaml). In the Sounding configuration, set `[Controls] PanelFunctionKey` to a number from 1 to 12. If the arm key uses the same number, the panel uses F9, or F10 when arm uses F9. Sounding checks game focus and Keel’s report before handling a command.
