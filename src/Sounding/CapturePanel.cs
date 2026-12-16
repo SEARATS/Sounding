@@ -23,6 +23,7 @@ namespace Sounding
         internal bool Placing { get; private set; }
         internal int Budget { get; private set; } = 60;
         internal string Message { get; private set; } = "";
+        internal string? ControlNotice { get; set; }
         internal string Scenario { get; set; } = "Baseline";
         internal Guid Target { get; private set; }
         internal bool Visible => Views.PanelVisible || Views.OverlayVisible;
