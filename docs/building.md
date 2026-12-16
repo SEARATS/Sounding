@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-On Windows, expect 37 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, continuous recording and scenario tracking, phase targeting, phase lifecycle, checkpoint scheduling, atomic checkpoint publication, snapshot integrity, checkpoint reading, outcome storage, interrupted recording recovery, final integrity, historical capabilities, final schema, ZIP publication, direct ZIP reading, mixed libraries, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+On Windows, expect 44 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, continuous recording and scenario tracking, phase targeting, phase lifecycle, phase statistics, phase files, recovery, checkpoint scheduling, atomic checkpoint publication, snapshot integrity, checkpoint reading, outcome storage, interrupted recording recovery, final integrity, historical capabilities, final schema, ZIP publication, direct ZIP reading, mixed libraries, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, investigation inputs, recording descriptions, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Check the External Control handshake
 
@@ -425,6 +425,23 @@ At arm time, Sounding checks for Wine, the Direct3D 11 player, and a Unity adapt
 Run `dotnet run --project tests/Sounding.Tests -c Release -- --gpu-clock`. The [fixture](../tests/Sounding.Tests/GpuClockFixture.cs) replays the clock step, checks that a 32.5989 ms peak remains visible, and verifies the warning and original observation after export and reopen. It also checks a different Wine adapter, outliers on separate lanes, and a real 250 ms frame. On retail, check the display, the manifest, and the raw series together. Keep frame, main-thread, and render-thread data available when GPU timing is unreliable.
 
 In Intro 01 on the Ubuntu rig, the exported series contained one 137,438,953,472 ns reading and 186 sentinels. The reader showed the warning, and the overlay kept the frame peak at 33.1 ms, the main thread at 16.9 ms, and the render thread at 28.1 ms. The same package on Windows 11 showed a 12.7 ms peak among GPU readings received in the final five seconds. These are display checks on two recordings. They do not measure overhead.
+
+## Check manual investigation controls
+
+For [#101](https://github.com/SEARATS/Sounding/issues/101), run the following with the same package and test binaries. Check the [field and shortcut reference](guides/user-guide.md#name-a-recording-and-mark-phases) and [acceptance cases](design/investigation-tasks.md#139--task-221d--tabbed-navigation-and-investigation-controls).
+
+```powershell
+dotnet $tests --investigation
+dotnet $tests --panel
+dotnet $tests --views
+dotnet $tests --mission
+```
+
+Expect separate name lifetimes, previews matching both output formats, shortening without metadata loss, skipped and failed writes, pinned End targets, and confirmed takeover. The panel fixture checks configured letters, conflicts, and independent disabling. The view fixture checks the four shared refreshes per second. The mission fixture keeps the raw reading when two briefings report the same paused time.
+
+1. On each rig, verify real text entry and check that holding a shortcut, editing text, or switching focus cannot insert a second boundary. Disable detection, type an override, and inspect it in a saved recording. Enable detection again while idle. Use a 30-second checkpoint and verify the first attempt locks the previewed path.
+2. While recording continuously, visit the editor, return without saving, and start a campaign mission. Compare the displayed title with its briefing. Prepare a nested phase and separate notes. Hide the panel, reopen it, and use the [transfer procedure](#check-window-close-transfer-and-recovery) to open the phase in Pop-Out and close it back in the game. Check the label, category, active stack, and both notes. Repeat transfers in freeze-on-hitch mode.
+3. Arm a continuous recording, begin a phase with the panel closed, and load Intro 01. Pause after the clock advances. Return to the menu and load Intro 02 without stopping. Compare the second briefing with the first paused clock. When identical, expect **Waiting for clock** until fresh evidence or play. Check the new segment, unchanged phase, and resumed clock. Close the phase, stop, export, and compare the recording with the preview and transitions. Run strict validation and reopen the checkpoint.
 
 ## Check the in-game views
 

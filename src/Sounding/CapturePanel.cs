@@ -6,13 +6,14 @@ namespace Sounding
     internal enum ViewCommand
     {
         None, Panel, Overlay, Indicator, Place, Reset, Budget, Arm, Mark, Freeze, Stop, Cancel,
-        Previous, Next, Worst, Latest, Export, Finish, Takeover, Dismiss, Confirm, Retry, Mode, Discard,
+        Previous, Next, Worst, Latest, Export, Finish, Takeover, Dismiss, Confirm, Retry, Mode,
+        CaptureTab, PhasesTab, BeginPhase, EndPhase, Detection, Discard,
         ClosePanel, CloseOverlay, CloseIndicator
     }
 
     // A visible control names the recording it was painted for. Apply its command in LateUpdate,
     // after checking focus and Keel's current input gate, never from inside a Noesis event.
-    internal sealed class CapturePanel
+    internal sealed partial class CapturePanel
     {
         internal readonly CaptureViews Views = new CaptureViews(256);
         private readonly CaptureWriter writer;
@@ -87,7 +88,7 @@ namespace Sounding
             Guid id = Identity(session);
             if (id != Target)
             {
-                if (Target != Guid.Empty) Scenario = "";
+                SyncDescriptions(session);
                 Target = id;
                 Message = "";
             }
@@ -148,7 +149,7 @@ namespace Sounding
         }
 
         internal void Apply(ViewCommand command, Guid target, StartupSession startup, StartupGate gate,
-            string exportRoot)
+            string exportRoot, string? pinnedEnd = null)
         {
             if (gate != StartupGate.Ready) return;
             var session = startup.Captures;
@@ -229,7 +230,16 @@ namespace Sounding
                 case ViewCommand.Retry:
                     if (session.State == CaptureState.Closing) session.RetryCleanup();
                     return;
-                case ViewCommand.Mark: session.Mark(); return;
+                case ViewCommand.CaptureTab: PhasesTab = false; return;
+                case ViewCommand.PhasesTab: PhasesTab = true; return;
+                case ViewCommand.Detection:
+                    if (!session.External && session.State == CaptureState.Idle) session.ToggleDetection();
+                    return;
+                case ViewCommand.BeginPhase:
+                case ViewCommand.EndPhase:
+                case ViewCommand.Mark:
+                    Investigate(command, session, false, pinnedEnd);
+                    return;
                 case ViewCommand.Freeze: session.Freeze(); return;
                 case ViewCommand.Stop: session.Stop(); return;
             }
@@ -241,7 +251,7 @@ namespace Sounding
                 case ViewCommand.Finish: session.Finish(target); return;
                 case ViewCommand.Export:
                     if (session.External || session.State != CaptureState.Frozen || export != null || frozen.PublishedPath != null) return;
-                    if (!string.IsNullOrWhiteSpace(Scenario) && !ScenarioContext.SafeTitle(Scenario))
+                    if (session.DescriptionError != null || !string.IsNullOrWhiteSpace(Scenario) && !ScenarioContext.SafeTitle(Scenario))
                     {
                         Message = "Choose a short scenario description without paths or identifying information.";
                         return;

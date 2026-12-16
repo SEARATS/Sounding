@@ -95,6 +95,17 @@ internal static class MissionFixture
         for (int i = 0; i < 10000; i++) Pulse(0.04 + i * 0.02, 1);
         long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
         Require(reads == before + 10000 && bytes == 0, $"Mission path allocated {bytes} bytes or read more than once.");
+        Pulse(201, 0);
+        SceneManager.Switch(false);
+        Pulse(0, 0);
+        SceneManager.Switch(true);
+        Pulse(201, 0);
+        Pulse(201, 0);
+        Require(Last().AwaitingClock && Last().Seconds == 201 && Last().Status == MissionStatus.Paused,
+            "A repeated briefing value was lost or presented as a fresh mission clock.");
+        Pulse(0, 0);
+        Pulse(0, 0);
+        Require(!Last().AwaitingClock && Last().Seconds == 0, "A fresh briefing clock stayed hidden.");
         session.Stop();
         Require(!SceneManager.Subscribed && session.Frozen!.ScriptsHash == MissionBinding.QualifiedHash,
             "Missing build identity or scene listener still active.");

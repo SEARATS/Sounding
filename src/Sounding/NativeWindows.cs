@@ -51,7 +51,10 @@ namespace Sounding
             SceneManager.sceneUnloaded += SceneUnloaded;
         }
 
-        internal string? Scenario => panel?.Detached == false ? panel.Scenario : null;
+        internal bool Editing => Current(panel)?.Editing == true;
+        internal string? PaintedPhase => Current(panel)?.PaintedPhase;
+        internal void ReadEdits(CapturePanel model, CaptureSession session) =>
+            Current(panel)?.ReadEdits(model, session);
 
         internal void Paint(CapturePanel model, CaptureSession session, CaptureView due)
         {
@@ -108,9 +111,8 @@ namespace Sounding
             if (overlay?.Detached == false) ViewContent.Overlay(overlay, model);
             if (panel?.Detached == false)
             {
-                if (panel.PreviousTarget != Guid.Empty && panel.PreviousTarget != panel.Target)
-                    panel.Element<TextBox>("Scenario").Text = model.Scenario;
-                else model.Scenario = panel.Scenario;
+                panel.SetFields(model);
+                panel.Element<ScrollViewer>("Details").MaxHeight = Math.Max(180, Math.Min(540, bounds.ActualHeight - 370));
                 ViewContent.Panel(panel, model, session);
             }
 
@@ -131,7 +133,7 @@ namespace Sounding
                 {
                     surface = new Surface(view, placement, queue, owners);
                     surface.InitializePosition(bounds);
-                    if (view == CaptureView.Panel) surface.Element<TextBox>("Scenario").Text = model.Scenario;
+                    if (view == CaptureView.Panel) surface.SetFields(model);
                     if (host != null)
                     {
                         // Supply an item and template to both hosts. A raw UIElement is
@@ -148,7 +150,6 @@ namespace Sounding
                         fallback!.Children.Add(surface.Window);
                     }
                 }
-                surface.PreviousTarget = surface.Target;
                 surface.Target = CapturePanel.Identity(session);
                 surface.Show(model.Placing, bounds, IsAway(surface));
             }
@@ -272,7 +273,7 @@ namespace Sounding
     {
         internal readonly Window Window;
         internal object Item { get; private set; }
-        internal Guid Target, PreviousTarget, ConfirmationId;
+        internal Guid Target, ConfirmationId;
         private readonly FrameworkElement root;
         private readonly ViewPlacement placement;
         private float hostWidth, hostHeight, windowHeight;
@@ -281,7 +282,13 @@ namespace Sounding
         private Action<ViewCommand, Guid>? queue;
         private readonly Button?[] buttons = new Button?[(int)ViewCommand.Discard + 1];
         private readonly Dictionary<string, object> named = new Dictionary<string, object>();
-        private readonly TextBox? scenario;
+        private readonly TextBox[]? fields;
+        private bool painting;
+        private int changed;
+        private string[]? edits;
+        internal string? PaintedPhase { get; set; }
+        private static readonly string[] FieldNames =
+            { "SessionName", "CaptureName", "Scenario", "PhaseLabel", "PhaseCategory", "PhaseNote", "ClosingNote" };
         private readonly PlacementOwners owners;
         private bool visible, away, presented;
         internal bool Retired => queue == null;
@@ -321,7 +328,13 @@ namespace Sounding
             Window.Dragged += DragStarted;
             if (kind == CaptureView.Panel)
             {
-                scenario = Element<TextBox>("Scenario");
+                fields = new TextBox[FieldNames.Length];
+                edits = new string[FieldNames.Length];
+                for (int i = 0; i < fields.Length; i++)
+                {
+                    fields[i] = Element<TextBox>(FieldNames[i]);
+                    fields[i].TextChanged += Edited;
+                }
                 for (int i = 1; i < buttons.Length; i++)
                 {
                     var button = Element<Button>(((ViewCommand)i).ToString());
@@ -373,7 +386,12 @@ namespace Sounding
             next.homePosition = homePosition;
             (next.Window.X, next.Window.Y) = homePosition;
             next.Position();
-            if (next.scenario != null) next.scenario.Text = model.Scenario;
+            // Transfer even edits raised after the previous LateUpdate. The
+            // detached visual tree may already be unusable at the next one.
+            next.edits = edits;
+            next.changed = changed;
+            next.PaintedPhase = PaintedPhase;
+            next.SetFields(model);
             next.Window.IsHitTestVisible = next.Window.Draggable = kind == CaptureView.Panel || model.Placing;
             Abandon();
             return next;
@@ -394,7 +412,58 @@ namespace Sounding
             return (T)value;
         }
 
-        internal string Scenario => scenario!.Text;
+        internal bool Editing
+        {
+            get
+            {
+                if (Detached || !visible || fields == null) return false;
+                foreach (var field in fields) if (field.IsKeyboardFocusWithin) return true;
+                return false;
+            }
+        }
+
+        private void Edited(object sender, RoutedEventArgs args)
+        {
+            if (painting || Detached || queue == null || fields == null) return;
+            for (int i = 0; i < fields.Length; i++)
+            {
+                if (fields[i] != sender as TextBox) continue;
+                edits![i] = fields[i].Text;
+                changed |= 1 << i;
+                break;
+            }
+        }
+
+        // Changes are delivered independently of the shared 4 Hz paint clock.
+        internal void ReadEdits(CapturePanel model, CaptureSession session)
+        {
+            if (changed == 0 || fields == null) return;
+            for (int i = 0; i < fields.Length; i++)
+                if ((changed & (1 << i)) != 0) model.Edit(session, Target, FieldNames[i], edits![i]);
+            changed = 0;
+        }
+
+        internal void SetFields(CapturePanel model)
+        {
+            if (fields == null) return;
+            painting = true;
+            try
+            {
+                Set(0, model.SessionText);
+                Set(1, model.CaptureText);
+                Set(2, model.Scenario);
+                Set(3, model.PhaseLabel);
+                Set(4, model.PhaseCategory);
+                Set(5, model.PhaseNote);
+                Set(6, model.ClosingNote);
+            }
+            finally { painting = false; }
+            void Set(int i, string value)
+            {
+                if (fields[i].Text != value) fields[i].Text = value;
+            }
+        }
+
         internal void Label(string name, string text) => Element<TextBlock>(name).Text = text;
         internal void Enable(ViewCommand command, bool enabled, string? reason = null)
         {
@@ -547,6 +616,8 @@ namespace Sounding
             Window.Dragged -= DragStarted;
             if (dragHeader?.IsMouseCaptured == true) dragHeader.ReleaseMouseCapture();
             UnhookDrag();
+            if (fields != null)
+                foreach (var field in fields) field.TextChanged -= Edited;
             foreach (var button in buttons)
                 if (button != null) button.Click -= Click;
         }

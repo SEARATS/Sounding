@@ -59,6 +59,9 @@
     <Compile Include="../../src/Sounding/CaptureReader.cs" Link="CaptureReader.cs" />
     <Compile Include="../../src/Sounding/CaptureCsv.cs" Link="CaptureCsv.cs" />
     <Compile Include="../../src/Sounding/CaptureViews.cs" Link="CaptureViews.cs" />
+    <Compile Include="../../src/Sounding/RecordingText.cs" Link="RecordingText.cs" />
+    <Compile Include="../../src/Sounding/InvestigationControls.cs" Link="InvestigationControls.cs" />
+    <Compile Include="../../src/Sounding/RecordingDescriptions.cs" Link="RecordingDescriptions.cs" />
     <Compile Include="../../src/Sounding/CapturePanel.cs" Link="CapturePanel.cs" />
     <Compile Include="../../src/Sounding/ViewPlacement.cs" Link="ViewPlacement.cs" />
     <EmbeddedResource Include="../../src/Sounding/Views/*.xaml" LogicalName="Sounding.%(Filename).xaml" />
