@@ -17,7 +17,61 @@ namespace Sounding
         internal readonly string Command;
         internal readonly string? SessionName, Name, ControllerName, Scenario, Label, Category, Note;
         internal readonly string? Invalid;
-        internal bool Observer => Command == "status" || Command == "capabilities";
+        internal readonly OriginalOperation? Original;
+        internal bool Observer => Command == "status" || Command == "capabilities" || Command == "recover";
+
+        // Automatic retries resubmit the immutable file, including its original deadline,
+        // parameters, target, revision, and any compatible additional fields.
+        internal bool SameContents(ControlRequest other) => Bytes.AsSpan().SequenceEqual(other.Bytes);
+
+        internal sealed class OriginalOperation
+        {
+            private readonly JsonElement fields;
+            internal readonly Guid Request;
+            internal readonly Guid? Capture;
+            internal readonly string Command;
+            internal readonly long Sequence;
+            internal readonly DateTimeOffset Expires;
+
+            internal OriginalOperation(JsonElement value, Guid query)
+            {
+                fields = value.Clone();
+                int count = 0;
+                foreach (var field in fields.EnumerateObject()) count++;
+                if (count != 5) throw new FormatException();
+                Request = Identifier(fields, "request_guid");
+                Command = fields.GetProperty("command").GetString() ?? throw new FormatException();
+                Sequence = fields.GetProperty("sequence").GetInt64();
+                Expires = Timestamp(fields, "expires_at");
+                if (fields.GetProperty("capture_guid").ValueKind != JsonValueKind.Null)
+                    Capture = Identifier(fields, "capture_guid");
+                if (Request == query || Sequence <= 0 || (Command == "start") == Capture.HasValue ||
+                    (Command != "start" && Command != "mark" && Command != "stop" && Command != "finish"))
+                    throw new FormatException();
+            }
+
+            internal bool Matches(ControlRequest original, Guid controller) =>
+                Request == original.Request && Sequence == original.Sequence && Command == original.Command &&
+                Capture == original.Capture && Expires == original.Expires && controller == original.Controller;
+
+            internal void Write(Utf8JsonWriter json) => fields.WriteTo(json);
+        }
+
+        private static Guid Identifier(JsonElement value, string key)
+        {
+            var id = value.GetProperty(key).GetGuid();
+            return id != Guid.Empty ? id : throw new FormatException();
+        }
+
+        private static DateTimeOffset Timestamp(JsonElement root, string key)
+        {
+            var value = root.GetProperty(key);
+            string text = value.GetString() ?? "";
+            if (!text.EndsWith("Z", StringComparison.Ordinal) && !(text.Length >= 22 &&
+                (text[text.Length - 6] == '+' || text[text.Length - 6] == '-') && text[text.Length - 3] == ':'))
+                throw new FormatException();
+            return value.GetDateTimeOffset();
+        }
 
         internal static ControlRequest? Parse(byte[] bytes, DateTimeOffset received)
         {
@@ -40,36 +94,37 @@ namespace Sounding
             var keys = new HashSet<string>();
             foreach (var property in root.EnumerateObject())
                 if (!keys.Add(property.Name)) throw new FormatException();
-            if (keys.Count != 12 || root.GetProperty("file_type").GetString() != "sounding.external_control.request" ||
-                root.GetProperty("schema_version").GetString() != "1.0") throw new FormatException();
+            if (root.GetProperty("file_type").GetString() != "sounding.external_control.request")
+                throw new FormatException();
+            string? schema = root.GetProperty("schema_version").GetString();
+            if (schema == null || !schema.StartsWith("1.", StringComparison.Ordinal) ||
+                !int.TryParse(schema.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out int minor))
+                throw new FormatException();
 
-            Guid Id(string key)
-            {
-                var id = root.GetProperty(key).GetGuid();
-                return id != Guid.Empty ? id : throw new FormatException();
-            }
-            DateTimeOffset Timestamp(string key)
-            {
-                var value = root.GetProperty(key);
-                string text = value.GetString() ?? "";
-                if (!text.EndsWith("Z", StringComparison.Ordinal) && !(text.Length >= 22 &&
-                    (text[text.Length - 6] == '+' || text[text.Length - 6] == '-') && text[text.Length - 3] == ':'))
-                    throw new FormatException();
-                return value.GetDateTimeOffset();
-            }
-
-            Request = Id("request_guid");
-            Session = Id("session_guid");
-            Controller = Id("controller_guid");
-            if (root.GetProperty("capture_guid").ValueKind != JsonValueKind.Null) Capture = Id("capture_guid");
+            Request = Identifier(root, "request_guid");
+            Session = Identifier(root, "session_guid");
+            Controller = Identifier(root, "controller_guid");
+            if (root.GetProperty("capture_guid").ValueKind != JsonValueKind.Null) Capture = Identifier(root, "capture_guid");
             Sequence = root.GetProperty("sequence").GetInt64();
-            var expected = root.GetProperty("expected_state_revision");
-            if (expected.ValueKind != JsonValueKind.Null) Expected = expected.GetInt64();
             Command = root.GetProperty("command").GetString() ?? throw new FormatException();
-            Created = Timestamp("created_at");
-            Expires = Timestamp("expires_at");
-            var parameters = root.GetProperty("parameters");
+            JsonElement parameters;
+            try
+            {
+                var expected = root.GetProperty("expected_state_revision");
+                if (expected.ValueKind != JsonValueKind.Null) Expected = expected.GetInt64();
+                Created = Timestamp(root, "created_at");
+                Expires = Timestamp(root, "expires_at");
+                parameters = root.GetProperty("parameters");
+                if (Command == "recover") Original = new OriginalOperation(root.GetProperty("original_request"), Request);
+            }
+            catch (Exception error) when (error is KeyNotFoundException || error is InvalidOperationException ||
+                error is FormatException)
+            {
+                Invalid = "invalid_parameters";
+                return;
+            }
             if (parameters.ValueKind != JsonValueKind.Object || Expires <= Created ||
+                minor == 0 && keys.Count != (Original == null ? 12 : 13) ||
                 Observer == Expected.HasValue || (Observer || Command == "start") && Capture.HasValue)
             {
                 Invalid = "invalid_parameters";
@@ -117,7 +172,7 @@ namespace Sounding
                         Category = Text("category", 32);
                         Note = Text("note", 256, true);
                         break;
-                    case "stop": case "finish": case "status": case "capabilities": break;
+                    case "stop": case "finish": case "status": case "capabilities": case "recover": break;
                     default: Invalid = "unknown_command"; return;
                 }
                 if (keys.Count != 0) Invalid = "invalid_parameters";

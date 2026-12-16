@@ -8,13 +8,16 @@ namespace Sounding
     internal enum ControlResult { Published, Busy, Inaccessible, Protected, Retry }
 
     // Used serially by the publication worker, then by teardown once the last operation has finished.
-    internal sealed class ControlDirectory : IDisposable
+    internal sealed partial class ControlDirectory : IDisposable
     {
         private readonly string root;
         private FileStream? lease;
         private byte[]? published;
         private string path = "";
+        private ControlRequest? polled;
+        private ControlFile.Stamp inspected;
         internal bool Owned => lease != null;
+        internal string? SlotNotice { get; private set; }
 
         internal ControlDirectory(string bepInExRoot) => root = bepInExRoot;
 
@@ -114,46 +117,78 @@ namespace Sounding
 
         internal ControlRequest? Poll()
         {
-            if (!Owned || !File.Exists(Slot)) return null;
-            CheckFolders(false);
-            var bytes = Read(Slot);
-            if (bytes == null) return null;
-            var request = ControlRequest.Parse(bytes, DateTimeOffset.Now);
-            if (request == null || Entry(Responses, true) && Entry(Response(request.Request))) return null;
-            return request;
+            SlotNotice = null;
+            polled = null;
+            if (!Owned) return null;
+            try
+            {
+                if (!ControlFile.Exists(Slot)) return null;
+                CheckFolders(false);
+                if (!Entry(Slot)) return null;
+                using var file = new ControlFile(Slot);
+                byte[] bytes = file.Read();
+                var received = DateTimeOffset.Now;
+                var request = ControlRequest.Parse(bytes, received);
+                if (request != null)
+                {
+                    inspected = file.Identity;
+                    polled = request;
+                    return request;
+                }
+                if (RecognizableRequest(bytes)) Quarantine(file, received);
+                else SlotNotice = "External Control blocked. Back up Sounding/Control/request.json and check its format and version.";
+            }
+            catch (Exception error) when (FileProblem(error))
+            {
+                SlotNotice = "External Control blocked. Close writers, back up Sounding/Control/request.json, and check casing and permissions.";
+            }
+            return null;
         }
 
         internal void Release(ControlRequest request)
         {
+            if (!Owned || polled != request) throw new InvalidDataException();
             CheckFolders(false);
-            var current = Read(Slot);
-            if (current == null || !current.SequenceEqual(request.Bytes)) throw new InvalidDataException();
-            File.Delete(Slot);
+            if (!Entry(Slot)) throw new InvalidDataException();
+            using var file = new ControlFile(Slot);
+            if (!file.Identity.Matches(inspected) || !file.Read().SequenceEqual(request.Bytes))
+                throw new InvalidDataException();
+            file.Delete();
+            polled = null;
+        }
+
+        internal byte[]? ReadReply(Guid id)
+        {
+            if (!Owned) throw new InvalidOperationException();
+            CheckFolders(false);
+            if (!Entry(Responses, true)) return null;
+            string response = Response(id);
+            if (!Entry(response)) return null;
+            try
+            {
+                using var file = new ControlFile(response, readOnly: true);
+                return file.Read();
+            }
+            catch (FileNotFoundException) { return null; } // The client can consume a reply between discovery and open.
         }
 
         internal void Reply(Guid id, byte[] bytes)
         {
-            CheckFolders(false);
+            bool AlreadyPublished()
+            {
+                var existing = ReadReply(id);
+                if (existing == null) return false;
+                if (!bytes.SequenceEqual(existing)) throw new InvalidDataException("The existing reply differs.");
+                return true;
+            }
+
+            if (AlreadyPublished()) return;
             if (!Entry(Responses, true)) Directory.CreateDirectory(Responses);
             if (!Entry(Responses, true)) throw new DirectoryNotFoundException();
             string destination = Response(id);
-            if (Entry(destination)) throw new InvalidDataException();
             string temp = Resolve(root, "Sounding/Control/Responses/" + Guid.NewGuid().ToString("N") + ".tmp");
-            var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            try
-            {
-                using (file)
-                {
-                    file.Write(bytes, 0, bytes.Length);
-                    file.Flush(true);
-                }
-                File.Move(temp, destination);
-            }
-            catch
-            {
-                File.Delete(temp);
-                throw;
-            }
+            try { ControlFile.Publish(temp, destination, bytes); }
+            catch (IOException) { if (!AlreadyPublished()) throw; }
         }
 
         internal ControlResult Publish(byte[] bytes)
@@ -221,6 +256,9 @@ namespace Sounding
             if (lease == null) return;
             try
             {
+                temporaries.Dispose();
+                replies.Dispose();
+                evidence.Dispose();
                 if (published == null) return;
                 CheckFolders(false);
                 var bytes = Read();

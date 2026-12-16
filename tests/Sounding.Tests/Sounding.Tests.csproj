@@ -21,6 +21,7 @@
     <Compile Include="../../src/Sounding/HistoryRing.cs" Link="HistoryRing.cs" />
     <Compile Include="../../src/Sounding/SessionClock.cs" Link="SessionClock.cs" />
     <Compile Include="../../src/Sounding/ControlSnapshot.cs" Link="ControlSnapshot.cs" />
+    <Compile Include="../../src/Sounding/ControlHousekeeping.cs" Link="ControlHousekeeping.cs" />
     <Compile Include="../../src/Sounding/ControlDirectory.cs" Link="ControlDirectory.cs" />
     <Compile Include="../../src/Sounding/ControlRequest.cs" Link="ControlRequest.cs" />
     <Compile Include="../../src/Sounding/ControlReply.cs" Link="ControlReply.cs" />
