@@ -4,14 +4,14 @@ Sounding is an optional Keel companion. [Milestone 1](verification/milestone-1.m
 
 ## Build order
 
-| Milestone | Phases | Tasks | Exit evidence |
+| Milestone | Phases | Build tasks | Exit evidence |
 |---|---:|---:|---|
 | 1 · Capture a trustworthy retail baseline | 5 | 15 | A reopened retail capture from each rig |
 | 2 · Run repeatable captures without opening the panel | 5 | 31 | Two recordings per rig, verified CLI and package, replay, and interruption recovery |
 | 3 · Find a costly mod and trace its methods | 6 | 20 | Blind attribution, UI matrix, I/O stress, two investigation decisions, and the preview PDF |
 | 4 · Qualify memory investigations and release v1 | 5 | 19 | Three illustrated PDFs, full qualification, and matching release packages |
 
-The plan has **21 phases and 85 tasks**. Project #3 also holds four milestone trackers. Evidence **Both** requires offline and retail results. Use the linked criteria for the required environments. [Preview schedule and guide owners](preview-schedule.md)
+The plan has **21 phases and 85 build tasks**. Project #3 also holds four milestone trackers and [five Milestone 2 documentation tasks](#milestone-2-code-documentation). Evidence **Both** requires offline and retail results. Use the linked criteria for the required environments. [Preview schedule and guide owners](preview-schedule.md)
 
 ## Working from a task issue
 
@@ -90,6 +90,20 @@ To enable delivery, create an incoming webhook in the intended Discord channel a
 ## Milestone 2 · Run repeatable captures without opening the panel
 
 [#23](https://github.com/SEARATS/Sounding/issues/23) tracks one shared recorder from the Keel prerequisite through unattended qualification. Start each dependent task from its merged prerequisite. The first two tasks have no letter suffix. Preserve #25 as 2.1a. Follow the [version policy](design/recording-tasks.md) for subsequent builds. [External Control](design/external-control.md) · [Commands](design/controls.md) · [File formats](design/storage.md) · [Command ownership](design/client-tasks.md#142--phase-222-task-split-command-assignments-and-order)
+
+### Milestone 2 code documentation
+
+Apply the [standard](code-documentation.md) to new and changed code as each feature lands. These five tasks belong directly to [#23](https://github.com/SEARATS/Sounding/issues/23). Each has a separate PR and offline evidence. They leave the 31 numbered build tasks and their product versions unchanged.
+
+| When | Task and baseline scope |
+|---|---|
+| Before #104 | [#149](https://github.com/SEARATS/Sounding/issues/149) · Establish the standard, review five build and project files, and verify the solution build, XML warnings, and Workshop contents. |
+| After #105, before #106 | [#150](https://github.com/SEARATS/Sounding/issues/150) · Review External Control, replay, identity, and naming (20 files). Check the client contracts against the implementation. |
+| After #109, before #110 | [#151](https://github.com/SEARATS/Sounding/issues/151) · Review storage, publication, validation, checkpoints, and recovery (33 files). |
+| After #113, before #33 | [#152](https://github.com/SEARATS/Sounding/issues/152) · Review recorder lifecycle, sampling, statistics, phases, annotations, and views (69 files). |
+| After #35, before closing #23 | [#153](https://github.com/SEARATS/Sounding/issues/153) · Audit the full tree for omissions and stale claims, check the test runner, and record the disposition of the owner-managed workflow. |
+
+The issue checklists start from [the merge of #148](https://github.com/SEARATS/Sounding/pull/148). Reconcile each list with main at pickup. Review related production files and fixtures together. Check for unintended behavior changes using the [planned tests](verification/planned-tests.md#milestone-2-code-documentation), and record exceptions in the final audit.
 
 ### 2.1 · Implement the External Control protocol
 

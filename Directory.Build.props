@@ -1,8 +1,17 @@
+<!--
+  Sounding · Shared build settings
+
+  Purpose
+    Keep the plugin and offline fixtures on the same version and XML settings.
+  Responsibilities
+    Supply the product version, control revision metadata, and enable XML checks.
+-->
 <Project>
   <PropertyGroup>
     <!-- Shared by assembly metadata and the generated product version constant. -->
     <Version>0.2.17.1</Version>
-    <!-- Keep Git metadata out of the build. Record the revision with the test evidence. -->
+    <!-- Disable automatic source control queries. Record the revision with the test evidence. -->
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 </Project>

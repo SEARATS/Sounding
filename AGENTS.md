@@ -10,6 +10,10 @@ These instructions apply to people and agents building or testing Sounding.
 
 For documentation-only changes, verify changed links and task references, and run `git diff --check`.
 
+## Code documentation
+
+Follow the [code documentation standard](docs/code-documentation.md) for new and changed code. Keep a dedicated file header, give integration methods full XML contracts, and summarize other methods, including private helpers and tests. Explain only the decisions and declarations a reader could easily misunderstand. Check the comments against the implementation and review new XML warnings. Use the [scheduled passes](docs/implementation-plan.md#milestone-2-code-documentation) for the remaining files.
+
 ## Pull requests
 
 Open one pull request per implementation task. Use a task branch, link the task issue in the PR, and include its acceptance evidence. Start dependent tasks from the merged prerequisite. Use the parent phase issue to track the combined deliverable and its verification.
