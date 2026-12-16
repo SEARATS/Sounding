@@ -10,6 +10,7 @@ namespace Sounding
     // must never change a pending snapshot or the reply retained for a Begin.
     internal readonly struct PhaseStart
     {
+        internal readonly int Number;
         internal readonly string Id;
         internal readonly string? ParentId;
         internal readonly int Depth;
@@ -17,6 +18,7 @@ namespace Sounding
 
         internal PhaseStart(int number, string? parentId, int depth, Bookmark marker)
         {
+            Number = number;
             Id = "P" + number.ToString("D4", CultureInfo.InvariantCulture);
             ParentId = parentId;
             Depth = depth;
@@ -35,7 +37,19 @@ namespace Sounding
         internal PhaseState State => End.HasValue ? PhaseState.Completed :
             Cutoff.HasValue ? PhaseState.Truncated : PhaseState.Active;
 
-        internal InvestigationPhase(PhaseStart start) => Start = start;
+        internal readonly int Parent;
+        internal readonly PhaseTotals Own = new PhaseTotals();
+        internal readonly CoverageEdge Opening;
+        internal CoverageEdge Closing;
+        internal int LastDescendant, Run;
+        internal CompletedRanks InclusiveRanks, ExclusiveRanks;
+
+        internal InvestigationPhase(PhaseStart start, int parent, CoverageEdge opening)
+        {
+            Start = start;
+            Parent = parent;
+            Opening = opening;
+        }
 
         internal void Complete(Bookmark marker)
         {
@@ -58,7 +72,50 @@ namespace Sounding
     {
         internal const int Capacity = 256;
         internal const int DepthLimit = 8;
+        private readonly CaptureHistory history;
         private InvestigationPhase[]? records;
+        private InvestigationPhase? beforeChange;
+        private long? changedAt;
+        private NextInterval? next;
+        private ulong[]? scratch;
+
+        internal PhaseHistory(CaptureHistory history) => this.history = history;
+
+        // A tick belongs to the scope in effect immediately before all its
+        // boundaries, independent of the order in which the callbacks arrive.
+        private CoverageEdge Boundary(long ticks)
+        {
+            if (changedAt != ticks)
+            {
+                changedAt = ticks;
+                beforeChange = Active;
+            }
+            return new CoverageEdge(ticks, history.TotalTicks, next ??= new NextInterval());
+        }
+
+        private InvestigationPhase? Owner(long ticks) => changedAt == ticks ? beforeChange : Active;
+
+        internal int Frame(long start, long end, ulong duration, ulong frequency, bool hitch)
+        {
+            var owner = Owner(end);
+            if (next != null)
+            {
+                next.Owner = owner?.Start.Number ?? 0;
+                next.Start = start;
+                next.End = end;
+                next = null;
+            }
+            if (owner == null) return 0;
+            owner.Own.Frames.Add(duration, frequency, hitch);
+            return owner.Start.Number;
+        }
+
+        internal void Memory(long ticks, long segment, in MemoryCounters values)
+        {
+            var owner = Owner(ticks);
+            if (owner != null) owner.Own.Observe(ticks, segment, owner.Run, values);
+        }
+
         private readonly int[] stack = new int[DepthLimit];
         internal int Count { get; private set; }
         internal int Depth { get; private set; }
@@ -89,7 +146,7 @@ namespace Sounding
         {
             records ??= new InvestigationPhase[Capacity];
             var start = new PhaseStart(Count + 1, Active?.Start.Id, Depth + 1, marker);
-            records[Count] = new InvestigationPhase(start);
+            records[Count] = new InvestigationPhase(start, Active?.Start.Number ?? 0, Boundary(marker.Ticks));
             stack[Depth] = Count;
             Depth++;
             Count++;
@@ -100,14 +157,34 @@ namespace Sounding
         {
             var current = Active!;
             current.Complete(marker);
-            Depth--;
+            Close(current, marker.Ticks);
             return current.Start;
         }
 
         internal void Truncate(long ticks, long segment, CaptureCompletion reason)
         {
-            while (Depth != 0)
-                this[stack[--Depth]].Truncate(ticks, segment, reason);
+            while (Active is InvestigationPhase current)
+            {
+                current.Truncate(ticks, segment, reason);
+                Close(current, ticks);
+            }
+        }
+
+        private void Close(InvestigationPhase current, long ticks)
+        {
+            current.Closing = Boundary(ticks);
+            current.LastDescendant = Count;
+            Depth--;
+            if (Active is InvestigationPhase parent && ticks > current.Start.Marker.Ticks) parent.Run++;
+
+            // Only the three ranks and their adjacent values survive the raw ring.
+            int first = current.Start.Number;
+            var frames = history.Frames;
+            if (frames.Count == 0) return;
+            var work = scratch ??= new ulong[CaptureHistory.FrameCapacity];
+            current.InclusiveRanks = CompletedRanks.Read(frames, work, first, Count, current.Start.Marker.Ticks);
+            current.ExclusiveRanks = first == Count ? current.InclusiveRanks :
+                CompletedRanks.Read(frames, work, first, first, current.Start.Marker.Ticks);
         }
 
         internal PhaseStart[] Snapshot()

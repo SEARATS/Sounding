@@ -6,7 +6,7 @@ namespace Sounding
 
     internal readonly struct FrameRecord
     {
-        internal FrameRecord(CaptureSegment segment, long number, long start, long end, bool hitch, MissionReading mission, FrameCounters counters)
+        internal FrameRecord(CaptureSegment segment, long number, long start, long end, bool hitch, MissionReading mission, FrameCounters counters, int phase = 0)
         {
             Segment = segment;
             Number = number;
@@ -15,8 +15,10 @@ namespace Sounding
             IsHitch = hitch;
             Mission = mission;
             Counters = counters;
+            Phase = phase;
         }
 
+        internal int Phase { get; }
         internal CaptureSegment Segment { get; }
         internal long Number { get; }
         internal long StartTicks { get; }
@@ -56,8 +58,14 @@ namespace Sounding
     internal sealed class CaptureHistory
     {
         internal string? SessionName, CaptureName, Scenario;
-        internal long Hitches { get; private set; }
-        internal readonly PhaseHistory Phases = new PhaseHistory();
+        internal long Hitches => Measurements.Totals.Frames.Hitches;
+        internal readonly PhaseHistory Phases;
+
+        internal PhaseSnapshot Statistics(long cutoffTicks)
+        {
+            if (cutoffTicks < lastObservation) throw new ArgumentOutOfRangeException(nameof(cutoffTicks));
+            return new PhaseSnapshot(this, frequency, cutoffTicks, segment.Number);
+        }
         internal readonly HistoryRing<Bookmark> Bookmarks = new HistoryRing<Bookmark>(512);
 
         internal Bookmark Bookmark(long now, long frequency, string? label = null, string? category = null,
@@ -97,9 +105,9 @@ namespace Sounding
         internal ScenarioContext LatestContext { get; private set; }
         internal long Transitions { get; private set; }
         internal long TotalFrames => frameNumber;
-        internal ulong TotalTicks { get; private set; }
-        internal ulong WorstTicks { get; private set; }
-        internal long AboveBudget { get; private set; }
+        internal ulong TotalTicks => Measurements.Totals.Frames.Ticks;
+        internal ulong WorstTicks => Measurements.Totals.Frames.Maximum;
+        internal long AboveBudget => Measurements.Totals.Frames.Above60;
         internal long TrimmedFrames { get; private set; }
 
         internal void ObserveContext(long ticks, ScenarioContext next)
@@ -162,6 +170,7 @@ namespace Sounding
         internal CaptureHistory(CaptureSegment segment, long frequency,
             RecordingMode mode = RecordingMode.FreezeOnHitch, ScenarioContext context = default)
         {
+            Phases = new PhaseHistory(this);
             Mode = mode;
             InitialContext = LatestContext = context;
             StartTicks = segment.StartTicks;
@@ -208,14 +217,20 @@ namespace Sounding
             }
             ulong duration = Distance(start, end);
             bool hitch = duration >= hitchTicks;
-            Measurements.Frame(duration, frequency, start != lastFrameEnd);
             if (start != lastFrameEnd)
+            {
+                Measurements.Discontinuities++;
                 continuousSince = start;
+            }
+            int owner = 0;
+            if (duration > 0)
+            {
+                Measurements.Totals.Frames.Add(duration, frequency, hitch);
+                if (Phases.Count != 0)
+                    owner = Phases.Frame(start, end, duration, frequency, hitch);
+            }
             lastFrameEnd = lastObservation = end;
             frameNumber++;
-            TotalTicks += duration;
-            WorstTicks = Math.Max(WorstTicks, duration);
-            if (duration > frequency / 60) AboveBudget++;
 
             ref TrendBucket bucket = ref BucketAt(end);
             bucket.FrameCount++;
@@ -224,7 +239,6 @@ namespace Sounding
             if (hitch)
             {
                 bucket.Hitches++;
-                Hitches++;
                 markers.Append(new CaptureMarker(segment, end, MarkerKind.Hitch, markers.Overwritten + markers.Count,
                     current: LatestContext, frame: frameNumber, start: start, mission: mission));
             }
@@ -238,7 +252,7 @@ namespace Sounding
                 return hitch;
             }
             frames.Append(new FrameRecord(segment, frameNumber, start, end, hitch, mission,
-                counters == null ? default : new FrameCounters(counters)));
+                counters == null ? default : new FrameCounters(counters), owner));
             Measurements.Counters(end, frames.Newest.Counters);
             if (firstHitch)
                 SetTrigger(end, CaptureTrigger.Hitch);
@@ -311,7 +325,8 @@ namespace Sounding
             if (!MemorySampleDue(ticks))
                 return;
             lastMemoryTick = lastObservation = ticks;
-            Measurements.Memory(ticks, counters);
+            Measurements.Memory(ticks, segment.Number, counters);
+            Phases.Memory(ticks, segment.Number, counters);
             memory.Append(new MemorySample(segment, ticks, counters));
             long? managedUsedBytes = counters.GcUsed.Value;
             ref TrendBucket bucket = ref BucketAt(ticks);

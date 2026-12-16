@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+
+namespace Sounding
+{
+    // Several boundaries can fall inside the same frame. One write on arrival
+    // resolves the coverage at all such edges, without splitting the observation.
+    internal sealed class NextInterval
+    {
+        internal int Owner;
+        internal long Start;
+        internal long? End;
+    }
+
+    internal readonly struct CoverageEdge
+    {
+        private readonly long ticks;
+        private readonly ulong observed;
+        private readonly NextInterval next;
+
+        internal CoverageEdge(long ticks, ulong observed, NextInterval next)
+        {
+            this.ticks = ticks;
+            this.observed = observed;
+            this.next = next;
+        }
+
+        internal ulong Covered => observed + (next.End.HasValue && next.Start < ticks
+            ? unchecked((ulong)(ticks - next.Start)) : 0);
+        internal ulong? TiedFrame(int first, int last) => next.End == ticks && next.Owner >= first && next.Owner <= last
+            ? unchecked((ulong)(ticks - next.Start)) : (ulong?)null;
+    }
+
+    // A frame submitted after End can still have End's timestamp. There can be
+    // at most one positive interval ending there. Preserve the two neighbours
+    // around each new rank so this insertion never needs the original frames.
+    internal readonly struct CompletedRanks
+    {
+        private readonly struct Rank
+        {
+            private readonly ulong value, below, above;
+
+            internal Rank(ulong[] sorted, int count, int percent)
+            {
+                value = sorted[(count * percent - 1) / 100];
+                int index = ((count + 1) * percent - 1) / 100;
+                below = index == 0 ? 0 : sorted[index - 1];
+                above = index == count ? ulong.MaxValue : sorted[index];
+            }
+
+            internal ulong With(ulong? extra) => extra.HasValue ?
+                Math.Max(below, Math.Min(above, extra.Value)) : value;
+        }
+
+        private readonly Rank median, p95, p99;
+        private readonly int count;
+
+        private CompletedRanks(ulong[] sorted, int count)
+        {
+            this.count = count;
+            median = new Rank(sorted, count, 50);
+            p95 = new Rank(sorted, count, 95);
+            p99 = new Rank(sorted, count, 99);
+        }
+
+        internal static CompletedRanks Read(IHistoryView<FrameRecord> frames, ulong[] work,
+            int first, int last, long after)
+        {
+            int count = 0;
+            for (int i = frames.Count - 1; i >= 0; i--)
+            {
+                var frame = frames[i];
+                if (frame.EndTicks <= after) break;
+                if (frame.Phase >= first && frame.Phase <= last && frame.EndTicks > frame.StartTicks)
+                    work[count++] = unchecked((ulong)(frame.EndTicks - frame.StartTicks));
+            }
+            if (count == 0) return default;
+            Array.Sort(work, 0, count);
+            return new CompletedRanks(work, count);
+        }
+
+        internal FramePercentiles Result(long expected, ulong? extra = null)
+        {
+            if (expected == count) extra = null;
+            int size = count + (extra.HasValue ? 1 : 0);
+            if (size == 0) return default;
+            if (count == 0) return new FramePercentiles(1, expected == 1, extra!.Value, extra.Value, extra.Value);
+            return new FramePercentiles(size, size == expected, median.With(extra), p95.With(extra), p99.With(extra));
+        }
+    }
+
+    internal readonly struct PhaseSummary
+    {
+        internal readonly PhaseStart Start;
+        internal readonly Bookmark? End;
+        internal readonly long ThroughTicks, ThroughSegment;
+        internal readonly PhaseState State;
+        internal readonly CaptureCompletion? Cutoff;
+        internal readonly ScopeStatistics Inclusive, Exclusive;
+
+        internal PhaseSummary(InvestigationPhase phase, long through, long segment,
+            ScopeStatistics inclusive, ScopeStatistics exclusive)
+        {
+            Start = phase.Start;
+            End = phase.End;
+            State = phase.State;
+            Cutoff = phase.Cutoff;
+            ThroughTicks = through;
+            ThroughSegment = segment;
+            Inclusive = inclusive;
+            Exclusive = exclusive;
+        }
+    }
+
+    // A point-in-time copy. Reduce direct children into fresh parent totals in
+    // reverse Begin order, never into live counters or a previous snapshot.
+    internal sealed class PhaseSnapshot
+    {
+        internal readonly ScopeStatistics Capture;
+        internal readonly IReadOnlyList<PhaseSummary> Phases;
+        internal readonly long CutoffTicks;
+
+        private struct Window
+        {
+            internal PhaseTotals Totals;
+            internal long End, Segment;
+            internal ulong Elapsed, Gaps, ChildElapsed, ChildGaps;
+            private long cursorTicks, cursorSegment, countedThrough;
+            internal long OwnSegments;
+
+            internal Window(InvestigationPhase phase, long through, long segment, ulong observed)
+            {
+                this = default;
+                Totals = phase.Own.Copy();
+                cursorTicks = phase.Start.Marker.Ticks;
+                cursorSegment = phase.Start.Marker.Segment;
+                End = phase.EndTicks ?? through;
+                Segment = phase.EndSegment ?? segment;
+                Elapsed = unchecked((ulong)(End - cursorTicks));
+                ulong covered = phase.EndTicks.HasValue ? phase.Closing.Covered : observed;
+                Gaps = Elapsed - (covered - phase.Opening.Covered);
+            }
+
+            internal void Skip(PhaseStart child, in Window window)
+            {
+                CountThrough(child.Marker.Ticks, child.Marker.Segment);
+                cursorTicks = window.End;
+                cursorSegment = window.Segment;
+                ChildElapsed += window.Elapsed;
+                ChildGaps += window.Gaps;
+            }
+
+            internal void CountThrough(long ticks, long segment)
+            {
+                if (ticks <= cursorTicks) return;
+                // Two exclusive intervals on either side of a child can share a segment.
+                OwnSegments += segment - cursorSegment + (cursorSegment == countedThrough ? 0 : 1);
+                countedThrough = segment;
+            }
+        }
+
+        internal PhaseSnapshot(CaptureHistory history, ulong frequency, long cutoff, long segment)
+        {
+            CutoffTicks = cutoff;
+            var phases = history.Phases;
+            var frames = history.Frames;
+            var work = new ulong[frames.Count];
+            var total = history.Measurements.Totals.Copy();
+            ulong elapsed = unchecked((ulong)(cutoff - history.StartTicks));
+            var ranks = CompletedRanks.Read(frames, work, 0, phases.Count, history.StartTicks);
+            Capture = new ScopeStatistics(total, frequency, elapsed, elapsed - total.Frames.Ticks, segment,
+                ranks.Result(total.Frames.Valid));
+
+            var rows = new PhaseSummary[phases.Count];
+            Phases = Array.AsReadOnly(rows);
+            var windows = new Window[rows.Length];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var phase = phases[i];
+                windows[i] = new Window(phase, cutoff, segment, total.Frames.Ticks);
+                if (phase.Parent != 0) windows[phase.Parent - 1].Skip(phase.Start, windows[i]);
+            }
+            for (int i = rows.Length - 1; i >= 0; i--)
+            {
+                var phase = phases[i];
+                ref var window = ref windows[i];
+                window.CountThrough(window.End, window.Segment);
+                var own = phase.Own.Copy();
+                // A depth-first sequence gives every subtree a contiguous ID range.
+                int first = phase.Start.Number;
+                int last = phase.EndTicks.HasValue ? phase.LastDescendant : phases.Count;
+                var allRanks = Ranks(phase, phase.InclusiveRanks, last, window.Totals.Frames.Valid);
+                var ownRanks = first == last ? allRanks : Ranks(phase, phase.ExclusiveRanks, first, own.Frames.Valid);
+                var inclusive = new ScopeStatistics(window.Totals, frequency, window.Elapsed, window.Gaps,
+                    window.Segment - phase.Start.Marker.Segment + 1, allRanks);
+                var exclusive = new ScopeStatistics(own, frequency, window.Elapsed - window.ChildElapsed,
+                    window.Gaps - window.ChildGaps, window.OwnSegments, ownRanks);
+                rows[i] = new PhaseSummary(phase, window.End, window.Segment, inclusive, exclusive);
+                if (phase.Parent != 0) windows[phase.Parent - 1].Totals.Include(window.Totals);
+            }
+
+            FramePercentiles Ranks(InvestigationPhase phase, CompletedRanks cached, int last, long expected)
+            {
+                if (expected == 0) return default;
+                if (phase.EndTicks.HasValue)
+                {
+                    var saved = cached.Result(expected, phase.Closing.TiedFrame(phase.Start.Number, last));
+                    if (saved.Complete) return saved;
+                }
+                return CompletedRanks.Read(frames, work, phase.Start.Number, last,
+                    phase.Start.Marker.Ticks).Result(expected);
+            }
+        }
+    }
+}
