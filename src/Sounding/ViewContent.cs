@@ -34,8 +34,11 @@ namespace Sounding
             s.Caption(ViewCommand.Overlay, views.OverlayVisible ? "Hide overlay" : "Show overlay");
             s.Caption(ViewCommand.Place, model.Placing ? "Lock displays" : "Move displays");
             s.Caption(ViewCommand.Budget, $"Budget {model.Budget} FPS");
-            s.Caption(ViewCommand.Arm, state == CaptureState.Closing ? "Retry" : "Arm");
-            s.Enable(ViewCommand.Arm, manual && (state == CaptureState.Idle || state == CaptureState.Closing), blocked);
+            bool closing = state == CaptureState.Closing;
+            s.Element<Button>("Arm").Visibility = closing ? Visibility.Collapsed : Visibility.Visible;
+            s.Element<Button>("Retry").Visibility = closing ? Visibility.Visible : Visibility.Collapsed;
+            s.Enable(ViewCommand.Arm, manual && state == CaptureState.Idle, blocked);
+            s.Enable(ViewCommand.Retry, closing, "No pending cleanup.");
             s.Enable(ViewCommand.Mark, manual && session.IsSampling, blocked);
             s.Enable(ViewCommand.Freeze, manual && state == CaptureState.Armed, blocked);
             s.Enable(ViewCommand.Stop, manual && session.IsSampling, blocked);
@@ -44,15 +47,23 @@ namespace Sounding
             s.Enable(ViewCommand.Finish, manual && review && saved, manual && review ? "Export before finishing." : blocked);
             s.Enable(ViewCommand.Discard, manual && review, blocked);
             s.Enable(ViewCommand.Takeover, !manual, "No external owner.");
-            s.Enable(ViewCommand.Dismiss, confirming);
-            s.Caption(ViewCommand.Takeover, model.Confirmation == ViewCommand.Takeover ? "Confirm takeover" : "Take Manual Control");
-            s.Caption(ViewCommand.Discard, model.Confirmation == ViewCommand.Discard ? "Confirm" : "Discard");
+            s.ConfirmationId = model.ConfirmationId;
+            s.Element<StackPanel>("Controls").IsEnabled = !confirming;
+            s.Element<Border>("ConfirmationDialog").Visibility = confirming ? Visibility.Visible : Visibility.Collapsed;
+            if (confirming)
+            {
+                bool cancel = model.Confirmation == ViewCommand.Cancel;
+                bool discard = model.Confirmation == ViewCommand.Discard;
+                s.Label("PromptTitle", cancel ? "Cancel recording?" : discard ? "Discard frozen capture?" : "Take manual control?");
+                s.Label("PromptDetail", model.Warning(session));
+                s.Caption(ViewCommand.Confirm, cancel ? "Yes, cancel recording" : discard ? "Yes, discard" : "Yes, take control");
+                s.Caption(ViewCommand.Dismiss, cancel ? "No, keep recording" : discard ? "No, keep capture" : "No, keep automation");
+            }
             s.Enable(ViewCommand.Previous, selected.HasValue && selected.Value.Number > frames![0].Number);
             s.Enable(ViewCommand.Next, selected.HasValue && selected.Value.Number < frames![frames.Count - 1].Number);
             s.Enable(ViewCommand.Worst, selected.HasValue);
             s.Enable(ViewCommand.Latest, selected.HasValue);
-            s.Label("Message", model.Confirmation == ViewCommand.Takeover ? "Interrupt automation? Manual control lasts until release." :
-                model.Confirmation == ViewCommand.Discard ? "Discard the unsaved capture permanently?" :
+            s.Label("Message", closing ? "Cleanup is incomplete. Select Retry to finish releasing resources." :
                 !manual ? "External Control owns this capture. Inspection remains available." :
                 model.Message.Length > 0 ? model.Message :
                 review ? saved ? "Saved. Finish releases this capture." : "Export before Finish, or discard the unsaved capture." :

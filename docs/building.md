@@ -61,7 +61,7 @@ For retail checks, use [the opt-in setting or process flags](guides/user-guide.m
 
 ## Check shared command execution
 
-Use [#26](https://github.com/SEARATS/Sounding/issues/26) and [#27](https://github.com/SEARATS/Sounding/issues/27) only in controlled verification. The packaged build has no CLI yet.
+Use the file commands from [#26](https://github.com/SEARATS/Sounding/issues/26), [#27](https://github.com/SEARATS/Sounding/issues/27), and [#95](https://github.com/SEARATS/Sounding/issues/95) only in controlled verification. The packaged build has no CLI yet.
 
 ```powershell
 dotnet run --project tests/Sounding.Tests -c Release -- --commands
@@ -81,6 +81,7 @@ dotnet run --project tests/Sounding.Tests -c Release -- --housekeeping
 ```
 
 - [Replay](../tests/Sounding.Tests/ReplayFixture.cs) holds the writer, loses acknowledgements, and retries the exact request. Expect one arm, one bookmark, one successful publication, and one release. Status 43 and Capabilities 44 finish ahead of Stop 42. The lookup at 45 retrieves the original failure. A Finish refused during Writing remains refused afterward.
+- Run `--control` to check Cancel at 1,999, 2,000, and 2,001 ms without a heartbeat. Only the first may abandon the tail. Run `--panel` for refusal, stale clicks, and cleanup retries. The replay fixture also exercises Freeze, Cancel, Discard, and explicit Export. Repeat on each rig. Reject Export while active, preserve the first Freeze cutoff, and verify no automatic publication. Delay Export 42 and complete both observers during Writing. Verify a rejected release never runs later. Compare all saved files before and after confirmed Discard.
 - [Housekeeping](../tests/Sounding.Tests/HousekeepingFixture.cs) checks slot replacement, quarantine, file conflicts, retention limits, and progress across bounded passes. Expect one warning across repeated polls of the same blockage, a cleanup pass at 15 minutes, and no idle snapshot rewrites.
 - On both rigs, use a disposable installation and the same package. Check the panel with a partial request. Preserve the file and confirm a complete supported request missing its GUID moves intact to Quarantine. Test the active writer and destination collision safeguards separately. Exercise [recovery](guides/integrators.md#recover-a-mutation) after a publication failure and a new Stop. Hold the writer over five seconds to check observers and conflicting requests. Reopen the single final recording and compare its bookmark and GUIDs with the replies.
 
@@ -122,7 +123,7 @@ From the repository root, run this with the .NET SDK alone. It also runs as part
 dotnet run --project tests/Sounding.Tests -c Release -- --timeline
 ```
 
-The fake clock starts at tick 42,000,000 and advances at 3,000,000 ticks per second. The fixture replays an arm, an observation at a segment boundary, a disarm, and a second arm. Expect `[0, 1250000, 1303000, 1303000, 4000000]` in whole microseconds from the original session origin. The equal values identify the observation and the next segment’s start at the same tick. The fixture also checks the UTC anchor, fresh identities, long-session conversion, and zero additional clock reads across 10,000 idle updates. File publication and reopening belong to phase 1.4. [Task 1.2a](https://github.com/SEARATS/Sounding/issues/8)
+The fake clock starts at tick 42,000,000 and advances at 3,000,000 ticks per second. The fixture replays an arm, an observation at a segment boundary, a cancellation, and a second arm. Expect `[0, 1250000, 1303000, 1303000, 4000000]` in whole microseconds from the original session origin. The equal values identify the observation and the next segment’s start at the same tick. The fixture also checks the UTC anchor, fresh identities, long-session conversion, and zero additional clock reads across 10,000 idle updates. File publication and reopening belong to phase 1.4. [Task 1.2a](https://github.com/SEARATS/Sounding/issues/8)
 
 ## Replay bounded history
 
@@ -154,11 +155,11 @@ With the game focused and Keel’s report closed, hold Ctrl+Shift and press one 
 
 | Key | Action |
 |---|---|
-| F8 (configurable) | Arm when idle or cancel an active recording. A frozen capture stays intact. |
+| F8 (configurable) | Arm when idle. Press again while sampling and check that the same recording continues. |
 | F9 (configurable) | Show or hide the [Sounding panel](#check-the-in-game-views). |
 | M | Mark the current instant during recording or the tail. |
 | S | Stop immediately and retain the capture, including any markers. |
-| D | Request Discard for a manual frozen capture. Confirm in the panel to abandon unsaved data. An active recording or writer prevents Discard. |
+| D | Open the panel’s Discard prompt for a manual frozen capture, including after a successful export. An active recording or writer prevents Discard. |
 
 A frame of at least 50 ms starts a two-second tail. Open the panel to review or export the frozen recording. Finish or discard it before arming again.
 
@@ -287,12 +288,12 @@ In Intro 01 on the Ubuntu rig, the exported series contained one 137,438,953,472
 Press **Ctrl+Shift+F9** to toggle the [panel](../src/Sounding/Views/Panel.xaml). In the Sounding configuration, set `[Controls] PanelFunctionKey` to a number from 1 to 12. If the arm key uses the same number, the panel uses F9, or F10 when arm uses F9. Sounding checks game focus and Keel’s report before handling a command.
 
 1. Start at the main menu. Choose **Show overlay** to see Game FPS, the selected frame budget, and five-second median and peak times in milliseconds. Each graph uses the valid samples from the current segment in that window. Compare the nearest-rank median with the original samples, including those that share a pixel. FPS still uses one second. Cycle the budget between 60, 120, and 30 FPS. It changes the reference line only. Each timing graph scales to its own five-second peak with a minimum range of 33.33 ms. GPU observations use receipt time. The overlay shows **Bottleneck   Not implemented** until the diagnostic feature is available.
-2. In a mission, choose **Arm**. Look for the recording indicator. Hide the panel and reopen it. Check that frame numbers advance on the same recording. **Mark** inserts a marker. **Freeze** starts a two-second tail, and **Stop now** goes directly to review. **Cancel recording** releases the live recording.
+2. In a mission, choose **Arm**. Look for the recording indicator. Hide the panel and reopen it. Check that frame numbers advance on the same recording. **Mark** inserts a marker. **Freeze** starts a two-second tail, and **Stop now** goes directly to review. **Cancel recording** asks for confirmation before releasing the live recording.
 3. Select **Slowest**, **Previous**, **Next**, or **Latest**. Check the aligned columns for frame number, segment, timing, workload, mission, most recent memory sample, and marker. The top section follows the latest intervals even when you select an earlier frame. Enter a scenario name and choose **Export capture**. The [published folder](#reopen-a-capture-offline) must reopen with the frame selected at export.
 4. For the [lifetime check](verification/planned-tests.md#open-cases-and-evidence), hold the writer in a separate test harness. Hide and reopen review during Writing. Verify the selection and the disabled release controls. Let the writer return. Check the selection again, choose **Finish**, and arm a new capture. Keep the previous window and handlers reachable while checking weak references to all five histories.
 5. Look for the overlay and recording indicator along the right edge below the time controls. Use **Move displays** to drag their headers, then **Lock displays** for play. **Reset Sounding layout** should restore Sounding-owned positions, including hidden ones. Use the UI mod’s own layout controls for views it manages. The previous preview’s exact default coordinates move to the new positions. Other saved coordinates remain in effect. Click a header without moving, then drag it and close both the panel and overlay. Reopen them to check that the last drop position survived. Hide the overlay, reset, and show it again. With the native UI at 1920 × 1080, both compact displays should end 18 UI units from the right edge. Placement, input, and compatibility with other UI mods are tracked in [task #21](https://github.com/SEARATS/Sounding/issues/21).
 
-**Finish** releases a successfully published frozen recording. An unsuccessful export leaves the recording available for retry. **Discard** asks for confirmation before releasing unsaved data.
+**Finish** releases a successfully published frozen recording. An unsuccessful export leaves the recording available for retry. **Discard** always asks before release. From a closed panel, press **Ctrl+Shift+D**, decline, and verify the same capture. Compare the panel button’s prompt and confirm. Reopen any saved export and compare its bytes. During recording, try **Cancel recording**, decline, and confirm a fresh prompt. Neither Freeze nor Cancel has a default shortcut.
 
 Run `dotnet run --project tests/Sounding.Tests -c Release -- --panel` for the [offline control checks](../tests/Sounding.Tests/PanelFixture.cs). They verify button names, shortcut edges, input ownership, visibility markers, frame navigation, export, and rejection of stale commands. Use a retail guest to check actual Noesis rendering and input.
 
@@ -353,7 +354,7 @@ Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offl
 
 **Local installation.** With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll` and `_info.ini` sit under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start. Check `BepInEx/Keel-log.txt` for the final cleanup message if BepInEx stops logging during shutdown.
 
-1. **Keel with `GetUiState`.** Look for `Sounding controls initialized`, followed by `Sounding startup discovery complete` after Keel finishes starting its plugins. Open the Keel report with **Ctrl+Shift+K**, then press **Ctrl+Shift+F8**. Sounding should log that it ignored the shortcut. Close the report, then press **Ctrl+Shift+F8** to arm and again to disarm.
+1. **Keel with `GetUiState`.** Look for `Sounding controls initialized`, followed by `Sounding startup discovery complete` after Keel finishes starting its plugins. Open the Keel report with **Ctrl+Shift+K**, then press **Ctrl+Shift+F8**. Sounding should log that it ignored the shortcut. Close the report, then press **Ctrl+Shift+F8** to arm. Press it again to check that sampling continues. Open the panel, choose **Cancel recording**, and confirm.
 2. **Cleanup.** Arm again and exit the game. Expect one `Sounding startup controls released` entry. For a live unload check, switch Sounding off in Mod Manager while armed and choose **Accept → Reload**. Expect one release entry and a Keel turn-off entry with zero patches removed. Press the shortcut again and verify that Sounding emits no new arm entry.
 3. **Omission.** Start a fresh game with the Sounding folder removed. Verify that the current Keel report has no running Sounding entry and the log has no Sounding activity. Keel can still list Sounding as removed in its change history. Put back any test rig files you replaced.
 

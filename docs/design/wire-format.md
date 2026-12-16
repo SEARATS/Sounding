@@ -88,6 +88,8 @@ Include all 12 common fields at the top level of every `Control/request.json`. G
 | `expires_at` | Record the original admission deadline under §12. |
 | `parameters` | Use an object for command-specific parameters and `{}` when there are none. |
 
+For `cancel` and `discard`, send `{"confirmed": true}` in `parameters` only after an affirmative decision for the selected capture. Missing, false, or non-boolean confirmation returns `invalid_parameters`. Freeze and Export take `{}`. A recovery query uses `{}` and the original identity, without repeating the confirmation.
+
 Use ISO 8601 timestamps with the applicable UTC offsets under §51. Preserve the expiration, sequencing, and retry rules in §§12–13 and 54. Recovery queries additionally carry the top-level `original_request` object under §65. Keep CLI-only options such as `--json`, `--verbose`, and `--timeout` out of protocol parameters.
 
 Example request for continuous recording

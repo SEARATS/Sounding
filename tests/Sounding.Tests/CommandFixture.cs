@@ -14,6 +14,7 @@ internal static class CommandFixture
             else Console.WriteLine("  Shared slot lifecycle requires Windows file operations.");
             Takeover(root);
             SealedTakeover(root);
+            RetryCleanup(root);
             Console.WriteLine(OperatingSystem.IsWindows()
                 ? "PASS shared commands, targeting, observers, retention, retry, and release"
                 : "PASS poll cadence, takeover, and protection without Windows slot operations");
@@ -194,7 +195,7 @@ internal static class CommandFixture
         var panel = new CapturePanel();
         panel.RequestDiscard(session);
         Check(panel.Confirmation == ViewCommand.Discard && session.State == CaptureState.Frozen, "Missing discard warning.");
-        panel.Apply(ViewCommand.Discard, session.CaptureId!.Value, startup, StartupGate.Ready, root);
+        panel.Apply(ViewCommand.Confirm, panel.ConfirmationId, startup, StartupGate.Ready, root);
         Check(session.State == CaptureState.Idle, "Confirmed discard failed.");
         Console.WriteLine("  Pending before Start, two live observers during Stop, failed publication, explicit retry, validated reuse, and Finish.");
     }
@@ -210,8 +211,26 @@ internal static class CommandFixture
         }
     }
 
+    private static void RetryCleanup(string root)
+    {
+        using var startup = new StartupSession(() => { }, attach: sampling => sampling.Own(new DelayedRelease()),
+            reserve: new SessionAllocator(root).Reserve);
+        var session = startup.Captures;
+        var owner = Guid.NewGuid();
+        session.StartControlled(owner, null, null, "Retry", null);
+        var target = session.CaptureId!.Value;
+        var panel = new CapturePanel();
+        panel.Apply(ViewCommand.Panel, target, startup, StartupGate.Ready, root);
+        Throws<AggregateException>(() => session.Cancel(owner, out _));
+        panel.Apply(ViewCommand.Retry, Guid.NewGuid(), startup, StartupGate.Ready, root);
+        Check(session.External && session.State == CaptureState.Closing, "Stale Retry released an external capture.");
+        panel.Apply(ViewCommand.Retry, target, startup, StartupGate.Ready, root);
+        Check(!session.External && session.State == CaptureState.Idle, "Panel Retry left external cleanup pending.");
+    }
+
     private static void SealedTakeover(string root)
     {
+        Directory.CreateDirectory(Path.Combine(root, "PerformanceAnalyzer"));
         foreach (string stage in new[] { "closing", "failed", "published" })
         {
             var logs = new List<string>();
@@ -273,21 +292,26 @@ internal static class CommandFixture
             session.StartControlled(controller, "Test", null, null, null);
             Guid id = session.CaptureId!.Value;
             var panel = new CapturePanel();
-            void Click(ViewCommand action) => panel.Apply(action, id, startup, StartupGate.Ready, root);
+            void Click(ViewCommand action) => panel.Apply(action, action is ViewCommand.Confirm or ViewCommand.Dismiss
+                ? panel.ConfirmationId : id, startup, StartupGate.Ready, root);
             Click(ViewCommand.Panel);
             Click(ViewCommand.Overlay);
             Click(ViewCommand.Cancel);
-            Check(session.IsSampling && panel.Views.OverlayVisible, "Inspection or mutation gate failed.");
+            Check(session.IsSampling && panel.Views.OverlayVisible && panel.Confirmation == ViewCommand.None,
+                "Inspection or mutation gate failed.");
             if (state == CaptureState.Tail) session.History!.BeginTail(ticks);
             if (state is CaptureState.Frozen or CaptureState.Writing) session.Stop(controller);
             using var lease = state == CaptureState.Writing ? session.BeginExport(id, controller) : null;
+            panel.RequestDiscard(session);
+            Click(ViewCommand.Discard);
+            Check(panel.Confirmation == ViewCommand.None && session.External, "Offered Discard to an external owner.");
             var markers = session.History?.Markers ?? session.Frozen!.Markers;
             int before = markers.Count;
             Click(ViewCommand.Takeover);
             Click(ViewCommand.Dismiss);
             Check(session.External && markers.Count == before && logs.Count == 0, "Cancel transferred control.");
             Click(ViewCommand.Takeover);
-            Click(ViewCommand.Takeover);
+            Click(ViewCommand.Confirm);
             Check(!session.External && session.CaptureId == id && session.State == state &&
                 session.Takeover?.Previous == controller && logs.Count == 1 && logs[0].Contains(session.CaptureRef!) &&
                 markers.Count == before + (session.IsSampling ? 1 : 0) && !session.TakeManualControl(id) &&

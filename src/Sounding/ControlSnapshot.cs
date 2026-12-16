@@ -38,6 +38,8 @@ namespace Sounding
         internal long Revision { get; }
         private readonly long generation, segment, frames, bookmarks, hitches;
         private readonly double elapsed;
+        private readonly bool shortPrehistory;
+        private readonly long tailDrops;
         private readonly Guid? controller;
         private readonly string? controllerName, sessionName, captureName, scenario, destination, exportError, completion;
         private readonly CaptureSession.Transfer? transfer;
@@ -77,6 +79,8 @@ namespace Sounding
             segment = (frozen?.LastSegment ?? session.CurrentSegment)?.Number ?? 0;
             if ((frozen?.StartTicks ?? history?.StartTicks) is long first)
             {
+                shortPrehistory = frozen?.ShortPrehistory ?? history!.ShortPrehistory;
+                tailDrops = frozen?.TailFrameDrops ?? history!.TailFrameDrops;
                 captureStart = start.AddSeconds((first - session.Clock.OriginTicks) / (double)session.Clock.Frequency);
                 elapsed = ((frozen?.CutoffTicks ?? session.Clock.ReadTicks()) - first) / (double)session.Clock.Frequency;
                 var rows = frozen?.Frames ?? history!.Frames;
@@ -120,6 +124,25 @@ namespace Sounding
             json.WriteString("capture_guid", captureId?.ToString("D"));
             json.WriteString("capture_ref", captureRef);
             json.WriteString("capture_name", captureName);
+        }
+
+        internal void Released(Utf8JsonWriter json, double? cancelledDuration)
+        {
+            Target(json);
+            json.WriteNumber("elapsed_seconds", cancelledDuration ?? elapsed);
+            json.WriteString("destination", destination);
+            json.WriteString("export_error", exportError);
+            json.WriteString("publication", destination != null ? "published" : exportError != null ? "failed" : "unpublished");
+            json.WriteBoolean("ownership_released", true);
+            // Checkpoints and annotation editing are later Milestone 2 tasks.
+            json.WriteNumber("checkpoints_preserved", 0);
+            json.WriteBoolean("annotations_discarded", false);
+        }
+
+        internal void Coverage(Utf8JsonWriter json)
+        {
+            json.WriteBoolean("short_prehistory", shortPrehistory);
+            json.WriteNumber("tail_frame_drops", tailDrops);
         }
 
         internal void Recording(Utf8JsonWriter json)
@@ -199,7 +222,8 @@ namespace Sounding
             json.WriteString("external_mode", "freeze-on-hitch");
             json.WriteBoolean("controlled_verification_only", true);
             json.WriteStartArray("commands");
-            foreach (string command in new[] { "start", "mark", "stop", "finish", "status", "capabilities", "recover" })
+            foreach (string command in new[] { "start", "mark", "freeze", "stop", "finish", "cancel", "discard", "export",
+                "status", "capabilities", "recover" })
                 json.WriteStringValue(command);
             json.WriteEndArray();
             json.WriteString("measurement_state", frames > 0 ? "available" : "unverified");

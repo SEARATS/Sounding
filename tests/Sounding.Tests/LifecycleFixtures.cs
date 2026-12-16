@@ -18,7 +18,8 @@ internal static class LifecycleFixtures
         ModernKeel.State = new(true, true);
         Check(modern.Advance(read(), true) == ArmResult.ReportOwnsInput && modern.Armed, "Open report preserves existing arm state");
         ModernKeel.State = new(true, false);
-        Check(modern.Advance(read(), true) == ArmResult.Disarmed && !modern.Armed, "Closing report restores input");
+        Check(modern.Advance(read(), true) == ArmResult.CaptureRetained && modern.Armed, "Repeated Arm lost the recording");
+        Check(modern.Captures.Cancel(), "Explicit Cancel failed");
         Check(modern.Advance(read(), true) == ArmResult.Armed, "Session can arm again");
         modern.Dispose();
         modern.Dispose();

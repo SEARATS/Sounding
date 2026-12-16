@@ -14,6 +14,7 @@ namespace Sounding
         private readonly string? reason, guidance;
         private readonly Bookmark? bookmark;
         private readonly ControlSnapshot? released;
+        private readonly double? cancelledDuration;
         private readonly int? native;
         private readonly string? source;
         private readonly ControlReply? original;
@@ -22,7 +23,7 @@ namespace Sounding
         internal ControlReply(ControlRequest request, ControlSnapshot snapshot, string message,
             string outcome = "succeeded", string? reason = null, string? guidance = null,
             Bookmark? bookmark = null, ControlSnapshot? released = null, int? native = null,
-            string? source = null, ControlReply? original = null, string? inferred = null)
+            string? source = null, ControlReply? original = null, string? inferred = null, double? cancelledDuration = null)
         {
             Request = request;
             Snapshot = snapshot;
@@ -32,6 +33,7 @@ namespace Sounding
             this.guidance = guidance;
             this.bookmark = bookmark;
             this.released = released;
+            this.cancelledDuration = cancelledDuration;
             this.native = native;
             this.source = source;
             this.original = original;
@@ -88,7 +90,11 @@ namespace Sounding
             json.WriteStartObject("result");
             if (reason == "state_revision_mismatch" && Request.Expected.HasValue)
                 json.WriteNumber("expected_state_revision", Request.Expected.Value);
-            if (released != null) released.Target(json);
+            if (released != null)
+            {
+                if (Request.Command == "finish") released.Target(json);
+                else released.Released(json, cancelledDuration);
+            }
             else if (bookmark.HasValue)
             {
                 var mark = bookmark.Value;
@@ -104,8 +110,18 @@ namespace Sounding
             }
             else if (Request.Observer && Request.Original == null && outcome == "succeeded")
                 Snapshot.Write(json, settings, keel, game, unity, next, pending, last, detailed: true);
-            else if (!Request.Observer && (outcome == "succeeded" || Request.Command == "stop" && outcome == "failed"))
+            else if (!Request.Observer && (outcome == "succeeded" ||
+                (Request.Command == "stop" || Request.Command == "export") && outcome == "failed"))
+            {
                 Snapshot.Recording(json);
+                if (Request.Command == "freeze" || Request.Command == "export" || Request.Command == "stop")
+                    Snapshot.Coverage(json);
+                if (Request.Command == "export")
+                {
+                    json.WriteString("format", "directory");
+                    json.WriteBoolean("checksums_generated", false);
+                }
+            }
             json.WriteEndObject();
             if (Request.Command == "recover")
             {

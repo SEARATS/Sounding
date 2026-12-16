@@ -6,7 +6,7 @@ namespace Sounding
     internal enum ViewCommand
     {
         None, Panel, Overlay, Indicator, Place, Reset, Budget, Arm, Mark, Freeze, Stop, Cancel,
-        Previous, Next, Worst, Latest, Export, Finish, Takeover, Dismiss, Discard,
+        Previous, Next, Worst, Latest, Export, Finish, Takeover, Dismiss, Confirm, Retry, Discard,
         ClosePanel, CloseOverlay, CloseIndicator
     }
 
@@ -27,32 +27,65 @@ namespace Sounding
         internal string Scenario { get; set; } = "Baseline";
         internal Guid Target { get; private set; }
         internal ViewCommand Confirmation { get; private set; }
-        private Guid confirming;
-        internal void RequestDiscard(CaptureSession session)
+        internal Guid ConfirmationId { get; private set; }
+        private (Guid Session, Guid Capture, CaptureState State, Guid? Controller, long Export) confirming;
+
+        private static (Guid, Guid, CaptureState, Guid?, long) Context(CaptureSession session) =>
+            (session.Id, Identity(session), session.State, session.Controller, session.ExportGeneration);
+
+        private static bool Eligible(ViewCommand action, CaptureSession session) => action switch
         {
-            if (session.External || session.State != CaptureState.Frozen) return;
-            Guid target = Identity(session);
-            if (session.Frozen!.PublishedPath != null) session.Discard(target);
-            else
-            {
-                Views.PanelVisible = true;
-                Confirmation = ViewCommand.Discard;
-                confirming = target;
-            }
+            ViewCommand.Cancel => !session.External && session.IsSampling,
+            ViewCommand.Discard => !session.External && session.State == CaptureState.Frozen,
+            ViewCommand.Takeover => session.External,
+            _ => false
+        };
+
+        internal void RequestDiscard(CaptureSession session) => Prompt(ViewCommand.Discard, session);
+
+        private void Prompt(ViewCommand command, CaptureSession session)
+        {
+            if (Confirmation != ViewCommand.None || !Eligible(command, session)) return;
+            Views.PanelVisible = true;
+            Confirmation = command;
+            confirming = Context(session);
+            // A delayed click belongs to this prompt only, even if the same capture is still visible.
+            ConfirmationId = Guid.NewGuid();
+        }
+
+        private void Dismiss()
+        {
+            Confirmation = ViewCommand.None;
+            ConfirmationId = Guid.Empty;
+        }
+
+        internal string Warning(CaptureSession session)
+        {
+            if (Confirmation == ViewCommand.Takeover)
+                return $"Interrupt automation for {session.CaptureRef}? Manual control lasts until release.";
+            var frozen = session.Frozen;
+            long ticks = frozen == null ? session.Clock.ReadTicks() - session.History!.StartTicks :
+                frozen.CutoffTicks - frozen.StartTicks;
+            string publication = frozen == null ? "Canceling creates no export." :
+                frozen.PublishedPath != null ? "The saved export will remain on disk. Use Finish to release a saved capture." :
+                frozen.ExportError != null ? "Export failed. There is no saved copy." : "This capture has no saved export.";
+            return $"{session.CaptureRef}  ·  {ticks / (double)session.Clock.Frequency:0.0} s\n" +
+                publication + " Checkpoints are unavailable.\n" +
+                "You will lose all unsaved measurements and bookmarks.";
         }
 
         internal bool Visible => Views.PanelVisible || Views.OverlayVisible;
 
         internal CaptureView Refresh(CaptureSession session)
         {
+            if (Confirmation != ViewCommand.None && confirming != Context(session)) Dismiss();
             CaptureView due = Views.Refresh(session);
             if ((due & CaptureView.Panel) == 0) return due;
             var frozen = session.Frozen;
             Guid id = Identity(session);
-            if (id != confirming || Confirmation == ViewCommand.Takeover && !session.External)
-                Confirmation = ViewCommand.None;
             if (id != Target)
             {
+                if (Target != Guid.Empty) Scenario = "Baseline";
                 Target = id;
                 Message = "";
             }
@@ -77,7 +110,7 @@ namespace Sounding
             if (Views.PanelVisible) session.Mark(MarkerKind.PanelHidden);
             if (Views.OverlayVisible) session.Mark(MarkerKind.OverlayHidden);
             Views.PanelVisible = Views.OverlayVisible = Placing = false;
-            Confirmation = ViewCommand.None;
+            Dismiss();
         }
 
         internal static Guid Identity(CaptureSession session) =>
@@ -126,12 +159,27 @@ namespace Sounding
                 if (!Views.PanelVisible)
                 {
                     Placing = false;
-                    Confirmation = ViewCommand.None;
+                    Dismiss();
                 }
                 session.Mark(Views.PanelVisible ? MarkerKind.PanelShown : MarkerKind.PanelHidden);
                 return;
             }
-            if (!Views.PanelVisible || target != Identity(session)) return;
+            if (!Views.PanelVisible) return;
+            if (Confirmation != ViewCommand.None)
+            {
+                if (target != ConfirmationId || command != ViewCommand.Confirm && command != ViewCommand.Dismiss) return;
+                var action = Confirmation;
+                Dismiss();
+                if (command == ViewCommand.Dismiss || confirming != Context(session) || !Eligible(action, session)) return;
+                switch (action)
+                {
+                    case ViewCommand.Cancel: session.Cancel(); break;
+                    case ViewCommand.Discard: session.Discard(confirming.Capture); break;
+                    case ViewCommand.Takeover: session.TakeManualControl(confirming.Capture); break;
+                }
+                return;
+            }
+            if (target != Identity(session)) return;
 
             switch (command)
             {
@@ -146,30 +194,20 @@ namespace Sounding
                 case ViewCommand.Place: Placing = !Placing; return;
                 case ViewCommand.Reset: Placing = false; return;
                 case ViewCommand.Budget: Budget = Budget == 60 ? 120 : Budget == 120 ? 30 : 60; return;
-                case ViewCommand.Dismiss:
-                    Confirmation = ViewCommand.None;
-                    return;
                 case ViewCommand.Takeover:
-                    if (!session.External) return;
-                    if (Confirmation == command && confirming == target)
-                    {
-                        session.TakeManualControl(target);
-                        Confirmation = ViewCommand.None;
-                    }
-                    else
-                    {
-                        Confirmation = command;
-                        confirming = target;
-                    }
+                case ViewCommand.Cancel:
+                case ViewCommand.Discard:
+                    Prompt(command, session);
                     return;
                 case ViewCommand.Arm:
-                    if (session.State == CaptureState.Idle || session.State == CaptureState.Closing)
-                        startup.Advance(gate, true);
+                    if (session.State == CaptureState.Idle) startup.Advance(gate, true);
+                    return;
+                case ViewCommand.Retry:
+                    if (session.State == CaptureState.Closing) session.RetryCleanup();
                     return;
                 case ViewCommand.Mark: session.Mark(); return;
                 case ViewCommand.Freeze: session.Freeze(); return;
                 case ViewCommand.Stop: session.Stop(); return;
-                case ViewCommand.Cancel: session.Cancel(); return;
             }
 
             var frozen = session.Frozen;
@@ -177,14 +215,6 @@ namespace Sounding
             switch (command)
             {
                 case ViewCommand.Finish: session.Finish(target); return;
-                case ViewCommand.Discard:
-                    if (Confirmation == command && confirming == target)
-                    {
-                        session.Discard(target);
-                        Confirmation = ViewCommand.None;
-                    }
-                    else RequestDiscard(session);
-                    return;
                 case ViewCommand.Export:
                     if (session.External || session.State != CaptureState.Frozen || export != null || frozen.PublishedPath != null) return;
                     exportId = target;

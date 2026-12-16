@@ -20,7 +20,11 @@ internal static class PanelFixture
             "Close or monitor loss waited for a transfer.");
         CheckInput();
         string root = Scratch();
-        try { CheckControls(root); }
+        try
+        {
+            CheckControls(root);
+            Confirmations(root);
+        }
         finally { Directory.Delete(root, true); }
         Console.WriteLine("PASS panel markup, placement, gated input, controls, visibility, navigation, export, and stale events");
     }
@@ -68,6 +72,12 @@ internal static class PanelFixture
             if (view != "Panel") continue;
             Check((string?)labels["Identity"].Attribute("TextWrapping") == "Wrap",
                 "The panel needs a wrapping identity and allocation warning.");
+            var dialog = document.Descendants().Single(e => (string?)e.Attribute(name) == "ConfirmationDialog");
+            var choices = dialog.Descendants().Where(e => e.Name.LocalName == "Button").ToArray();
+            Check((string?)dialog.Attribute("Visibility") == "Collapsed" &&
+                (string?)choices[0].Attribute(name) == "Dismiss" && (string?)choices[1].Attribute(name) == "Confirm" &&
+                (string?)choices[1].Attribute("Focusable") == "False" && (string?)labels["PromptDetail"].Attribute("TextWrapping") == "Wrap",
+                "The prompt needs distinct refusal and deliberate confirmation.");
             foreach (string key in new[] { "Summary", "Frame", "CpuMain", "Draws", "Managed", "Marker" })
                 CheckColumn(key, "1");
             foreach (string key in new[] { "Peak", "FrameSegment", "CpuRender", "Batches", "TotalUsed", "MarkerAge" })
@@ -247,6 +257,7 @@ internal static class PanelFixture
         Check(panel.Views.ShowIndicator(session), "Stale close hid a new indicator.");
         Click(ViewCommand.CloseIndicator);
         Click(ViewCommand.Cancel);
+        panel.Apply(ViewCommand.Confirm, panel.ConfirmationId, startup, StartupGate.Ready, root);
         now += 250;
         panel.Refresh(session);
         Click(ViewCommand.Arm);
@@ -255,6 +266,78 @@ internal static class PanelFixture
         Check(panel.Views.ShowIndicator(session) && panel.Target != panel.Views.HiddenIndicator,
             "New recording inherited a dismissed indicator.");
         Click(ViewCommand.Cancel);
+        panel.Apply(ViewCommand.Confirm, panel.ConfirmationId, startup, StartupGate.Ready, root);
         Check(session.State == CaptureState.Idle, "Cancel did not return to idle.");
+    }
+
+    private static void Confirmations(string root)
+    {
+        long now = 0;
+        using var startup = new StartupSession(() => { }, new SessionClock(() => now, 1000, DateTimeOffset.UnixEpoch),
+            reserve: new SessionAllocator(root).Reserve);
+        var session = startup.Captures;
+        var panel = new CapturePanel();
+        void Click(ViewCommand action) => panel.Apply(action, action is ViewCommand.Confirm or ViewCommand.Dismiss
+            ? panel.ConfirmationId : CapturePanel.Identity(session), startup, StartupGate.Ready, root);
+        Click(ViewCommand.Panel);
+        Click(ViewCommand.Arm);
+        now += 12500;
+        panel.Refresh(session);
+        Click(ViewCommand.Cancel);
+        string warning = panel.Warning(session);
+        Check(panel.Confirmation == ViewCommand.Cancel && warning.Contains(session.CaptureRef!) &&
+            warning.Contains(12.5.ToString("0.0") + " s") && warning.Contains("Checkpoints") &&
+            warning.Contains("unsaved") && warning.Contains("no export"), "Incomplete active recording warning.");
+        Click(ViewCommand.Cancel);
+        Click(ViewCommand.Dismiss);
+        Check(session.IsSampling && panel.Confirmation == ViewCommand.None, "Refusal canceled the recording.");
+        Click(ViewCommand.Cancel);
+        Click(ViewCommand.ClosePanel);
+        Click(ViewCommand.Panel);
+        Check(session.IsSampling && panel.Confirmation == ViewCommand.None, "Hiding the prompt confirmed or preserved it.");
+        Click(ViewCommand.Cancel);
+        session.Freeze();
+        Click(ViewCommand.Confirm);
+        Check(session.State == CaptureState.Tail && panel.Confirmation == ViewCommand.None,
+            "An Armed prompt canceled the tail.");
+        Click(ViewCommand.Cancel);
+        now += 2000;
+        Click(ViewCommand.Confirm);
+        Check(session.State == CaptureState.Frozen, "Confirmation at the deadline lost the frozen capture.");
+        Click(ViewCommand.Discard);
+        using (session.BeginExport(session.CaptureId!.Value)) { }
+        Click(ViewCommand.Confirm);
+        Check(session.State == CaptureState.Frozen, "A confirmation survived a writer transition.");
+        var writer = new CaptureWriter();
+        var target = session.CaptureId!.Value;
+        string block = Path.Combine(root, "blocked");
+        File.WriteAllText(block, "occupied");
+        Throws<IOException>(() => writer.ExportAsync(session, target, block, "Test").GetAwaiter().GetResult());
+        Click(ViewCommand.Discard);
+        Check(panel.Warning(session).Contains("Export failed"), "Lost failed publication status.");
+        Click(ViewCommand.Dismiss);
+        var directory = writer.ExportAsync(session, target, root, "Test").GetAwaiter().GetResult();
+        var files = Directory.GetFiles(directory).ToDictionary(p => p, File.ReadAllBytes);
+        Click(ViewCommand.ClosePanel);
+        panel.RequestDiscard(session);
+        Check(session.State == CaptureState.Frozen && panel.Visible && panel.Confirmation == ViewCommand.Discard &&
+            panel.Warning(session).Contains("saved export will remain"), "Saved shortcut bypassed confirmation.");
+        Click(ViewCommand.Dismiss);
+        Click(ViewCommand.Discard);
+        Check(session.State == CaptureState.Frozen && panel.Confirmation == ViewCommand.Discard, "Saved button released directly.");
+        Click(ViewCommand.Confirm);
+        Check(session.State == CaptureState.Idle && files.Count > 0 &&
+            files.All(p => File.ReadAllBytes(p.Key).SequenceEqual(p.Value)), "Discard changed saved files.");
+        Click(ViewCommand.Arm);
+        Click(ViewCommand.Cancel);
+        session.Cancel();
+        session.StartCapture();
+        Click(ViewCommand.Confirm);
+        Check(session.IsSampling && panel.Confirmation == ViewCommand.None, "A stale confirmation canceled the replacement.");
+        Click(ViewCommand.Cancel);
+        session.Stop();
+        panel.Refresh(session);
+        Check(panel.Confirmation == ViewCommand.None, "A prompt survived a recorder transition.");
+        Console.WriteLine("  Refusal, stale prompts, the Tail cutoff, writer transitions, and saved and failed publication.");
     }
 }
