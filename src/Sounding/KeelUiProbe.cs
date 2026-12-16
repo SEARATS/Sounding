@@ -7,8 +7,11 @@ namespace Sounding
     {
         internal static readonly Version Minimum = new Version(0, 9, 0);
 
-        internal static Func<StartupGate>? Bind(Type? keel, out string reason)
+        internal static Func<StartupGate>? Bind(Type? keel, out string reason) => Bind(keel, out reason, out _);
+
+        internal static Func<StartupGate>? Bind(Type? keel, out string reason, out string versionText)
         {
+            versionText = "";
             reason = "Keel was not found";
             if (keel == null) return null;
 
@@ -29,6 +32,7 @@ namespace Sounding
             if (startup == null || report == null) return null;
 
             reason = "";
+            versionText = text;
             return () =>
             {
                 object? state = read.Invoke(null, null);

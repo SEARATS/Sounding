@@ -18,6 +18,19 @@ The panel starts at **Unassigned**. Your first recording gets a short reference 
 
 **Temporary** means Sounding could not safely reserve a session number. You can keep recording. The `TMP-` reference lasts until Sounding restarts. Check the panel for details, make sure only one instance is recording, and check free space and write access. Preserve [the state files and recordings](../building.md#check-session-and-capture-identities) before attempting repairs.
 
+### Publish recorder state
+
+The development build can publish the current recorder state for another tool to read. This is off by default. To enable it, close Sea Power and set the following in `BepInEx/config/dev.sewerlabs.sounding.cfg` before the next launch.
+
+```ini
+[ExternalControl]
+Enabled = true
+```
+
+Use `--sounding-external-control` or `--sounding-no-external-control` to override the saved setting for one launch. Supplying both turns publication off and logs a warning. Enabling it leaves the recorder idle. The [snapshot](integrators.md#initial-session-snapshot) reports `ready = false` until command handling is implemented.
+
+Only one instance per installation publishes. If another instance owns the file, you can still record manually. Restart after closing the owner to try again. For temporary write failures, Sounding retries every five seconds while recording continues. For a protected file, preserve it, check the spelling and permissions under `BepInEx/Sounding/Control/`, and restart after resolving the problem.
+
 ## Keyboard reference
 
 Hold **Ctrl+Shift** with the key below. Check your configuration for changes. In M1, only Arm and Panel have configurable function keys. The planned **Options → Key Bindings** page lets you assign, clear, check conflicts, and restore defaults for every shortcut.

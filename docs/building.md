@@ -40,7 +40,24 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-Expect eighteen `PASS` lines covering the startup lifecycle, startup work counts, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+Expect nineteen `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+
+## Check the External Control handshake
+
+The development build publishes a [session snapshot](guides/integrators.md#initial-session-snapshot) after Keel startup. Command handling starts in [#26](https://github.com/SEARATS/Sounding/issues/26). To check [#25](https://github.com/SEARATS/Sounding/issues/25) offline, run the following from the repository root.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release -- --control
+```
+
+The fixture uses disposable roots and a second process. Expect one owner per installation, no automatic takeover, a complete snapshot across replacement, safe stale recovery, five-second retries after transient publication failures, and no control attempts over 10,000 disabled frames. The package suite also checks the version and the in-game entry point.
+
+For retail checks, use [the opt-in setting or process flags](guides/user-guide.md#publish-recorder-state). Locate the active BepInEx root from the installed game. On Linux, find Steam app `1286220` in the registered library and verify the running player’s installation and Proton prefix. Keep exact-case paths and resolve `Sounding/Control/session.json` relative to that root. Repeat with a custom Steam library.
+
+1. Enable publication before startup. Verify a fresh Idle snapshot with no reserved number. Open the panel, arm, and compare its short reference with the snapshot. Cancel to return to Idle. Check that only the current capture fields clear.
+2. While the first instance holds `session.lock`, verify a second instance reports contention and retains Manual Control. Check that it leaves the owner’s file unchanged and stays manual-only after the first exits. Restart to acquire the lock. A closed lock file may remain.
+3. Disable publication at launch. Use a clean test installation to verify that no control directory appears, including after manual recording. Check both override directions. Keep existing Steam launch arguments intact.
+4. In a disposable copy, protect the numbering state with a future schema. Expect the temporary reference and a warning in the panel. Check that the protected bytes remain intact. Exit and verify that the owned snapshot is gone.
 
 ## Check session and capture identities
 
