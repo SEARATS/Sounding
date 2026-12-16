@@ -2,6 +2,8 @@
 
 <!-- Link the task and its parent phase, and describe the change. -->
 
+<!-- For code changes, check the file headers, integration contracts, method summaries, and inline comments against docs/code-documentation.md. Review new XML warnings. -->
+
 ## Verification
 
 <!-- Give the tested revision, commands or scenarios, expected and observed results, and evidence. Name the documents checked, any performance impact measured, and outstanding checks. -->
