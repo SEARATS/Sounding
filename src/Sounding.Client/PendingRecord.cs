@@ -60,7 +60,7 @@ internal sealed class PendingRecord : IDisposable
         }
     }
 
-    /// <summary>Acquires the original lock before reading any evidence, even when a query uses another GUID.</summary>
+    /// <summary>Checks for a pending file, then locks the original request before reading its contents.</summary>
     internal static PendingRecord? Acquire(ControllerStore store, Guid id)
     {
         if (!store.Check() || !Paths.Check(Path.Combine(store.Pending, $"{id:D}.json"))) return null;
@@ -164,7 +164,7 @@ internal sealed class PendingRecord : IDisposable
         removeLock = true;
     }
 
-    /// <summary>Preserves any file inconsistent with the selected request.</summary>
+    /// <summary>Reports a record mismatch without exposing the local storage path.</summary>
     private static ClientException Conflict() =>
         new("conflicting_evidence", "The pending record is inconsistent with this request.");
 

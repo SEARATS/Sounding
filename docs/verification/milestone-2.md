@@ -191,4 +191,19 @@ Sounding.dll SHA-256 was `42a63becf327d6aebe5f5af43048e7d2c0282f9642b0583908f260
 
 - **Offline.** Windows x64 with SDK 10.0.402 passed 49 existing checks and five independent client groups. Native .NET 10.0.13 on Ubuntu under WSL and in the guest passed all five groups. The Windows guest read 249 complete generations during 250 overlapping reads, reported one bounded failure, and obtained final revision 256 without submitting a mutation. The corrected build checked native and player paths separately at 239, 240, and 241 UTF-16 units.
 - **Retail.** Sea Power 0.9.3-261116 x64, Unity 6000.0.85f2, BepInEx 5.4.23.2, Keel 0.9.0, 1920 × 1080, and 100 ms polling. Windows 11 Pro 26300 with D3D11 and Ubuntu 26.04.1 on Wayland with GE-Proton11-16 and WineD3D matched the active installation, including a custom Steam library under Proton. Status 43 and Capabilities 44 completed during Export 42. Finish 45 was rejected, lookup 46 retrieved the retained result, and Finish 47 alone released ownership. One worker produced one strictly valid ZIP per run. Both builds passed on both rigs.
-- **Follow-up.** [#105](https://github.com/SEARATS/Sounding/issues/105) owns durable recovery after a lost acknowledgement. [#34](https://github.com/SEARATS/Sounding/issues/34) retains matched pacing and integrated contention checks.
+- **Follow-up.** [#105](#persistent-controllers-and-request-recovery) verified durable recovery after a lost acknowledgement. [#34](https://github.com/SEARATS/Sounding/issues/34) retains matched pacing and integrated contention checks.
+
+## Persistent controllers and request recovery
+
+[Task #105](https://github.com/SEARATS/Sounding/issues/105) · [PR #156 and evidence](https://github.com/SEARATS/Sounding/pull/156) · Retail [337d786](https://github.com/SEARATS/Sounding/commit/337d786038bb323bc4e902fef902d3b5413dec42) · Final offline checks [9a76d8c](https://github.com/SEARATS/Sounding/commit/9a76d8cc64f97c605d57d522d8c77cf52d10fd64) · Build `0.2.19.3`
+
+Only the simulated test peer changed after retail verification. Rebuilding at the tested output path reproduced both deployed SHA-256 hashes.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Sounding.dll | `7a8dc4d8069a8391f76ae56ef9fa680ef87e0f0468d3635475315da41cc465ae` |
+| Sounding.Client.dll | `8d0fd275afce5587a8a7dbdc02ef9412cf7655f44d500bd0368f1497132bf975` |
+
+- **Offline.** Windows x64 with SDK 10.0.402 passed 49 recorder checks and eight client groups. Native .NET 10.0.13 on Ubuntu under WSL and in the guest passed all eight groups. Competing callers adopted one controller identity. Process exit released the request lock. Sequence refresh discarded a stale stage before publication. Exact retries kept the original bytes and deadline. Recovery never ran an unpublished mutation. Distinct OS users were outside this test.
+- **Retail.** Two launches per rig on Sea Power 0.9.3-261116 x64, Unity 6000.0.85f2, BepInEx 5.4.23.2, Keel 0.9.0, 1920 × 1080, and 100 ms polling. Windows 11 Pro 26300 with D3D11 and Ubuntu 26.04.1 on Wayland with GE-Proton11-16 and WineD3D in a custom Steam library recovered lost Start, Mark, Export, Finish, and Stop replies. An exact Export retry used one sequence and one worker. All six ZIPs passed strict validation. On restart, a saved Finish reply resolved locally, an unrelated request stayed pending, and the new session still expected sequence 1.
+- **Limits.** Client and player writes totaled 224,601 bytes on Windows and 227,507 bytes on Ubuntu across both launches per rig. These are payload counts. [#34](https://github.com/SEARATS/Sounding/issues/34) retains integrated qualification. Both rigs reported a Unity log writer error, with separate loader logs available. [#114](https://github.com/SEARATS/Sounding/issues/114) retains Windows outcome replacement under contention after an earlier intermittent failure.

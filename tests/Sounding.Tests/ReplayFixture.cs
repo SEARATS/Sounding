@@ -1,3 +1,14 @@
+// Sounding · External Control replay and recovery fixture
+//
+// Purpose
+//   Verify that a request can be observed or recovered after an interruption without repeating its effects.
+// Responsibilities
+//   Use independent wire payloads and a controlled clock to check sequencing,
+//   byte-for-byte replay, pending duplicates, and lost acknowledgements. Count
+//   starts, writes, and releases so repeated side effects fail the fixture.
+// Design references
+//   §§09, 13, 52–56, and 64–66 of the development specification.
+
 using System.Text.Json;
 using Sounding;
 using static WriterFixture;
@@ -18,6 +29,7 @@ internal sealed class ReplayFixture : IDisposable
     {
         internal int Attempts, Published;
 
+        /// <summary>Fails the first publication with a disk-full error and counts subsequent successful writes.</summary>
         internal override void Publish(string partial, string final)
         {
             if (++Attempts == 1) throw new IOException("Disk full.", unchecked((int)0x80070070));
@@ -26,6 +38,7 @@ internal sealed class ReplayFixture : IDisposable
         }
     }
 
+    /// <summary>Starts an isolated protocol session with controlled time and a held publication callback.</summary>
     private ReplayFixture(string root)
     {
         this.root = root;
@@ -44,6 +57,7 @@ internal sealed class ReplayFixture : IDisposable
             }), clock: () => Epoch.AddSeconds(now));
     }
 
+    /// <summary>Runs the Windows replay scenarios or verifies slot protection on platforms without safe slot operations.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -82,6 +96,7 @@ internal sealed class ReplayFixture : IDisposable
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Runs any held writer callback before shutting down the control session and recorder.</summary>
     public void Dispose()
     {
         writer?.Invoke(null);
@@ -98,6 +113,7 @@ internal sealed class ReplayFixture : IDisposable
             request_guid = Id, sequence = Sequence, command = Command, capture_guid = Target, expires_at = Expires
         };
 
+        /// <summary>Encodes the preserved wire values, including the original operation reference for a recovery query.</summary>
         internal byte[] Encode()
         {
             var body = JsonSerializer.SerializeToNode(new
@@ -115,8 +131,10 @@ internal sealed class ReplayFixture : IDisposable
     private JsonElement Snapshot => JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(snapshot));
     private long Next => Snapshot.GetProperty("next_sequence").GetInt64();
     private long Revision => Snapshot.GetProperty("state_revision").GetInt64();
+    /// <summary>Locates the per-request reply independently of the current shared slot occupant.</summary>
     private string Response(Request request) => Path.Combine(folder, "Responses", request.Id + ".json");
 
+    /// <summary>Pins a fresh request to the published next sequence and, for mutations, the target revision.</summary>
     private Request New(string command, Guid? controller = null, object? parameters = null)
     {
         bool query = command is "status" or "capabilities" or "recover";
@@ -126,6 +144,7 @@ internal sealed class ReplayFixture : IDisposable
             Epoch.AddSeconds(now + 10), parameters ?? new { });
     }
 
+    /// <summary>Advances both test clocks, services recorder and control work, and counts transitions to Idle.</summary>
     private void Tick(double seconds = .125)
     {
         now += seconds;
@@ -136,12 +155,14 @@ internal sealed class ReplayFixture : IDisposable
         if (before != CaptureState.Idle && session.State == CaptureState.Idle) releases++;
     }
 
+    /// <summary>Pumps a bounded number of ticks before failing with the operation and current control notice.</summary>
     private void Until(Func<bool> done, string step)
     {
         for (int i = 0; i < 32 && !done(); i++) Tick();
         Check(done(), "No progress during " + step + ". " + control.Notice);
     }
 
+    /// <summary>Publishes encoded bytes from a disposable staging file with a move that preserves an occupied slot.</summary>
     private void Send(Request request)
     {
         string temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
@@ -152,6 +173,7 @@ internal sealed class ReplayFixture : IDisposable
 
     private readonly record struct Reply(byte[] Bytes, JsonElement Body);
 
+    /// <summary>Verifies the reply identity and outcome before consuming the file and preserving its bytes.</summary>
     private Reply Receive(Request request, string outcome = "succeeded", string? reason = null)
     {
         string path = Response(request);
@@ -173,6 +195,7 @@ internal sealed class ReplayFixture : IDisposable
         return new Reply(bytes, body);
     }
 
+    /// <summary>Completes an exchange and checks slot release and whether the sequence advanced.</summary>
     private Reply Exchange(Request request, string outcome = "succeeded", string? reason = null, bool consume = true)
     {
         long next = Next;
@@ -186,6 +209,7 @@ internal sealed class ReplayFixture : IDisposable
         (Revision, session.State, session.CaptureId, session.Controller, session.History?.Bookmarks.Count,
             starts, writes, releases);
 
+    /// <summary>Verifies the rejection leaves recorder effects unchanged and reports both revisions for a stale target.</summary>
     private Reply Reject(Request request, string reason, bool consume = true, string outcome = "rejected")
     {
         var before = Effects;
@@ -197,6 +221,7 @@ internal sealed class ReplayFixture : IDisposable
         return result;
     }
 
+    /// <summary>Checks that a separate read-only lookup returns the expected evidence without dispatching the mutation.</summary>
     private JsonElement Recover(Request original, string source, string outcome, string? reason = null)
     {
         var before = Effects;
@@ -215,6 +240,7 @@ internal sealed class ReplayFixture : IDisposable
         return nested;
     }
 
+    /// <summary>Compares recovery with the original result and verifies exact replay leaves the sequence and recorder effects unchanged.</summary>
     private void Replay(Request request, Reply original, string outcome = "succeeded", string? reason = null)
     {
         var before = Effects;
@@ -224,6 +250,7 @@ internal sealed class ReplayFixture : IDisposable
         Check(before == Effects && original.Bytes.SequenceEqual(retry.Bytes), "Changed replay of " + request.Command);
     }
 
+    /// <summary>Exercises targeting and replay from Start to Finish, then checks stale requests and takeover on a new capture.</summary>
     private Request Lifecycle()
     {
         Check(Next == 1 && Revision == 1, "Unexpected initial sequence or revision.");
@@ -325,6 +352,7 @@ internal sealed class ReplayFixture : IDisposable
         return start;
     }
 
+    /// <summary>Holds an admitted publication to verify that exact duplicates and GUID conflicts leave the original reply name reserved.</summary>
     private Request BeginPublication(string command)
     {
         var request = New(command);
@@ -348,6 +376,7 @@ internal sealed class ReplayFixture : IDisposable
         return request;
     }
 
+    /// <summary>Runs the single publication callback held by the fixture.</summary>
     private void CompleteWrite()
     {
         var run = writer!;
@@ -355,6 +384,7 @@ internal sealed class ReplayFixture : IDisposable
         run(null);
     }
 
+    /// <summary>Fails a publication while later observations complete and checks that replay returns the failure without writing again.</summary>
     private void FailedPublication(string command)
     {
         AdvanceTo42();
@@ -388,6 +418,7 @@ internal sealed class ReplayFixture : IDisposable
         Console.WriteLine($"  Status 43 and Capabilities 44 completed before {command} 42. Lookup 45 recovered disk_full.");
     }
 
+    /// <summary>Uses read-only exchanges to reach sequence 42 while keeping the recorder revision fixed.</summary>
     private void AdvanceTo42()
     {
         long revision = Revision;
@@ -395,8 +426,10 @@ internal sealed class ReplayFixture : IDisposable
         Check(Next == 42 && Revision == revision, "Observation changed the recorder or lost sequence continuity.");
     }
 
+    /// <summary>Creates a release request with explicit boolean confirmation.</summary>
     private Request Confirmed(string command) => New(command, parameters: new { confirmed = true });
 
+    /// <summary>Arms a named capture and checks that it has the selected mode, owner, and next capture reference.</summary>
     private Guid Arm(string mode = "freeze-on-hitch")
     {
         var reply = Exchange(New("start", parameters: new
@@ -410,6 +443,7 @@ internal sealed class ReplayFixture : IDisposable
         return session.CaptureId!.Value;
     }
 
+    /// <summary>Rejects missing or invalid confirmation and checks that confirmation cannot bypass ownership.</summary>
     private void CheckConfirmation(string command)
     {
         Reject(New(command), "invalid_parameters");
@@ -418,6 +452,7 @@ internal sealed class ReplayFixture : IDisposable
         Reject(Confirmed(command) with { Controller = observer }, "controller_mismatch");
     }
 
+    /// <summary>Checks release evidence, verifies replay, and confirms Idle still belongs to the original session.</summary>
     private Request Release(string command, string? destination = null, string? error = null, bool annotations = false)
     {
         var request = Confirmed(command);
@@ -448,6 +483,7 @@ internal sealed class ReplayFixture : IDisposable
         return request;
     }
 
+    /// <summary>Freezes into Tail and verifies replay preserves the original cutoff, optionally after request expiry.</summary>
     private long BeginTail(bool throughExpiry = false)
     {
         var freeze = New("freeze");
@@ -472,6 +508,7 @@ internal sealed class ReplayFixture : IDisposable
         return cutoff;
     }
 
+    /// <summary>Checks which actions can end or abandon a Tail and verifies that repeated Freeze preserves its deadline.</summary>
     private void TailActions()
     {
         Tick();
@@ -530,6 +567,7 @@ internal sealed class ReplayFixture : IDisposable
         Console.WriteLine("  Cancel released Armed and Tail. Discard released unpublished and failed captures.");
     }
 
+    /// <summary>Exercises Frozen-only export, retry after failure, recovery after reply loss, and annotation safeguards on release.</summary>
     private void ExplicitExport()
     {
         Tick();
@@ -586,6 +624,7 @@ internal sealed class ReplayFixture : IDisposable
         Console.WriteLine("  Explicit Export retried once after disk_full. Discard preserved every saved byte.");
     }
 
+    /// <summary>Exercises continuous recording defaults, replay across the command lifecycle, and takeover during Tail.</summary>
     private void ContinuousCommands()
     {
         Tick();
@@ -655,6 +694,7 @@ internal sealed class ReplayFixture : IDisposable
         Console.WriteLine("  All seven continuous commands and explicit Export replayed through the shared slot.");
     }
 
+    /// <summary>Checks recovery after restart, slot replacement, observation outages, and a lost Start acknowledgement.</summary>
     private void Recovery(Request prior)
     {
         Check(session.Id != prior.Session && Next == prior.Sequence && Revision == prior.Revision,

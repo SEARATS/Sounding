@@ -31,8 +31,13 @@ public sealed partial class ControlClient
 
     /// <summary>Opens or creates the installation's persistent controller for this workflow.</summary>
     /// <param name="installation">Installation shared with the player.</param>
-    /// <param name="controllerName">Exact, portable directory name. Omit for the shared default identity.</param>
-    /// <returns>A client that reuses the stored GUID across invocations and installation moves.</returns>
+    /// <param name="controllerName">One nonblank, portable directory name with the stored casing.
+    /// Omit for the shared default identity. The name must fit in 255 UTF-8 bytes and the generated
+    /// paths must fit in 240 UTF-16 code units on each known platform.</param>
+    /// <returns>A client that reuses the stored GUID while the controller files stay with the installation.</returns>
+    /// <remarks>First use creates the controller directory and identity file under
+    /// <see cref="Installation.ClientDirectory"/>. Keep that directory with the installation.
+    /// Callers using the same name share pending requests.</remarks>
     /// <exception cref="ArgumentNullException">The installation is null.</exception>
     /// <exception cref="ClientException">The identity could not be established safely. The GUID constructor
     /// remains available for independent observation.</exception>
@@ -56,7 +61,8 @@ public sealed partial class ControlClient
         : this(storage.Installation, storage.Id, clock, delay) => store = storage;
 
     /// <summary>Lists this controller's pending mutation IDs without acquiring locks or contacting the game.</summary>
-    /// <returns>A point-in-time list. Recovery validates the record again under its lock.</returns>
+    /// <returns>Candidate IDs from the pending filenames. A file can disappear during enumeration.
+    /// Only recovery checks its contents under lock. A listed ID alone cannot prove delivery.</returns>
     /// <exception cref="ClientException">The controller is transient, its identity changed, or storage failed.</exception>
     public IReadOnlyList<Guid> PendingRequests()
     {
@@ -104,7 +110,10 @@ public sealed partial class ControlClient
     /// This does not extend the five-second slot wait or the ten-second admission window.</param>
     /// <param name="cancellationToken">Stops local waiting only. A submitted request can still complete.</param>
     /// <returns>An exchange with a fresh response only when all six identity fields and the session match.
-    /// On timeout or cancellation, inspect publication and outcome before acting.</returns>
+    /// Check <see cref="Exchange.Outcome"/> even for a verified reply. Cancellation is reported as
+    /// <c>user_interrupted</c>. Inspect <see cref="Exchange.Publication"/> before retrying.</returns>
+    /// <remarks>An accepted query advances the shared sequence. The client attempts to remove
+    /// its matching reply. A cleanup error can accompany a verified response.</remarks>
     /// <exception cref="ArgumentNullException">The target is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The response timeout is not positive.</exception>
     public Task<Exchange> ObserveAsync(SessionSnapshot target, bool includeCapabilities = false,

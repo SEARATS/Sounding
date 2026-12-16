@@ -1,21 +1,31 @@
+// Sounding · Session and capture references
+//
+// Purpose
+//   Give people short recording labels while GUIDs remain the authoritative identities.
+// Responsibilities
+//   Format numbered and temporary references, retain allocation warnings, and
+//   preserve the reason automated recording cannot use a temporary session.
+
 using System;
 using System.Globalization;
 using System.IO;
 
 namespace Sounding
 {
-    // The recorder exposes the diagnosis to future command handlers without depending on a client.
     internal sealed class SessionAllocationException : Exception
     {
         internal string Reason { get; }
+        // A storage failure has a separate exit code from an unsafe reservation.
         internal int ExitCode => InnerException == null ? 3 : 16;
 
+        /// <summary>Keeps the allocation diagnosis unless an underlying storage failure explains it.</summary>
         internal SessionAllocationException(string message, Exception? cause = null, string reason = "session_allocation_unavailable")
             : base(message, cause)
         {
             Reason = cause == null ? reason : StorageReason(cause);
         }
 
+        /// <summary>Maps path, permission, and native I/O failures to recorder reason codes.</summary>
         internal static string StorageReason(Exception cause)
         {
             if (cause is CheckpointPathException) return "path_budget_exceeded";
@@ -39,12 +49,14 @@ namespace Sounding
         internal string? Warning { get; }
         internal SessionAllocationException? Failure { get; }
 
+        /// <summary>Formats a reserved number and retains any warning from reconciliation.</summary>
         internal SessionAllocation(long number, string? warning)
         {
             Reference = "S" + number.ToString("D4", CultureInfo.InvariantCulture);
             Warning = warning;
         }
 
+        /// <summary>Derives the temporary manual reference from the session GUID and keeps the failure.</summary>
         internal SessionAllocation(Guid id, SessionAllocationException failure)
         {
             Reference = "TMP-" + id.ToString("N").Substring(0, 12).ToUpperInvariant();
@@ -52,6 +64,7 @@ namespace Sounding
             Failure = failure;
         }
 
+        /// <summary>Appends the capture number without truncating counters beyond four digits.</summary>
         internal string CaptureReference(long number) =>
             Reference + "-C" + number.ToString("D4", CultureInfo.InvariantCulture);
     }

@@ -1,3 +1,16 @@
+// Sounding · External Control housekeeping fixture
+//
+// Purpose
+//   Exercise request-slot safety and cleanup against real files in temporary installations.
+// Responsibilities
+//   Check exact-file release, quarantine recognition and writer exclusion, reply conflicts,
+//   retention boundaries and caps, and resumable cleanup. Fail if a protected or pending
+//   entry is removed or an eligible backlog cannot make progress.
+//   Check graceful protection without native operations on other platforms and exercise
+//   handle-based move and delete when the Windows file API is available.
+// Design references
+//   Sections 13, 52, 56, 62, 71, and 72 of the development specification.
+
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -8,6 +21,7 @@ internal static class HousekeepingFixture
 {
     private static readonly ControlSettings Settings = new(true, []);
 
+    /// <summary>Creates an owner and exercises platform-specific slot protection, cadence, and retention.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -56,6 +70,7 @@ internal static class HousekeepingFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Checks startup cleanup and the 15-minute boundary without a snapshot rewrite or repeated blocked-slot warnings.</summary>
     private static void Schedule(string root, byte[] handshake)
     {
         string installation = Directory.CreateDirectory(Path.Combine(root, "cadence")).FullName;
@@ -66,6 +81,7 @@ internal static class HousekeepingFixture
         var logs = new List<string>();
         using var control = new ExternalControl(installation, Settings, "0.9.0", "game", "engine",
             _ => { }, logs.Add, clock: () => now);
+        // Use a fixed wall clock for ages and drive cadence separately with unscaled ticks.
         void Seed()
         {
             File.WriteAllBytes(orphan, handshake);
@@ -93,6 +109,7 @@ internal static class HousekeepingFixture
         Check(control.Notice == null, "Corrective guidance outlasted the obstruction.");
     }
 
+    /// <summary>Checks that only recognized malformed requests enter quarantine and that release leaves a byte-identical replacement intact.</summary>
     private static void Slot(ControlDirectory owner, string root, string folder, string malformed, string valid, Guid id)
     {
         string slot = Path.Combine(folder, "request.json");
@@ -181,6 +198,7 @@ internal static class HousekeepingFixture
         Console.WriteLine("  Missing and invalid GUIDs, writer exclusion, collision, replacement, 33rd file, and seven-day cutoff.");
     }
 
+    /// <summary>Checks response conflicts, exact file age and count limits, and protection for pending, open, and unrelated files.</summary>
     private static void Retention(ControlDirectory owner, string folder, byte[] handshake, Func<Guid, byte[]> encode)
     {
         string responses = Path.Combine(folder, "Responses");
@@ -237,6 +255,7 @@ internal static class HousekeepingFixture
         Console.WriteLine("  Reply conflicts, active and unknown files, pending responses, one and 24 hours, and the 257th reply.");
     }
 
+    /// <summary>Checks that cleanup yields during a 1,025-file backlog and resumes on the next pass.</summary>
     private static void Batches(ControlDirectory owner, string folder, byte[] handshake)
     {
         var files = new List<string>();

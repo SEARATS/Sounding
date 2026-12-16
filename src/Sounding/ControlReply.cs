@@ -1,3 +1,13 @@
+// Sounding · External Control replies
+//
+// Purpose
+//   Preserve the outcome and recorder observation associated with a request.
+// Responsibilities
+//   Encode command results and recovery evidence, and recognize response files
+//   eligible for housekeeping.
+// Design references
+//   §§09, 13, 64, and 66 of the development specification.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,6 +32,7 @@ namespace Sounding
         private readonly string? inferred;
         private OutcomeWarning? warning;
 
+        /// <summary>Adds a warning on a copy, preserving the original response time and recorder observation.</summary>
         internal ControlReply WithWarning(OutcomeWarning? value)
         {
             if (value == null) return this;
@@ -30,6 +41,7 @@ namespace Sounding
             return copy;
         }
 
+        /// <summary>Captures an outcome and its observation, with optional command results or recovery evidence.</summary>
         internal ControlReply(ControlRequest request, ControlSnapshot snapshot, string message,
             string outcome = "succeeded", string? reason = null, string? guidance = null,
             Bookmark? bookmark = null, ControlSnapshot? released = null, int? native = null,
@@ -52,6 +64,7 @@ namespace Sounding
             this.inferred = inferred;
         }
 
+        /// <summary>Writes the request identity and outcome fields shared by replies and the last completion summary.</summary>
         internal void Summary(Utf8JsonWriter json)
         {
             Request.WriteIdentity(json);
@@ -62,6 +75,7 @@ namespace Sounding
             json.WriteString("reason_code", reason);
         }
 
+        /// <summary>Serializes the saved outcome, using the supplied protocol progress for a live observer result.</summary>
         internal byte[] Encode(ControlSettings settings, string keel, string game, string unity,
             long next, ControlRequest? pending, ControlReply? last)
         {
@@ -71,6 +85,7 @@ namespace Sounding
             return buffer.ToArray();
         }
 
+        /// <summary>Writes the response envelope and the result fields appropriate to the command and outcome.</summary>
         private void Write(Utf8JsonWriter json, ControlSettings settings, string keel, string game, string unity,
             long next, ControlRequest? pending, ControlReply? last)
         {
@@ -144,6 +159,7 @@ namespace Sounding
             json.WriteEndObject();
             if (Request.Command == "recover")
             {
+                // The envelope reports the lookup. The nested result describes the original mutation.
                 json.WritePropertyName("original_request");
                 if (Request.Original == null) json.WriteNullValue();
                 else Request.Original.Write(json);
@@ -167,7 +183,7 @@ namespace Sounding
             json.WriteEndObject();
         }
 
-        // Only current, complete, unambiguous responses are eligible for housekeeping.
+        /// <summary>Checks the schema 1.0 envelope for housekeeping and matches the file's request GUID when supplied.</summary>
         internal static bool Valid(byte[] bytes, Guid? id)
         {
             try
@@ -212,9 +228,11 @@ namespace Sounding
             }
         }
 
+        /// <summary>Accepts the two wire shapes for optional recovery objects.</summary>
         private static bool ObjectOrNull(JsonElement field) =>
             field.ValueKind == JsonValueKind.Object || field.ValueKind == JsonValueKind.Null;
 
+        /// <summary>Reports a retained or inferred original outcome, or an unconfirmed lookup when evidence is missing or conflicting.</summary>
         internal static ControlReply Lookup(ControlRequest query, ControlSnapshot snapshot, string source,
             ControlReply? retained = null, string? inferred = null, string? unknown = null)
         {

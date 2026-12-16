@@ -1,11 +1,22 @@
+// Sounding · External Control lifecycle and dispatch
+//
+// Purpose
+//   Connect the local file protocol to the shared recorder while the plugin is enabled.
+// Responsibilities
+//   Publish readiness and request progress, schedule intake and cleanup, and finish each
+//   slot release before handing the admitted request back to the recorder.
+// Threading and performance
+//   The game thread owns recorder state. A single background task at a time handles control files
+//   using snapshots and protocol data. Only teardown and offline fixtures join an unfinished task.
+// Design references
+//   Sections 07, 13, 52, 55, and 62 of the development specification.
+
 using System;
 using System.IO;
 using System.Threading.Tasks;
 
 namespace Sounding
 {
-    // A single file worker serializes intake, snapshot replacement, slot release, and replies.
-    // No recorder or Unity object crosses that boundary.
     internal sealed class ExternalControl : IDisposable
     {
         private readonly ControlDirectory directory;
@@ -29,6 +40,7 @@ namespace Sounding
         internal string? Notice { get; private set; }
         internal int Attempts { get; private set; }
 
+        /// <summary>Sets up the recorder command bridge and defers installation access until the first enabled tick.</summary>
         internal ExternalControl(string root, ControlSettings settings, string keel, string game, string unity,
             Action<string> info, Action<string> warn, CaptureWriter? writer = null, Func<DateTimeOffset>? clock = null)
         {
@@ -43,6 +55,7 @@ namespace Sounding
             this.warn = warn;
         }
 
+        /// <summary>Advances command handling on the game thread using unscaled seconds for polling and publication retries.</summary>
         internal void Tick(CaptureSession session, double now)
         {
             if (!settings.Enabled || stopped) return;
@@ -60,6 +73,7 @@ namespace Sounding
                 if (admitting.Collision)
                     WarnOnce("External Control request conflict. Preserve the original response and check the request GUID.");
             }
+            // The worker has already released the same slot file and published any changed progress.
             if (accepted != null)
             {
                 outgoing = accepted.Execute ? commands.Apply(accepted.Request, session) : accepted.Reply;
@@ -93,6 +107,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Schedules slot inspection and treats an existing or unreadable response as an occupied name.</summary>
         private void SchedulePoll(Guid? pending, double now)
         {
             worker = Task.Run(() =>
@@ -109,6 +124,7 @@ namespace Sounding
             });
         }
 
+        /// <summary>Spaces cleanup passes at least 900 unscaled seconds apart and uses wall time for file ages.</summary>
         private void Maintain(Guid? pending, double now)
         {
             if (now < maintainAt) return;
@@ -116,10 +132,11 @@ namespace Sounding
             directory.Maintain(clock(), pending);
         }
 
+        /// <summary>Recognizes file access failures and protected or changed protocol files.</summary>
         private static bool IsFileError(Exception error) => error is InvalidDataException ||
             error is IOException || error is UnauthorizedAccessException;
 
-        // Retry only the file operation. Each attempt rechecks the destination or slot.
+        /// <summary>Retries only the validated file operation, stopping immediately on invalid data.</summary>
         private static bool TryFile(Action operation)
         {
             for (int attempt = 0; ; attempt++)
@@ -133,6 +150,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Schedules changed progress before slot release and writes any due reply on the same worker.</summary>
         private void Schedule(ControlSnapshot? snapshot, long next, ControlRequest? pending, ControlReply? last,
             ControlRequest? release, ControlReply? reply, double now)
         {
@@ -154,6 +172,7 @@ namespace Sounding
             });
         }
 
+        /// <summary>Updates the visible notice and suppresses duplicate log messages for the current obstruction.</summary>
         private void WarnOnce(string message)
         {
             Notice = message;
@@ -161,7 +180,7 @@ namespace Sounding
             previousNotice = message;
         }
 
-        // Tick calls this only for finished work. Orderly teardown joins before retiring the owned file.
+        /// <summary>Collects the worker result, waiting for completion if teardown or a fixture calls early.</summary>
         internal void Complete(double now)
         {
             if (worker == null) return;
@@ -210,6 +229,7 @@ namespace Sounding
             }
             if (result == ControlResult.Retry)
             {
+                // Take the next snapshot from the live recorder so recovery includes progress during the outage.
                 dirty = true;
                 retryAt = now + 5;
                 if (++failures > 1) return;
@@ -228,6 +248,7 @@ namespace Sounding
             warn(Notice);
         }
 
+        /// <summary>Stops further ticks, joins the file worker, and then retires the installation's owned handshake.</summary>
         public void Dispose()
         {
             stopped = true;

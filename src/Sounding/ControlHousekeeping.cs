@@ -1,3 +1,16 @@
+// Sounding · External Control housekeeping and native file operations
+//
+// Purpose
+//   Clear abandoned protocol files while preserving active work and diagnostic evidence.
+// Responsibilities
+//   This part of ControlDirectory quarantines recognizable malformed requests and applies
+//   separate retention limits to responses, abandoned stages, and quarantine evidence.
+//   ControlFile provides the native handles used to inspect, move, and delete the same file.
+// Threading and performance
+//   The installation owner's file worker runs cleanup and can resume large directory scans.
+// Design references
+//   Sections 13, 56, 62, 71, and 72 of the development specification.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -15,12 +28,12 @@ namespace Sounding
     {
         private string Evidence => Resolve(root, "Sounding/Control/Quarantine");
 
+        /// <summary>Identifies file and platform failures that should leave an unverified entry untouched.</summary>
         private static bool FileProblem(Exception error) => error is IOException || error is InvalidDataException ||
             error is UnauthorizedAccessException || error is ArgumentException || error is NotSupportedException ||
             error is DllNotFoundException || error is EntryPointNotFoundException;
 
-        // Call only after the ordinary parser declined the request. In particular, a bad
-        // command, expired request, or bad parameter normally has a reply and stays out of here.
+        /// <summary>Identifies complete JSON as a protocol 1.0 request after the ordinary parser declined it.</summary>
         private static bool RecognizableRequest(byte[] bytes)
         {
             try
@@ -52,6 +65,7 @@ namespace Sounding
                 error is ArgumentException) { return false; }
         }
 
+        /// <summary>Moves the exclusively held request into quarantine without replacing existing evidence.</summary>
         private void Quarantine(ControlFile file, DateTimeOffset received)
         {
             // The original write time can predate quarantine by years. Store the move
@@ -64,6 +78,7 @@ namespace Sounding
             file.Move(destination);
         }
 
+        /// <summary>Reads the quarantine time from the exact generated filename format.</summary>
         private static bool EvidenceTime(string name, out DateTime moved)
         {
             moved = default;
@@ -80,6 +95,7 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Recognizes a canonical lowercase GUID filename with the required extension.</summary>
         private static bool Named(string name, string suffix, string format, out Guid id)
         {
             id = Guid.Empty;
@@ -95,6 +111,7 @@ namespace Sounding
             private IEnumerator<string>? cursor;
             internal readonly Dictionary<string, ControlFile.Stamp> Retained = new Dictionary<string, ControlFile.Stamp>();
 
+            /// <summary>Revisits retained candidates, then resumes the directory cursor for up to 1,024 new entries.</summary>
             internal IEnumerable<string> Entries(string folder, Func<bool> more)
             {
                 foreach (string entry in Retained.Keys) yield return entry;
@@ -106,6 +123,7 @@ namespace Sounding
                 }
             }
 
+            /// <summary>Carries the newest verified candidates forward while the scan is in progress.</summary>
             internal void Keep(IEnumerable<(string Path, ControlFile.Stamp Identity, DateTime Date)> newest)
             {
                 Retained.Clear();
@@ -113,6 +131,7 @@ namespace Sounding
                     foreach (var file in newest) Retained[file.Path] = file.Identity;
             }
 
+            /// <summary>Clears retained candidates and closes the directory cursor.</summary>
             public void Dispose()
             {
                 cursor?.Dispose();
@@ -123,8 +142,7 @@ namespace Sounding
 
         private readonly Scan temporaries = new Scan(), replies = new Scan(), evidence = new Scan();
 
-        // One worker owns both publication and cleanup. Limit each directory independently
-        // so a backlog cannot exhaust the worker or consume another directory's allowance.
+        /// <summary>Applies separate retention limits after the first handshake, excluding the pending reply.</summary>
         internal void Maintain(DateTimeOffset now, Guid? pending)
         {
             if (!Owned || published == null) return;
@@ -134,6 +152,7 @@ namespace Sounding
             Sweep(replies, Responses, 256, TimeSpan.FromHours(24));
             Sweep(evidence, Evidence, 32, TimeSpan.FromDays(7));
 
+            // Each directory has its own inspection budget. Retry inaccessible entries on a later scan.
             void Sweep(Scan scan, string folder, int capacity, TimeSpan retention)
             {
                 var retained = new List<(string Path, ControlFile.Stamp Identity, DateTime Date)>();
@@ -164,6 +183,7 @@ namespace Sounding
                             if (scan.Retained.TryGetValue(entry, out var previous))
                             {
                                 if (!file.Identity.Matches(previous)) continue;
+                                // Reuse the prior validation for this tally while the file stamp still matches.
                                 if (age < retention)
                                 {
                                     retained.Add((entry, file.Identity, date));
@@ -229,30 +249,40 @@ namespace Sounding
             internal uint Volume, SizeHigh, Size, Links, IndexHigh, Index;
             internal DateTime Written => DateTime.FromFileTimeUtc(((long)Modified.dwHighDateTime << 32) |
                 (uint)Modified.dwLowDateTime);
+            /// <summary>Checks file identity, size, and timestamps used to detect replacement or modification.</summary>
             internal bool Matches(Stamp other) => Volume == other.Volume && Index == other.Index &&
                 IndexHigh == other.IndexHigh && Size == other.Size && SizeHigh == other.SizeHigh &&
                 Created.Equals(other.Created) && Modified.Equals(other.Modified);
         }
 
+        /// <summary>Queries native attributes without opening a managed stream.</summary>
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         private static extern uint GetFileAttributesW(string path);
+        /// <summary>Opens a native file handle with explicit sharing and reparse behavior.</summary>
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         private static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share,
             IntPtr security, FileMode mode, uint flags, IntPtr template);
+        /// <summary>Reads file identity and metadata from the open handle.</summary>
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetFileInformationByHandle(SafeFileHandle file, out Stamp info);
+        /// <summary>Reads bytes at the native handle's current position.</summary>
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool ReadFile(SafeFileHandle file, [Out] byte[] bytes, int size, out int read, IntPtr overlapped);
+        /// <summary>Writes bytes through the native stage handle.</summary>
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool WriteFile(SafeFileHandle file, byte[] bytes, int size, out int written, IntPtr overlapped);
+        /// <summary>Flushes pending stage data before the file is exposed.</summary>
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool FlushFileBuffers(SafeFileHandle file);
+        /// <summary>Applies rename or delete disposition to the open file itself.</summary>
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool SetFileInformationByHandle(SafeFileHandle file, int operation, byte[] bytes, int size);
 
+        /// <summary>Distinguishes a missing file from other native I/O failures and preserves the native error code.</summary>
         private static IOException Failure(int code) => code == 2 ? new FileNotFoundException() :
             new IOException("External Control file access failed.", unchecked((int)0x80070000) | code);
 
+        /// <summary>Checks for the slot without listing its directory or treating an access failure as absence.</summary>
         internal static bool Exists(string path)
         {
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) throw new PlatformNotSupportedException();
@@ -262,6 +292,7 @@ namespace Sounding
             throw Failure(error);
         }
 
+        /// <summary>Opens the named entry itself without following a final reparse point.</summary>
         private static SafeFileHandle Open(string path, uint access, FileMode mode, FileShare share = FileShare.None)
         {
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) throw new PlatformNotSupportedException();
@@ -272,6 +303,7 @@ namespace Sounding
             throw Failure(error);
         }
 
+        /// <summary>Requires a bounded file with one link. Only a read-only open permits sharing.</summary>
         internal ControlFile(string path, bool readOnly = false)
         {
             handle = readOnly ? Open(path, ReadAccess, FileMode.Open, FileShare.Read | FileShare.Delete)
@@ -286,6 +318,7 @@ namespace Sounding
             catch { handle.Dispose(); throw; }
         }
 
+        /// <summary>Reads one complete document from the freshly opened handle and rejects a short read.</summary>
         internal byte[] Read()
         {
             byte[] bytes = new byte[Length];
@@ -298,6 +331,7 @@ namespace Sounding
             return bytes;
         }
 
+        /// <summary>Writes and flushes a new stage, then renames that same file to a vacant destination.</summary>
         internal static void Publish(string temp, string destination, byte[] bytes)
         {
             using var file = Open(temp, WriteAccess | DeleteAccess, FileMode.CreateNew);
@@ -316,8 +350,10 @@ namespace Sounding
             }
         }
 
+        /// <summary>Moves the inspected file without overwriting the destination.</summary>
         internal void Move(string destination) => Rename(handle, destination);
 
+        /// <summary>Renames by handle to keep the operation tied to the open file.</summary>
         private static void Rename(SafeFileHandle file, string destination)
         {
             // FILE_RENAME_INFO. Zero-initialized ReplaceIfExists and RootDirectory,
@@ -330,13 +366,14 @@ namespace Sounding
             if (!SetFileInformationByHandle(file, 3, info, info.Length)) throw Failure(Marshal.GetLastWin32Error());
         }
 
+        /// <summary>Marks the open file for deletion at close.</summary>
         internal void Delete()
         {
-            // FileDispositionInfo marks this object for deletion at close.
             if (!SetFileInformationByHandle(handle, 4, new byte[] { 1, 0, 0, 0 }, 4))
                 throw Failure(Marshal.GetLastWin32Error());
         }
 
+        /// <summary>Closes the native handle and completes any pending deletion.</summary>
         public void Dispose() => handle.Dispose();
     }
 }

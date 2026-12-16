@@ -1,3 +1,14 @@
+// Sounding · Session numbering from recording history
+//
+// Purpose
+//   Recover occupied session numbers when the installation counters lag or disappear.
+// Responsibilities
+//   Inspect session folders, final manifests, and checkpoints in the local library.
+//   Report damaged metadata and conflicting identities without changing recordings.
+// Design considerations
+//   A folder can outlive its manifest. Either can raise the next reservation.
+//   Read metadata only, without extracting archives or opening frame tables.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -8,7 +19,6 @@ using System.Text.RegularExpressions;
 
 namespace Sounding
 {
-    // Only metadata in the configured library is evidence. Never extract archives or open a frame table.
     internal sealed class AllocationHistory
     {
         private static readonly Regex SessionFolder = new Regex(@"\AS([0-9]{4,19})_([0-9]{8}-[0-9]{6})(?:_.+)?\z");
@@ -20,6 +30,7 @@ namespace Sounding
         internal string? Warning => conflict && damaged ? "Conflicting references and damaged recordings." :
             conflict ? "Conflicting recording references." : damaged ? "Damaged recording metadata." : null;
 
+        /// <summary>Includes recognizable session folders even when they contain no completed recordings.</summary>
         internal void Scan(string library)
         {
             foreach (string folder in Directory.EnumerateDirectories(library))
@@ -47,16 +58,19 @@ namespace Sounding
             }
         }
 
+        /// <summary>Rejects reparse points so a scan cannot follow them into another library.</summary>
         private static void RequireLocal(string path)
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new SessionAllocationException("Check linked paths in the capture library.");
         }
 
+        /// <summary>Accepts positive counters in their canonical spelling, with at least four digits.</summary>
         private static bool Number(string digits, out long number) =>
             long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out number) &&
             number > 0 && digits == number.ToString("D4", CultureInfo.InvariantCulture);
 
+        /// <summary>Checks a loose manifest and flags a missing file as damaged evidence.</summary>
         private void ReadDirectory(string directory, long session, string kind)
         {
             RequireLocal(directory);
@@ -70,6 +84,7 @@ namespace Sounding
             catch (FileNotFoundException) { damaged = true; }
         }
 
+        /// <summary>Examines matching final manifests in place and flags archives without exactly one.</summary>
         private void ReadZip(string path, long session)
         {
             RequireLocal(path);
@@ -92,6 +107,7 @@ namespace Sounding
             catch (InvalidDataException) { damaged = true; }
         }
 
+        /// <summary>Counts a recognized session reference even if the capture identity is damaged.</summary>
         private void ReadManifest(Stream stream, long size, long directory, string kind)
         {
             if (size > 8 * 1024 * 1024)
@@ -142,6 +158,7 @@ namespace Sounding
             catch (InvalidOperationException) { damaged = true; } // Invalid encoded identity string.
         }
 
+        /// <summary>Distinguishes copies of one recording from different GUIDs sharing a reference.</summary>
         private void Track(string reference, string? id)
         {
             if (!Guid.TryParse(id, out var guid) || guid == Guid.Empty) damaged = true;
