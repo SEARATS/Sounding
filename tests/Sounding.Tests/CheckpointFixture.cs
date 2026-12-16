@@ -19,6 +19,7 @@ internal static class CheckpointFixture
             Options();
             Schedule(root, false);
             Schedule(root, true);
+            DelayedFailure(root);
             Failures(root);
             if (OperatingSystem.IsWindows()) Denied(root);
             Sampling(root);
@@ -124,6 +125,50 @@ internal static class CheckpointFixture
         Check(session.Stop() && session.Discard(session.CaptureId!.Value) && Directory.Exists(first) &&
             session.NameLocked && !session.CaptureNameLocked, "Release lost the session or a checkpoint.");
         Console.WriteLine($"  Stall through 375 seconds, busy={busy}, {sequence}, {schedule.Skipped} skipped.");
+    }
+
+    private static void DelayedFailure(string root)
+    {
+        long now = 0;
+        Task<string>? held = null;
+        CaptureSampling source = null!;
+        var folder = Directory.CreateDirectory(Path.Combine(root, "delayed"));
+        using var session = new CaptureSession(new SessionClock(() => now, 1000, Epoch), s => source = s,
+            reserve: () => new SessionAllocation(43, null),
+            submitCheckpoint: work => held = new Task<string>(work)) { InstallationRoot = folder.FullName };
+        session.StartCapture(RecordingMode.Continuous, new CheckpointOptions(30));
+        var schedule = session.Checkpoints!;
+        source.Heartbeat(FrameBoundary.PlayerLoopStart, false);
+        void Advance(int seconds)
+        {
+            for (int i = 0; i < seconds * 50; i++)
+            {
+                now += 20;
+                source.Heartbeat(FrameBoundary.PlayerLoopStart, false);
+                session.PollCheckpoints();
+            }
+        }
+        Advance(30);
+        held!.RunSynchronously();
+        string first = Path.Combine(held.GetAwaiter().GetResult(), "manifest.json");
+        byte[] original = File.ReadAllBytes(first);
+        Advance(30);
+        var second = held;
+        Advance(90);
+        Check(held == second && schedule is { Completed: 1, Skipped: 3, Busy: true } &&
+            session.History!.TotalFrames == 7500, "A slow writer queued work or blocked frame sampling.");
+        var collision = Path.Combine(session.Destination!.DirectoryPath, "0002");
+        File.WriteAllText(collision, "occupied");
+        second.RunSynchronously();
+        session.PollCheckpoints();
+        Check(schedule is { Failed: 1, Completed: 1, Busy: false } && File.ReadAllText(collision) == "occupied" &&
+            File.ReadAllBytes(first).SequenceEqual(original), "Delayed failure damaged completed output.");
+        Advance(30);
+        held!.RunSynchronously();
+        session.PollCheckpoints();
+        Check(Path.GetFileName(held.GetAwaiter().GetResult()) == "0006" && schedule is { Completed: 2, Skipped: 3, Failed: 1 }
+            && session.History!.TotalFrames == 9000, "Failed write shifted deadlines or interrupted sampling.");
+        Console.WriteLine("  Delayed failure, 9000 frames, three skips, unchanged 0001, and recovery at 0006.");
     }
 
     private static void Failures(string root)
