@@ -15,7 +15,7 @@ namespace Sounding.Client.Tests;
 
 internal sealed class ProtocolFixture : TimeProvider
 {
-    private readonly Guid session = Guid.NewGuid(), controller = Guid.NewGuid();
+    private readonly Guid session = Guid.NewGuid(), controller;
     private readonly Installation game;
     private readonly string directory, handshake, slot;
     private readonly ControlClient client, reader;
@@ -29,7 +29,8 @@ internal sealed class ProtocolFixture : TimeProvider
         directory = game.ControlDirectory;
         handshake = Path.Combine(directory, "session.json");
         slot = Path.Combine(directory, "request.json");
-        client = new ControlClient(game, controller, this, AdvanceAsync);
+        client = ControlClient.Open(game, "default", this, AdvanceAsync);
+        controller = client.ControllerId;
         reader = new ControlClient(game, controller);
     }
 

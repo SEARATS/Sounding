@@ -36,14 +36,14 @@ internal static class SlotRaceFixture
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         string snapshotPath = Path.Combine(installation.ControlDirectory, "session.json");
         string slot = Path.Combine(installation.ControlDirectory, "request.json");
-        Guid session = Guid.NewGuid(), owner = Guid.NewGuid(), capture = Guid.NewGuid();
+        Guid session = Guid.NewGuid(), owner = ControlClient.Open(installation).ControllerId, capture = Guid.NewGuid();
         Guid replacement = Guid.NewGuid();
         var previous = PreviousStatus(session);
         Publish(slot, previous);
         Publish(snapshotPath, Fixture.Snapshot(session, 42, 7, capture, owner, "armed"), replace: true);
 
-        var first = new ControlClient(installation, owner);
-        var second = new ControlClient(installation, owner);
+        var first = ControlClient.Open(installation);
+        var second = ControlClient.Open(installation);
         var firstTarget = await first.ReadSnapshotAsync();
         var secondTarget = await second.ReadSnapshotAsync();
         var firstParameters = JsonSerializer.SerializeToElement(new { label = "First client", note = "Original A" });
@@ -117,7 +117,7 @@ internal static class SlotRaceFixture
         string slot = Path.Combine(installation.ControlDirectory, "request.json");
         string preservedStage = Path.Combine(installation.ControlDirectory, Guid.NewGuid().ToString("N") + ".tmp");
         File.WriteAllText(preservedStage, "Another caller's staged bytes");
-        Guid session = Guid.NewGuid(), owner = Guid.NewGuid(), capture = Guid.NewGuid();
+        Guid session = Guid.NewGuid(), owner = ControlClient.Open(installation).ControllerId, capture = Guid.NewGuid();
         Guid statusController = Guid.NewGuid(), capabilitiesController = Guid.NewGuid();
         var frozen = Fixture.Snapshot(session, 42, 7, capture, owner, "frozen");
         var previous = PreviousStatus(session);
@@ -126,7 +126,7 @@ internal static class SlotRaceFixture
         Publish(preservedPath, preservedReply);
         Publish(snapshotPath, frozen, replace: true);
 
-        var exporter = new ControlClient(installation, owner);
+        var exporter = ControlClient.Open(installation);
         var statusClient = new ControlClient(installation, statusController);
         var capabilitiesClient = new ControlClient(installation, capabilitiesController);
         var work = new List<Task>();

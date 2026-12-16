@@ -270,7 +270,7 @@ The recorder distinguishes two ways to deal with a lost reply. First check for a
 - **Exact retry.** Resubmit the same bytes only under the [retry rules](../design/recording.md#13--automatic-retries-lost-acknowledgements-and-retention). A duplicate of an active command shares its eventual response. A retained duplicate returns the original result, including after expiry or after Finish, Cancel, or Discard released the capture. A new accepted mutation supersedes that replay entry. A refusal of a later retry tells you only what happened to the retry.
 - **Read-only lookup.** Send `recover` with a fresh GUID, the next sequence, and its own deadline in the original live session and controller context. Keep the capture and revision null at the top level. Supply just the [five original fields](../design/external-control.md#65--external-control--recovery-query-fields). Read the lookup outcome and the original outcome separately. This operation never submits the original command.
 
-An active request returns `active_request` with a nested `in_progress`. For an authoritative saved mutation with no competing submission, a lookup after its deadline can establish `expired` if the original sequence was still next immediately before the lookup. A higher counter alone cannot establish the outcome. Preserve unresolved evidence. Persistent pending records and request-specific locks are planned in [#105](https://github.com/SEARATS/Sounding/issues/105).
+An active request returns `active_request` with a nested `in_progress`. For an authoritative saved mutation with no competing submission, a lookup after its deadline can establish `expired` if the original sequence was still next immediately before the lookup. A higher counter alone cannot establish the outcome. Preserve unresolved evidence. See [persistent controller recovery](#recover-a-persistent-request) for storage, locking, and .NET examples.
 
 The worker checks eligible files at startup and every 15 minutes. It keeps up to 256 abandoned replies for up to 24 hours and up to 32 quarantined requests for up to seven days. Recognized abandoned worker temporaries become eligible after an hour. Clients own their temporary files. The Windows player opens the exact file for quarantine or release. Use a closed temporary file and a no-replacement rename on both platforms. Do not write into the shared slot in place. Native Linux tools can operate outside Wine’s sharing rules.
 
@@ -488,7 +488,74 @@ Neither call creates controller state. Catch `ClientException` for discovery or 
 
 This short-lived controller only observes. Reading a snapshot sends no request and proves no liveness. Set `includeCapabilities: true` on `ObserveAsync` to request Capabilities. A fresh reply must match all six request fields and the original session. Check the outcome separately from `Verified`. The complete response includes the result, warnings, and errors. The client removes its own validated reply after reading it.
 
-The shared slot wait is five seconds. A new request expires after ten seconds if the recorder has yet to accept it. The default response wait is 30 seconds for observations and 120 seconds for commands that export. A shorter response wait changes neither admission nor execution. A timeout leaves the original request available on the exchange and cannot prove failure. The [next client task](https://github.com/SEARATS/Sounding/issues/105) owns persistent controllers, automatic retries, and read-only recovery. Mutations remain confined to controlled verification.
+The shared slot wait is five seconds. A new request expires after ten seconds if the recorder has yet to accept it. The default response wait is 30 seconds for observations and 120 seconds for commands that export. A shorter response wait changes neither admission nor execution. A timeout leaves the original request available on the exchange and cannot prove failure. Mutation submission stays in controlled verification through acceptance and merge of [#105](https://github.com/SEARATS/Sounding/issues/105).
+
+## Recover a persistent request
+
+Use one name per independent workflow. `ControlClient.Open(installation)` selects `default`. All OS users with access to the same installation and name share its identity and pending requests. The name must be one portable directory component with the stored casing. Keep the entire `BepInEx/Sounding/` directory together when moving the installation. A different capture destination does not move client state.
+
+```csharp
+using Sounding.Client;
+
+var installation = Installation.Open(args[0]);
+var client = ControlClient.Open(installation, "benchmark");
+foreach (var id in client.PendingRequests())
+{
+    var result = await client.RecoverAsync(id, TimeSpan.FromSeconds(30));
+    if (result.NothingPending) continue;
+    Console.WriteLine($"{id} {result.Outcome} {result.ReasonCode} {result.Source}");
+    if (result.Guidance is string guidance) Console.WriteLine(guidance);
+}
+```
+
+The list is a snapshot. Another invocation may finish before recovery takes the lock. An empty list or `NothingPending` says only that there is no matching record. If another client holds the lock, expect `unconfirmed` with `request_in_use`. Try recovery again after that client finishes. Independent requests and live observations remain available.
+
+### Controller identity example
+
+First use creates `Client/Controllers/benchmark/controller.json` relative to `BepInEx/Sounding/`. Concurrent creators adopt the same GUID. Keep a damaged file intact for investigation. Replacing it with a fresh GUID cannot recover ownership. The player can still use manual takeover, and a separate observer can use the GUID constructor above.
+
+```json
+{
+  "file_type": "sounding.client.controller",
+  "schema_version": "1.0",
+  "controller_name": "benchmark",
+  "controller_guid": "985b4732-9f21-4ce5-a213-37610c4fb637"
+}
+```
+
+### Pending mutation example
+
+Before publishing a mutation, the client saves the complete request under the same controller. This example shows `Pending/ea886c91-d3cd-4328-89d0-7e85d56a0a33.json` after publication and before acknowledgement. Whitespace is expanded here for readability. Leave the stored bytes untouched.
+
+```json
+{
+  "file_type": "sounding.client.pending",
+  "schema_version": "1.0",
+  "publication": "published",
+  "acknowledgement": "waiting",
+  "completion": null,
+  "request": {
+    "file_type": "sounding.external_control.request",
+    "schema_version": "1.0",
+    "command": "mark",
+    "request_guid": "ea886c91-d3cd-4328-89d0-7e85d56a0a33",
+    "session_guid": "0921acd0-0ab1-4b0f-9043-014d609b0ffa",
+    "controller_guid": "985b4732-9f21-4ce5-a213-37610c4fb637",
+    "sequence": 42,
+    "capture_guid": "73eb411c-bc91-4e3d-bc61-3b02f9e27190",
+    "expected_state_revision": 7,
+    "created_at": "2026-10-01T12:00:00-05:00",
+    "expires_at": "2026-10-01T12:00:10-05:00",
+    "parameters": { "label": "Start comparison" }
+  }
+}
+```
+
+The client can update the sequence of a `prepared` request while it knows publication has yet to occur. It records `uncertain` before the rename and `published` after success. A matching pending operation can advance `acknowledgement` to `accepted`. A matching completion summary can fill `completion` while the original acknowledgement is missing. The operating system releases the lock on process exit. The presence of a lock filename alone tells you nothing about ownership.
+
+Recovery validates the original response file first, even after a restart. Otherwise it can send a [read-only lookup](#recover-a-mutation) in the original session. A successful lookup may report a failed command. Check `Outcome`, `OriginalResult`, and `Source` for the original operation. Use `Lookup` for the query itself. A confirmed terminal result retires the record. Keep an unresolved or active record and check again later. A timeout, missing reply, or changed session alone cannot establish expiration.
+
+During submission only, a matching completed operation with a missing acknowledgement permits an exact retry. The client allows up to two additional attempts after 500 ms and then one second within the original wait. Recovery never sends the saved command. Snapshot reads, live queries, and recovery lookups create no pending mutations.
 
 ## Choose an interface
 

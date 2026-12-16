@@ -25,7 +25,7 @@ internal static class RetailFixture
             "Default Steam discovery disagrees with the running installation.");
         string gate = Path.Combine(installation.GameDirectory, "BepInEx", "Sounding", "probe", "gate104");
         Check(File.Exists(gate), "Missing test-only export gate.");
-        var client = new ControlClient(installation, Guid.NewGuid());
+        var client = ControlClient.Open(installation);
         var observer = new ControlClient(installation, Guid.NewGuid());
         var first = await client.ReadSnapshotAsync();
         Check(first.NextSequence == 1 && first.State == "idle" && first.Ready && first.Enabled &&

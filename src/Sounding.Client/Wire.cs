@@ -22,9 +22,9 @@ internal static class Wire
     internal static JsonElement Parse(byte[] bytes) => JsonSerializer.Deserialize<JsonElement>(bytes, Strict);
 
     /// <summary>Requires the expected protocol family and numeric major and minor components.</summary>
-    private static void Header(JsonElement data, string type)
+    internal static void Header(JsonElement data, string type, string family = "external_control")
     {
-        Require(data.GetProperty("file_type").GetString() == "sounding.external_control." + type);
+        Require(data.GetProperty("file_type").GetString() == $"sounding.{family}.{type}");
         var parts = data.GetProperty("schema_version").GetString()?.Split('.');
         if (parts is not [var major, var minor] ||
             !int.TryParse(major, NumberStyles.None, CultureInfo.InvariantCulture, out int version) ||
@@ -42,7 +42,7 @@ internal static class Wire
     }
 
     /// <summary>Requires a real timestamp with an explicit UTC offset.</summary>
-    private static void Timestamp(JsonElement data, string name)
+    internal static void Timestamp(JsonElement data, string name)
     {
         var element = data.GetProperty(name);
         string value = element.GetString() ?? "";
@@ -124,6 +124,13 @@ internal static class Wire
         Require(data.GetProperty("recorder_state").GetString() is "idle" or "armed" or "tail" or "frozen" or "writing" or "closing" &&
             data.GetProperty("state_revision").GetInt64() > 0);
 
+    /// <summary>Checks saved replay evidence using the live session rules.</summary>
+    internal static void Completion(JsonElement data)
+    {
+        Identity(data);
+        Outcome(data);
+    }
+
     /// <summary>Checks the completion summary shared by replies and snapshot progress.</summary>
     private static void Outcome(JsonElement data)
     {
@@ -172,6 +179,14 @@ internal static class Wire
             Require(JsonElement.DeepEquals(request.GetProperty("original_request"), data.GetProperty("original_request")));
             var original = data.GetProperty("original_result");
             string? source = data.GetProperty("recovery_source").GetString();
+            if (source is "sequence_evidence" or "active_request")
+            {
+                Require(original.GetProperty("reason_code").GetString() ==
+                    (source == "active_request" ? "operation_in_progress" : "request_expired") &&
+                    !string.IsNullOrWhiteSpace(original.GetProperty("message").GetString()) &&
+                    original.GetProperty("result").ValueKind == JsonValueKind.Object);
+                _ = original.GetProperty("guidance").GetString();
+            }
             Require(source switch
             {
                 "none" => original.ValueKind == JsonValueKind.Null,
