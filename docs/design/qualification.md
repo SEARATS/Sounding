@@ -268,7 +268,7 @@ Reuse accepted evidence that satisfies the requirements. Avoid repeating every o
 
 ## 159 · Recorder-side protocol prerequisites and verification order
 
-Keep the existing 31 tasks and the §142 CLI command assignments. Assign the in-game operations needed for early protocol verification to phase 2.1. Use controlled requests before the official client and CLI are available.
+Keep the existing 31 build tasks and the §142 CLI command assignments. Assign the in-game operations needed for early protocol verification to phase 2.1. Use controlled requests before the official client and CLI are available.
 
 | Task | Approved responsibility and verification |
 |---|---|

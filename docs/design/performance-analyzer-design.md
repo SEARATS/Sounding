@@ -282,7 +282,7 @@ Deliver capability reporting, frame and memory histories, the mission clock on r
 
 ### Milestone 2 · Run repeatable captures without opening the panel
 
-Complete the [31 tasks](../implementation-plan.md) for compatibility, identity, External Control, continuous recording, recovery, investigation phases, annotations, the reusable client, all 20 CLI commands, and unattended qualification. Preserve M1 readers and deliver both CLIs in the complete mod.
+Complete the [31 build tasks](../implementation-plan.md) for compatibility, identity, External Control, continuous recording, recovery, investigation phases, annotations, the reusable client, all 20 CLI commands, and unattended qualification. Preserve M1 readers and deliver both CLIs in the complete mod.
 
 **Ready when** the runner completes two marked captures in one process and passes the automated capture, bounded storage, and export recovery checks on the target rigs. After an interrupted run, reopen its last completed checkpoint and verify that a request from the previous session cannot affect the new one. [Control protocol](#headless-capture-and-periodic-exports) · [Acceptance checks](#comparison-and-acceptance)
 

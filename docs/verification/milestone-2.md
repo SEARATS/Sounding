@@ -1,6 +1,6 @@
 # Milestone 2 verification
 
-This summary links the accepted results to the [planned checks](planned-tests.md#recording-and-integration) and the [implementation plan](../implementation-plan.md). Each PR includes reproduction steps and limits on the claims.
+This summary links the accepted results to the [recording checks](planned-tests.md#recording-and-integration), [code documentation checks](planned-tests.md#milestone-2-code-documentation), and [implementation plan](../implementation-plan.md). Each PR includes reproduction steps and limits on the claims.
 
 ## 2.1 prerequisite · Keel compatibility and versioning
 
@@ -164,3 +164,13 @@ Sounding.dll SHA-256 was `5e3cdd702d7b0ad3b8d27bab60b63860f869612318bd1d8b750353
 - **Offline.** SDK 10.0.402 on Windows x64 passed 46 checks. Ubuntu under WSL with .NET 10.0.13 passed 23 focused checks. Exclusive skipped frames 301–600 in both directions. Tests covered retained ties, missing targets, rollover, checkpoint recovery, and review under External Control.
 - **Retail.** Sea Power 0.9.3-261116 x64, Unity 6000.0.85f2, BepInEx 5.4.23.2, Keel 0.9.0, Pop-Out 2.1.0, 1920 × 1080, and 100 ms polling. Windows 11 Pro 26300 with D3D11 and Ubuntu 26.04.1 on Wayland with GE-Proton11-16 and WineD3D exercised both modes, the overlay, and transfer. All eight ZIPs across both builds passed strict validation. [Build 0.2.16.1](https://github.com/SEARATS/Sounding/commit/1735901420af0b8b7cbce456308e470785b2309b) (`917f990de8dce36e7367fc0fc7bb2b405a144d5c30a486c42dc982a0726c188c`) clipped the floating footer on Proton. The corrected build kept the controls visible and matched independent frame, budget, and percentile calculations in all four recordings.
 - **Follow-up.** At capacity, live review added about 240–244 µs per model refresh at 4 Hz over #101 with zero warmed loop allocations. [#34](https://github.com/SEARATS/Sounding/issues/34) retains matched pacing and the separate native .NET control contention discrepancy under WSL. [#64](https://github.com/SEARATS/Sounding/issues/64) tracks the footer regression, the Windows map texture exception, and wider UI coverage.
+
+## 2.2.1f · Recording annotations and retrospective bookmarks
+
+[Task #103](https://github.com/SEARATS/Sounding/issues/103) · [PR #148 and evidence](https://github.com/SEARATS/Sounding/pull/148) · Tested [9487de6](https://github.com/SEARATS/Sounding/commit/9487de629a923cd998bf819356224294d4b52a1e) · Build `0.2.17.1`
+
+Sounding.dll SHA-256 was `4113889962af048c2e2ff223aff7239109ce4f5267f3d6b043d46e730f607bcc` on the tested rebuild and both guests. Seapower-Scripts.dll SHA-256 was `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`.
+
+- **Offline.** SDK 10.0.402 on Windows x64 passed 49 checks. Ubuntu under WSL with .NET 10.0.13 passed 26 focused checks. Matching ZIP and directory copies shared one annotation file. Conflicts, changed GUIDs, and interrupted saves preserved the original data. Adding 512 retrospective bookmarks wrote no draft bytes. The first save charged 196,395 bytes to the shared budget. An unchanged save and reopen charged zero.
+- **Retail.** Sea Power 0.9.3-261116 x64, Unity 6000.0.85f2, BepInEx 5.4.23.2, Keel 0.9.0, Pop-Out 2.1.0, 1920 × 1080, and 100 ms polling. Windows 11 Pro 26300 with D3D11 reopened A0001 at frame 413. Ubuntu 26.04.1 on Wayland with GE-Proton11-16 and WineD3D reopened it at frame 290. Both rigs preserved Original and Annotated views across transfer, recovered from an interrupted save, and exercised Cancel, Save and Finish, and Discard Changes and Finish. Paths of 239 and 240 UTF-16 units succeeded, and 241 was refused. All four ZIPs passed strict validation, and all 32 file digests matched.
+- **Follow-up.** Formatting four review labels allocated 72 additional bytes per refresh over #102. The warmed model loop allocated zero. [#34](https://github.com/SEARATS/Sounding/issues/34) retains matched pacing and save measurements. The [CLI tasks](../implementation-plan.md#222--deliver-soundingclient-and-sounding-cli) from #109 through #112 cover inspection, Finish, export, and timed release. [#114](https://github.com/SEARATS/Sounding/issues/114) retains combined storage faults.
