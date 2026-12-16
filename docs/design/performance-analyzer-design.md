@@ -167,7 +167,7 @@ More active units can legitimately cause more callbacks. Use the flag to pick a 
 
 ## In-game interface
 
-The development build includes [Capture and Phases](../guides/user-guide.md#name-a-recording-and-mark-phases). Both tabs use the same recorder and refresh schedule. The active hierarchy is available during recording. [Phase review](../building.md#check-phase-review) includes statistics, scoped navigation, and optional active phase details in the overlay. [#103](https://github.com/SEARATS/Sounding/issues/103) adds annotation editing.
+The development build includes [Capture and Phases](../guides/user-guide.md#name-a-recording-and-mark-phases). Both tabs use the same recorder and refresh schedule. The active hierarchy is available during recording. [Phase review](../building.md#check-phase-review) includes statistics, scoped navigation, and optional active phase details in the overlay. [Notes](../guides/user-guide.md#annotate-a-recording) supports Frozen edits, individual restoration, and retrospective bookmarks. [Annotation schema 1.0](../guides/integrators.md#recording-annotations) is independent of the recording schema.
 
 ### Compact live overlay
 

@@ -5,14 +5,16 @@ namespace Sounding
     internal static class ReviewText
     {
         internal static string Name(PhaseReview review) => review.Current is PhaseReview.Row row
-            ? row.Start.Id + "   " + row.Start.Marker.Label : "Whole capture";
+            ? row.Start.Id + "   " + review.Display(row.Start).Label : "Whole capture";
 
         internal static string Details(PhaseReview review)
         {
             if (!(review.Current is PhaseReview.Row row)) return "All phases and unphased intervals";
-            var start = row.Start.Marker;
+            var start = review.Display(row.Start);
             string notes = string.IsNullOrEmpty(start.Note) ? "" : "\nOpening   " + start.Note;
-            if (!string.IsNullOrEmpty(row.End?.Note)) notes += "\nClosing   " + row.End!.Value.Note;
+            var closing = review.DisplayNotes?.Get(row.Start.Id, "closing") ?? row.End?.Note;
+            if (!string.IsNullOrEmpty(closing)) notes += "\nClosing   " + closing;
+            if (review.DisplayNotes?.Edited(row.Start.Id) == true) notes += "   ·   Edited";
             return $"{row.Start.Id}   {start.Label}   ·   {start.Category}\n{row.State}   ·   " +
                 $"{(row.Through - start.Ticks) / (double)review.Frequency:0.000} s   ·   Depth {row.Start.Depth}" +
                 (row.State == "Interrupted" ? "   ·   Through checkpoint only" : "") + notes;
@@ -22,6 +24,8 @@ namespace Sounding
         {
             if (!(review.Mark is Bookmark mark)) return "No retained bookmarks";
             return $"{mark.Reference}   {mark.Label}   ·   {mark.Category}   ·   {mark.Elapsed:0.000} s" +
+                (mark.Origin == "annotation" ? "   ·   Retrospective" : "") +
+                (review.DisplayNotes?.Edited(mark.Reference) == true ? "   ·   Edited" : "") +
                 (mark.Frame.HasValue ? $"   ·   Frame {mark.Frame}" : "") +
                 (string.IsNullOrEmpty(mark.Note) ? "" : "\n" + mark.Note) +
                 (review.JumpIssue is string issue ? "\n" + issue : "");

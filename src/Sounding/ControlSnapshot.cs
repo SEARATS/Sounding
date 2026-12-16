@@ -44,6 +44,10 @@ namespace Sounding
         private readonly bool shortPrehistory;
         private readonly long checkpointVersion;
         private readonly int phaseVersion;
+        private readonly bool unsaved;
+        private readonly long annotationVersion;
+        private readonly string? annotationError;
+        private readonly int? annotationNative;
         private readonly PhaseStart[] activePhases;
         private readonly CheckpointOptions checkpoints;
         private readonly bool checkpointWriting, sessionLocked, captureLocked;
@@ -92,6 +96,11 @@ namespace Sounding
             transfer = session.Takeover;
             generation = session.ExportGeneration;
             var frozen = session.Frozen;
+            var annotations = frozen?.Annotations;
+            unsaved = annotations?.Dirty == true;
+            annotationVersion = annotations?.Version ?? 0;
+            annotationError = annotations?.Error;
+            annotationNative = annotations?.NativeError;
             var history = session.History;
             phaseVersion = history?.Phases.Version ?? 0;
             activePhases = history?.Phases.Snapshot() ?? Array.Empty<PhaseStart>();
@@ -166,6 +175,8 @@ namespace Sounding
         internal bool Matches(CaptureSession session) =>
             state == session.State && captureId == session.CaptureId && sessionRef == session.SessionRef &&
             controller == session.Controller && generation == session.ExportGeneration &&
+            annotationVersion == (session.Frozen?.Annotations.Version ?? 0) &&
+            unsaved == (session.Frozen?.Annotations.Dirty == true) && annotationError == session.Frozen?.Annotations.Error &&
             phaseVersion == (session.History?.Phases.Version ?? 0) &&
             (destination != null) == (session.Frozen?.PublishedPath != null) && exportError == session.Frozen?.ExportError;
 
@@ -211,7 +222,7 @@ namespace Sounding
             json.WriteNumber("failed_checkpoints", failedCheckpoints);
             json.WriteNumber("skipped_checkpoints", skippedCheckpoints);
             json.WriteString("last_checkpoint_error", checkpointError);
-            json.WriteBoolean("annotations_discarded", false);
+            json.WriteBoolean("annotations_discarded", unsaved);
         }
 
         internal void Coverage(Utf8JsonWriter json)
@@ -223,6 +234,9 @@ namespace Sounding
         internal void Recording(Utf8JsonWriter json)
         {
             Target(json);
+            json.WriteBoolean("unsaved_annotations", unsaved);
+            json.WriteString("annotation_error", annotationError);
+            if (annotationError != null && annotationNative.HasValue) json.WriteNumber("annotation_hresult", annotationNative.Value);
             json.WriteBoolean("session_name_locked", sessionLocked);
             json.WriteBoolean("capture_name_locked", captureLocked);
             if (checkpoints.Enabled)
@@ -346,6 +360,7 @@ namespace Sounding
             json.WriteString("unity_version", unity);
             json.WriteString("capture_schema", "1.1");
             json.WriteString("checkpoint_schema", "2.0");
+            json.WriteString("annotation_schema", "1.0");
             json.WriteBoolean("manual_control", true);
             json.WriteString("manual_mode", manualMode == RecordingMode.Continuous ? "continuous" : "freeze_on_hitch");
             json.WriteString("graphics_api", graphics);

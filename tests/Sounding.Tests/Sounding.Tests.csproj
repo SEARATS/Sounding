@@ -35,6 +35,9 @@
     <Compile Include="../../src/Sounding/FrozenCapture.cs" Link="FrozenCapture.cs" />
     <Compile Include="../../src/Sounding/PhaseStatistics.cs" Link="PhaseStatistics.cs" />
     <Compile Include="../../src/Sounding/PhaseSnapshot.cs" Link="PhaseSnapshot.cs" />
+    <Compile Include="../../src/Sounding/AnnotationBook.cs" Link="AnnotationBook.cs" />
+    <Compile Include="../../src/Sounding/AnnotationFile.cs" Link="AnnotationFile.cs" />
+    <Compile Include="../../src/Sounding/AnnotationControls.cs" Link="AnnotationControls.cs" />
     <Compile Include="../../src/Sounding/PhaseReview.cs" Link="PhaseReview.cs" />
     <Compile Include="../../src/Sounding/ReviewText.cs" Link="ReviewText.cs" />
     <Compile Include="../../src/Sounding/PhaseTable.cs" Link="PhaseTable.cs" />

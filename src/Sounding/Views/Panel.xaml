@@ -104,8 +104,10 @@
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="CaptureTab" Content="Capture" MinWidth="110"/>
                 <Button x:Name="PhasesTab" Content="Phases" MinWidth="110"/>
+                <Button x:Name="NotesTab" Content="Notes" MinWidth="100" Visibility="Collapsed"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="AnnotationView" Content="Show annotated" MinWidth="165" Visibility="Collapsed"/>
                 <Button x:Name="Mode" Content="Freeze on hitch" MinWidth="137"/>
                 <Button x:Name="Detection" Content="Auto scenario on" MinWidth="146"/>
             </StackPanel>
@@ -121,6 +123,56 @@
         </StackPanel>
         <ScrollViewer Grid.Row="1" x:Name="Details" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,0,5,0">
+            <StackPanel x:Name="NotesPage" Visibility="Collapsed">
+                <TextBlock x:Name="NotesStatus" TextWrapping="Wrap" Foreground="#72E2CD" Margin="0,0,0,6"/>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="NotePhase" Content="Phase" MinWidth="135"/>
+                    <Button x:Name="NoteBookmark" Content="Bookmark" MinWidth="153"/>
+                    <Button x:Name="AddRetrospective" Content="Add at frame" MinWidth="190"/>
+                </StackPanel>
+                <TextBlock x:Name="NoteOriginal" TextWrapping="Wrap" Margin="0,7,0,5" Foreground="#FAE1A7"/>
+                <StackPanel x:Name="EntryEditor">
+                <Grid Margin="0,4,0,2">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Text="Label · 96 characters" Foreground="#A3C6D7" FontSize="13"/>
+                    <TextBox Grid.Row="1" x:Name="EditLabel" MaxLength="768"/>
+                    <Button Grid.Row="1" Grid.Column="1" x:Name="RestoreLabel" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
+                </Grid>
+                <Grid Margin="0,4,0,2">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Text="Category · 32 characters" Foreground="#A3C6D7" FontSize="13"/>
+                    <TextBox Grid.Row="1" x:Name="EditCategory" MaxLength="256"/>
+                    <Button Grid.Row="1" Grid.Column="1" x:Name="RestoreCategory" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
+                </Grid>
+                <Grid Margin="0,4,0,2">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Text="Opening or bookmark note · 256 characters" Foreground="#A3C6D7" FontSize="13"/>
+                    <TextBox Grid.Row="1" x:Name="EditNote" MaxLength="2048"/>
+                    <Button Grid.Row="1" Grid.Column="1" x:Name="RestoreNote" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
+                </Grid>
+                <Grid Margin="0,4,0,2" x:Name="ClosingEditor">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Text="Closing note · 256 characters" Foreground="#A3C6D7" FontSize="13"/>
+                    <TextBox Grid.Row="1" x:Name="EditClosing" MaxLength="2048"/>
+                    <Button Grid.Row="1" Grid.Column="1" x:Name="RestoreClosing" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
+                </Grid>
+                </StackPanel>
+                <Grid Margin="0,4,0,2">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Text="Investigation note · 1,024 characters" Foreground="#A3C6D7" FontSize="13"/>
+                    <TextBox Grid.Row="1" x:Name="Investigation" MaxLength="8192"/>
+                    <Button Grid.Row="1" Grid.Column="1" x:Name="RestoreInvestigation" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Margin="0,9,0,2">
+                    <Button x:Name="SaveNotes" Content="Save annotations" Background="#156360" MinWidth="175"/>
+                    <TextBlock x:Name="NotesHint" FontSize="13" Margin="6,0,0,0" Width="335" TextWrapping="Wrap"/>
+                </StackPanel>
+            </StackPanel>
             <StackPanel x:Name="CapturePage">
                 <Grid Margin="0,0,0,5">
                     <Grid.ColumnDefinitions>
@@ -370,6 +422,7 @@
                     <Button x:Name="Dismiss" Content="No" Background="#156360" MinWidth="165"/>
                     <Button x:Name="Confirm" Content="Yes" Background="#833D34" MinWidth="165" Focusable="False"/>
                 </StackPanel>
+                <Button x:Name="DropChanges" Content="Discard Changes and Finish" Visibility="Collapsed" Margin="0,8,0,0" Background="#833D34" Focusable="False"/>
             </StackPanel>
         </Border>
     </Border>

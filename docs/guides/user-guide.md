@@ -150,11 +150,21 @@ A session spans one enable of the plugin. It can contain several recordings. The
 3. In **Methods**, inspect call counts, worst calls, and measured time. An 8 ms call containing a 3 ms measured child has 5 ms of observed self time. Unmeasured callees can remain inside that 5 ms. Adding parent and child inclusive times double-counts work.
 4. Check the thread and heartbeat source at the hitch. A worker can overlap the main thread. Shared ownership, dropped spans, and time outside measured methods limit the conclusion. Reopen the saved capture and confirm that ownership, frame, and coverage still agree. Repeat under matched conditions before attributing a regression.
 
+## Annotate a recording
+
+In the development build, stop a manual recording and open **Notes** while it is Frozen. While an external controller owns the recording, you can review it, but editing is locked.
+
+1. On **Phases**, select an interval or a bookmark. Open **Notes** and select its ID. Edit the label, category, and note. Phases also have a separate closing note. Use **Investigation note** for a finding that applies to the whole recording.
+2. To flag a frame after the event, select it on **Capture** and choose **Add at frame** on **Notes**. These bookmarks start at `A0001`. The recorded bookmarks keep their `M` IDs. If there is no frame, you can mark the phase start or recording cutoff. The bookmark will have no frame to jump to.
+3. Changes go into a draft as you type. Compare the values above the fields, or choose **Show Original** to see the recording without edits or added bookmarks. **Show Annotated** brings them back. An asterisk marks a change. Use **Restore** beside one field to return just that value to its original.
+4. **Export** saves the recording first, then the draft. For later changes, use **Save annotations**. If that save fails, the recording stays published and your draft stays open. Preserve any conflicting files, correct the reported problem, and retry before leaving review.
+5. With unsaved edits after export, **Finish** offers **Save and Finish**, **Discard Changes and Finish**, or **Cancel**. A failed save returns you to review. Confirming **Discard** also drops unsaved edits. Previously saved files survive either discard.
+
+Review the text for private details before sharing. Keep the optional file, such as `S0042-C0003.annotations.json`, beside the matching ZIP or extracted folder to include the edits. Both copies use the same file. The original recording opens independently. See [how to check each view offline](../building.md#check-recording-annotations).
+
 ## Review, compare, and share
 
-**Planned for M2.** Use Original to check what was recorded and Annotated for renamed bookmarks, phase labels, notes, or retrospective bookmarks. Save changes to the single optional `.annotations.json` beside the capture. Keep it with the recording to share the edits. The original ZIP or folder opens independently.
-
-**Planned for M4.** Add retrospective phases and adjust analysis boundaries. Review the missing-data warning when a new interval lacks raw frames. Search by ID, category, name, or note. Filter by completion, hide irrelevant entries, restore individual changes, or confirm a reset. Review all names and notes before sharing.
+**Planned for M4.** Add retrospective phases and adjust analysis boundaries. Review the missing-data warning when a new interval lacks raw frames. Search by ID, category, name, or note. Filter by completion, hide irrelevant entries, or confirm a reset.
 
 - **Memory** compares process, managed, and Unity readings at equivalent points after unloading a mission. Repeat several cycles after warm-up. A pool can grow and then settle. Increasing callback counts or retained memory suggest a follow-up experiment. Neither proves a leak.
 - **Compare** uses matching missions, mod versions, speed, display settings, phases, and coverage. Alternate at least three pairs of fresh runs. Read p95 and p99 as the times at or below which 95% and 99% of frames fell. Compare hitch counts, paired differences, and variation between runs. Keep incompatible metrics separate.
