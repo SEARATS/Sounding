@@ -87,7 +87,36 @@ namespace Sounding
         internal IHistoryView<GpuObservation> Gpu => gpu;
         internal CounterCatalog? Catalog { get; set; }
 
-        private readonly HistoryRing<CaptureMarker> markers = new HistoryRing<CaptureMarker>(512);
+        private readonly MarkerHistory markers = new MarkerHistory();
+        internal IHistoryView<CaptureMarker> Automatic => markers.Automatic;
+        internal readonly RecordingMode Mode;
+        internal readonly ScenarioContext InitialContext;
+        internal ScenarioContext LatestContext { get; private set; }
+        internal long Transitions { get; private set; }
+        internal long TotalFrames => frameNumber;
+        internal ulong TotalTicks { get; private set; }
+        internal ulong WorstTicks { get; private set; }
+        internal long AboveBudget { get; private set; }
+        internal long TrimmedFrames { get; private set; }
+
+        internal void ObserveContext(long ticks, ScenarioContext next)
+        {
+            if (sealedForWrites || !next.Confirmed) return;
+            var previous = LatestContext;
+            if (previous.Kind == next.Kind && (next.Title == null || previous.Title == next.Title)) return;
+            // The first successful observation and the arrival of a missing title
+            // refine the available evidence without implying a change of scene.
+            if (previous.Confirmed && (previous.Kind != next.Kind || previous.Title != null))
+            {
+                CheckTime(ticks);
+                lastObservation = ticks;
+                markers.Append(new CaptureMarker(segment, ticks, MarkerKind.ScenarioChanged,
+                    markers.Overwritten + markers.Count, previous, next));
+                Transitions++;
+            }
+            LatestContext = next;
+        }
+
         internal IHistoryView<CaptureMarker> Markers => markers;
 
         internal void Mark(long ticks, MarkerKind kind)
@@ -95,7 +124,8 @@ namespace Sounding
             if (sealedForWrites) return;
             CheckTime(ticks);
             lastObservation = ticks;
-            markers.Append(new CaptureMarker(segment, ticks, kind));
+            markers.Append(new CaptureMarker(segment, ticks, kind, markers.Overwritten + markers.Count,
+                current: LatestContext));
         }
 
         internal const int FrameCapacity = 4096;
@@ -126,8 +156,11 @@ namespace Sounding
 
         internal void Seal() => sealedForWrites = true;
 
-        internal CaptureHistory(CaptureSegment segment, long frequency)
+        internal CaptureHistory(CaptureSegment segment, long frequency,
+            RecordingMode mode = RecordingMode.FreezeOnHitch, ScenarioContext context = default)
         {
+            Mode = mode;
+            InitialContext = LatestContext = context;
             StartTicks = segment.StartTicks;
             this.frequency = (ulong)frequency;
             // One twentieth of a second, rounded up to the first qualifying tick.
@@ -169,6 +202,9 @@ namespace Sounding
                 continuousSince = start;
             lastFrameEnd = lastObservation = end;
             frameNumber++;
+            TotalTicks += duration;
+            WorstTicks = Math.Max(WorstTicks, duration);
+            if (duration > frequency / 60) AboveBudget++;
 
             ref TrendBucket bucket = ref BucketAt(end);
             bucket.FrameCount++;
@@ -178,10 +214,11 @@ namespace Sounding
             {
                 bucket.Hitches++;
                 Hitches++;
-                Mark(end, MarkerKind.Hitch);
+                markers.Append(new CaptureMarker(segment, end, MarkerKind.Hitch, markers.Overwritten + markers.Count,
+                    current: LatestContext, frame: frameNumber, start: start, mission: mission));
             }
 
-            bool firstHitch = hitch && !TriggerTicks.HasValue;
+            bool firstHitch = hitch && Mode == RecordingMode.FreezeOnHitch && !TriggerTicks.HasValue;
             if (firstHitch)
                 TrimPrehistory(end);
             if (TriggerTicks.HasValue && frames.Full)
@@ -243,6 +280,7 @@ namespace Sounding
                 else
                     high = middle;
             }
+            TrimmedFrames += low;
             frames.DiscardOldest(low);
         }
 

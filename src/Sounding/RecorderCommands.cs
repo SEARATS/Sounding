@@ -46,8 +46,11 @@ namespace Sounding
 
         internal bool Observe(CaptureSession session)
         {
-            if (Current != null && Current.Matches(session)) return false;
-            Current = new ControlSnapshot(session, checked((Current?.Revision ?? 0) + 1));
+            // A title change updates the published description, without invalidating
+            // a command selected against the same recorder state and owner.
+            bool unchanged = Current != null && Current.Matches(session);
+            if (unchanged && Current!.SameDescription(session)) return false;
+            Current = new ControlSnapshot(session, unchanged ? Current!.Revision : checked((Current?.Revision ?? 0) + 1));
             return true;
         }
 
@@ -133,7 +136,6 @@ namespace Sounding
                     "Stop and publish the recording, or confirm Cancel.",
                 "invalid_parameters" when (request.Command == "cancel" || request.Command == "discard") && !request.Confirmed =>
                     "Confirm the selected recording explicitly before submitting this command.",
-                "recorder_not_ready" => "Select freeze-on-hitch explicitly. Continuous recording is unavailable.",
                 "manual_control_active" => "Use the in-game controls for this recording.",
                 "session_name_locked" => "Keep the current session name.",
                 "controller_mismatch" => "Use the owning controller or confirm takeover in the panel.",
@@ -205,7 +207,7 @@ namespace Sounding
                 {
                     case "start":
                         session.StartControlled(request.Controller, request.ControllerName, request.SessionName,
-                            request.Name, request.Scenario);
+                            request.Name, request.Scenario, request.Mode);
                         Observe(session);
                         return Complete(new ControlReply(request, Current, "Recording started."));
                     case "mark":
@@ -230,7 +232,7 @@ namespace Sounding
                         var frozen = session.Frozen!;
                         validating = frozen.PublishedPath != null;
                         publication = validating ? Validate(frozen, frozen.PublishedPath!) :
-                            writer.ExportAsync(session, request.Capture!.Value, root, "Unspecified", controller: request.Controller);
+                            writer.ExportAsync(session, request.Capture!.Value, root, "", controller: request.Controller);
                         Observe(session);
                         return null;
                     case "cancel":

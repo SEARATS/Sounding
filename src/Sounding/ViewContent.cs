@@ -28,7 +28,12 @@ namespace Sounding
             string blocked = manual ? "Unavailable in this recorder state." : "Take Manual Control to interrupt automation.";
             s.Label("Status", state + (session.CaptureId == null ? "" : manual ? " · Manual" : " · External" +
                 (session.ControllerName == null ? "" : " · " + session.ControllerName)));
-            s.Label("Identity", CapturePanel.IdentityLabel(session) + (model.ControlNotice == null ? "" : "\n" + model.ControlNotice));
+            var mode = state == CaptureState.Idle ? session.ManualMode : session.Mode;
+            s.Caption(ViewCommand.Mode, mode == RecordingMode.Continuous ? "Continuous" : "Freeze on hitch");
+            s.Enable(ViewCommand.Mode, state == CaptureState.Idle, "Choose the recording mode before arming.");
+            string? scenario = session.Scenario ?? (frozen?.LatestContext ?? history?.LatestContext)?.Display;
+            s.Label("Identity", CapturePanel.IdentityLabel(session) + (scenario == null ? "" : " · " + scenario) +
+                (model.ControlNotice == null ? "" : "\n" + model.ControlNotice));
             s.Enable(ViewCommand.Indicator, session.IsSampling);
             s.Caption(ViewCommand.Indicator, views.ShowIndicator(session) ? "Hide indicator" : "Show indicator");
             s.Caption(ViewCommand.Overlay, views.OverlayVisible ? "Hide overlay" : "Show overlay");
@@ -43,6 +48,8 @@ namespace Sounding
             s.Enable(ViewCommand.Freeze, manual && state == CaptureState.Armed, blocked);
             s.Enable(ViewCommand.Stop, manual && session.IsSampling, blocked);
             s.Enable(ViewCommand.Cancel, manual && session.IsSampling, blocked);
+            s.Element<TextBox>("Scenario").IsEnabled = manual && session.Scenario == null && !saved &&
+                state != CaptureState.Closing && state != CaptureState.Writing;
             s.Enable(ViewCommand.Export, manual && review && !saved, saved ? "Already saved." : blocked);
             s.Enable(ViewCommand.Finish, manual && review && saved, manual && review ? "Export before finishing." : blocked);
             s.Enable(ViewCommand.Discard, manual && review, blocked);

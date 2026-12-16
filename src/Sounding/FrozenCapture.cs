@@ -21,6 +21,16 @@ namespace Sounding
         internal volatile string? PublishedPath;
         internal volatile string? ExportError;
         internal long Hitches => history.Hitches;
+        internal RecordingMode Mode => history.Mode;
+        internal ScenarioContext InitialContext => history.InitialContext;
+        internal ScenarioContext LatestContext => history.LatestContext;
+        internal long Transitions => history.Transitions;
+        internal long TotalFrames => history.TotalFrames;
+        internal ulong TotalTicks => history.TotalTicks;
+        internal ulong WorstTicks => history.WorstTicks;
+        internal long AboveBudget => history.AboveBudget;
+        internal long TrimmedFrames => history.TrimmedFrames;
+        internal IHistoryView<CaptureMarker> Automatic => history.Automatic;
         internal string? SessionName => history.SessionName;
         internal string? CaptureName => history.CaptureName;
         internal string? Scenario => history.Scenario;
