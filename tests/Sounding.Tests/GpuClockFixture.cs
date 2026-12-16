@@ -79,7 +79,7 @@ internal static class GpuClockFixture
         }
         finally { Directory.Delete(root, true); }
 
-        session.Finish(session.Frozen!.LastSegment.CaptureId);
+        session.Discard(session.Frozen!.LastSegment.CaptureId);
         counters = CreateCounters("Other adapter");
         now += Hz;
         session.StartCapture();

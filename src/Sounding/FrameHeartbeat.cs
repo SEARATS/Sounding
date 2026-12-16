@@ -6,7 +6,7 @@ using UnityEngine.PlayerLoop;
 namespace Sounding
 {
     internal enum FrameBoundary { PlayerLoopStart, UpdateFallback }
-    internal enum MarkerKind { Manual, BoundaryChanged, FrameSkipped, SceneChanged, ClockReset, MissionChanged, Hitch, PanelShown, PanelHidden, OverlayShown, OverlayHidden }
+    internal enum MarkerKind { Manual, BoundaryChanged, FrameSkipped, SceneChanged, ClockReset, MissionChanged, Hitch, PanelShown, PanelHidden, OverlayShown, OverlayHidden, External, ManualTakeover }
     internal readonly struct CaptureMarker
     {
         internal CaptureMarker(CaptureSegment segment, long ticks, MarkerKind kind)

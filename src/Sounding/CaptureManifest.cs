@@ -10,6 +10,26 @@ namespace Sounding
 {
     // Wire names and versions are shared with the offline reader. No live objects enter the serializer.
     [DataContract]
+    internal struct Bookmark
+    {
+        [DataMember(Name = "marker_ref")] internal string Reference;
+        [DataMember(Name = "label")] internal string Label;
+        [DataMember(Name = "category")] internal string Category;
+        [DataMember(Name = "note")] internal string Note;
+        [DataMember(Name = "origin")] internal string Origin;
+        [DataMember(Name = "created_at")] internal string? Created;
+        [DataMember(Name = "received_at")] internal string? Received;
+        [DataMember(Name = "applied_at")] internal string Applied;
+        [DataMember(Name = "ticks")] internal long Ticks;
+        [DataMember(Name = "segment")] internal long Segment;
+        [DataMember(Name = "elapsed_seconds")] internal double Elapsed;
+        [DataMember(Name = "frame")] internal long? Frame;
+        [DataMember(Name = "mission_seconds")] internal double? Mission;
+        [DataMember(Name = "requested_compression")] internal float? Compression;
+        [DataMember(Name = "context")] internal string Context;
+    }
+
+    [DataContract]
     internal sealed class CaptureManifest
     {
         [DataMember(Name = "schema_major", IsRequired = true)] internal int Major = 1;
@@ -35,6 +55,11 @@ namespace Sounding
         [DataMember(Name = "tail_frame_drops")] internal long TailFrameDrops;
         [DataMember(Name = "selected_frame")] internal long? SelectedFrame;
         [DataMember(Name = "scenario")] internal string Scenario = "";
+        [DataMember(Name = "scenario_override")] internal string? ScenarioOverride;
+        [DataMember(Name = "session_name")] internal string? SessionName;
+        [DataMember(Name = "capture_name")] internal string? CaptureName;
+        [DataMember(Name = "bookmarks")] internal Bookmark[]? Bookmarks;
+        [DataMember(Name = "bookmarks_overwritten")] internal long BookmarksOverwritten;
         [DataMember(Name = "sounding_version")] internal string Version = ProductVersion.Value;
         [DataMember(Name = "writer_assembly")] internal string? WriterAssembly;
         [DataMember(Name = "scripts_sha256")] internal string? Hash;
@@ -104,7 +129,10 @@ namespace Sounding
                 TriggerTicks = data.TriggerTicks,
                 TriggerUs = data.TriggerTicks is long ticks ? clock.ToMicroseconds(ticks) : (long?)null,
                 ShortPrehistory = data.ShortPrehistory, TailFrameDrops = data.TailFrameDrops,
-                SelectedFrame = selection, Scenario = Label(scenario) ?? "Unspecified",
+                SelectedFrame = selection, Scenario = data.Scenario ?? Label(scenario) ?? "Unspecified",
+                ScenarioOverride = data.Scenario, SessionName = data.SessionName, CaptureName = data.CaptureName,
+                Bookmarks = Enumerable.Range(0, data.Bookmarks.Count).Select(i => data.Bookmarks[i]).ToArray(),
+                BookmarksOverwritten = data.Bookmarks.Overwritten,
                 WriterAssembly = typeof(CaptureManifest).Assembly.GetName().Name,
                 Hash = data.ScriptsHash is string hash && hash.Length == 64 && hash.All(Uri.IsHexDigit) ? hash : null,
                 GameVersion = Label(catalog?.GameVersion), Width = catalog?.Width, Height = catalog?.Height,

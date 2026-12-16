@@ -66,7 +66,7 @@ internal static class StatisticsFixture
         Verify(session.Frozen!.Frames, session.Frozen.Memory);
 
         // The minute totals include overwritten rows. They must never inflate raw-frame ranks.
-        session.Finish(session.Frozen.LastSegment.CaptureId);
+        session.Discard(session.Frozen.LastSegment.CaptureId);
         session.StartCapture();
         var wrapped = session.History!;
         for (int i = 0; i < 4097; i++) source.SampleFrame(now, now += i == 0 ? 100 : 1);

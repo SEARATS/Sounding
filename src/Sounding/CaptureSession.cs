@@ -60,6 +60,57 @@ namespace Sounding
         }
 
         internal Guid Id { get; }
+        internal Guid? Controller { get; private set; }
+        internal string? ControllerName { get; private set; }
+        internal bool External => Controller.HasValue;
+        internal string? SessionName { get; private set; }
+        internal bool NameLocked { get; private set; }
+        internal string? CaptureName { get; private set; }
+        internal string? Scenario { get; private set; }
+        internal Transfer? Takeover { get; private set; }
+        internal long ExportGeneration { get; private set; }
+
+        internal sealed class Transfer
+        {
+            internal readonly Guid Previous;
+            internal readonly CaptureState State;
+            internal readonly DateTimeOffset At = DateTimeOffset.Now;
+            internal Transfer(Guid previous, CaptureState state) { Previous = previous; State = state; }
+        }
+
+        internal void StartControlled(Guid controller, string? controllerName, string? sessionName,
+            string? captureName, string? scenario)
+        {
+            if (controller == Guid.Empty || (NameLocked && sessionName != null && sessionName != SessionName))
+                throw new InvalidOperationException();
+            StartAutomatedCapture();
+            Controller = controller;
+            ControllerName = controllerName;
+            History!.SessionName = SessionName = sessionName ?? SessionName;
+            History.CaptureName = CaptureName = captureName;
+            History.Scenario = Scenario = scenario;
+        }
+
+        internal bool TakeManualControl(Guid target)
+        {
+            if (!External || target != CaptureId) return false;
+            long now = Clock.ReadTicks();
+            if (IsSampling) CompleteTail(now);
+            var transfer = new Transfer(Controller!.Value, State);
+            if (IsSampling) History!.Mark(now, MarkerKind.ManualTakeover);
+            Takeover = transfer;
+            Controller = null;
+            ControllerName = null;
+            warn?.Invoke($"Manual takeover {SessionRef} {CaptureRef} at {transfer.At:O} from {transfer.Previous:D} in {transfer.State}.");
+            return true;
+        }
+
+        private void ClearOwnership()
+        {
+            Controller = null;
+            ControllerName = CaptureName = Scenario = null;
+            Takeover = null;
+        }
         internal string? SessionRef => allocation?.Reference;
         internal string? IdentityWarning => allocation?.Warning;
         internal bool IsTemporary => allocation?.Failure != null;
@@ -116,7 +167,7 @@ namespace Sounding
             var reservation = Allocate(automated);
             var first = new CaptureSegment(Id, Guid.NewGuid(), nextGeneration, 1, Clock.ReadTicks(),
                 captureRef: reservation.CaptureReference(nextCapture));
-            History = new CaptureHistory(first, Clock.Frequency);
+            History = new CaptureHistory(first, Clock.Frequency) { SessionName = SessionName };
             CurrentSegment = first;
             generation = nextGeneration;
             lastHeartbeat = null;
@@ -176,11 +227,21 @@ namespace Sounding
 
         internal bool Mark(MarkerKind kind = MarkerKind.Manual)
         {
-            if (!IsSampling) return false;
+            if (!IsSampling || kind == MarkerKind.Manual && External) return false;
             long now = Clock.ReadTicks();
             if (CompleteTail(now)) return false;
-            History!.Mark(now, kind);
+            if (kind == MarkerKind.Manual) History!.Bookmark(now, Clock.Frequency);
+            else History!.Mark(now, kind);
             return true;
+        }
+
+        internal Bookmark? MarkControlled(Guid controller, Guid target, string? label, string? category, string? note,
+            DateTimeOffset requested, DateTimeOffset received)
+        {
+            if (!IsSampling || Controller != controller || CaptureId != target) return null;
+            long now = Clock.ReadTicks();
+            return CompleteTail(now) ? (Bookmark?)null :
+                History!.Bookmark(now, Clock.Frequency, label, category, note, requested, received);
         }
 
         internal void Heartbeat(CaptureSampling source, FrameBoundary boundary, bool skipped)
@@ -225,15 +286,15 @@ namespace Sounding
 
         internal bool Freeze()
         {
-            if (State != CaptureState.Armed)
+            if (External || State != CaptureState.Armed)
                 return false;
             History!.BeginTail(Clock.ReadTicks());
             return true;
         }
 
-        internal bool Stop()
+        internal bool Stop(Guid? controller = null)
         {
-            if (!IsSampling)
+            if (Controller != controller || !IsSampling)
                 return false;
             long now = Clock.ReadTicks();
             if (!CompleteTail(now))
@@ -243,7 +304,7 @@ namespace Sounding
 
         internal bool Cancel()
         {
-            if (!IsSampling)
+            if (External || !IsSampling)
                 return false;
             if (History!.TailEndTicks.HasValue && CompleteTail(Clock.ReadTicks()))
                 return false;
@@ -325,6 +386,7 @@ namespace Sounding
                 History = null;
                 pendingCutoff = null;
                 phase = Frozen == null ? CaptureState.Idle : CaptureState.Frozen;
+                if (Frozen == null) ClearOwnership();
                 if (disposed)
                     phase = CaptureState.Disposed;
             }
@@ -334,16 +396,20 @@ namespace Sounding
             }
         }
 
-        internal CaptureExport? BeginExport(Guid captureId)
+        internal CaptureExport? BeginExport(Guid captureId, Guid? controller = null)
         {
             if (State != CaptureState.Frozen || Frozen!.LastSegment.CaptureId != captureId)
                 return null;
+            if (Controller != controller) return null;
+            NameLocked = true;
+            ExportGeneration++;
             writer = new CaptureExport(Frozen);
             return writer;
         }
 
-        internal bool Finish(Guid captureId) => ReleaseFrozen(captureId);
-        internal bool Discard(Guid captureId) => ReleaseFrozen(captureId);
+        internal bool Finish(Guid captureId, Guid? controller = null) =>
+            Controller == controller && Frozen?.PublishedPath != null && ReleaseFrozen(captureId);
+        internal bool Discard(Guid captureId) => !External && ReleaseFrozen(captureId);
 
         private bool ReleaseFrozen(Guid captureId)
         {
@@ -351,6 +417,7 @@ namespace Sounding
                 return false;
             Frozen = null;
             writer = null;
+            ClearOwnership();
             phase = CaptureState.Idle;
             return true;
         }

@@ -197,7 +197,7 @@ Use one placement owner per window at a time. Apply Sounding’s saved coordinat
 
 ## Headless capture and periodic exports
 
-**Current development build.** [Session publication](../building.md#check-the-external-control-handshake) exposes a last-known snapshot after startup. It advertises no commands. The file alone cannot establish liveness.
+**Current development build.** [Session publication](../building.md#check-the-external-control-handshake) exposes a last-known snapshot after startup. [Controlled verification](../building.md#check-shared-command-execution) supports Start with explicit freeze-on-hitch, ordinary Mark, Stop, Finish, live Status, and live Capabilities. The file alone cannot establish liveness. Replay and recovery are planned for #27.
 
 **Planned command handling.** External Control drives the ordinary recorder with the panel closed and the game rendering. It defaults off. Resolve the active BepInEx root, including custom Steam libraries under Proton. Exchange exact-case relative paths with `/` and perform native filesystem operations. See [storage, configuration, and identity](recording.md).
 

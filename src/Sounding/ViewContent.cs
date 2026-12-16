@@ -22,7 +22,12 @@ namespace Sounding
             var segment = frozen?.LastSegment ?? session.CurrentSegment;
             bool review = state == CaptureState.Frozen;
             var selected = views.Selected(session);
-            s.Label("Status", state.ToString());
+            bool manual = !session.External;
+            bool saved = frozen?.PublishedPath != null;
+            bool confirming = model.Confirmation != ViewCommand.None;
+            string blocked = manual ? "Unavailable in this recorder state." : "Take Manual Control to interrupt automation.";
+            s.Label("Status", state + (session.CaptureId == null ? "" : manual ? " · Manual" : " · External" +
+                (session.ControllerName == null ? "" : " · " + session.ControllerName)));
             s.Label("Identity", CapturePanel.IdentityLabel(session) + (model.ControlNotice == null ? "" : "\n" + model.ControlNotice));
             s.Enable(ViewCommand.Indicator, session.IsSampling);
             s.Caption(ViewCommand.Indicator, views.ShowIndicator(session) ? "Hide indicator" : "Show indicator");
@@ -30,20 +35,27 @@ namespace Sounding
             s.Caption(ViewCommand.Place, model.Placing ? "Lock displays" : "Move displays");
             s.Caption(ViewCommand.Budget, $"Budget {model.Budget} FPS");
             s.Caption(ViewCommand.Arm, state == CaptureState.Closing ? "Retry" : "Arm");
-            s.Enable(ViewCommand.Arm, state == CaptureState.Idle || state == CaptureState.Closing);
-            s.Enable(ViewCommand.Mark, session.IsSampling);
-            s.Enable(ViewCommand.Freeze, state == CaptureState.Armed);
-            s.Enable(ViewCommand.Stop, session.IsSampling);
-            s.Enable(ViewCommand.Cancel, session.IsSampling);
-            s.Enable(ViewCommand.Export, review);
-            s.Enable(ViewCommand.Finish, review);
-            s.Enable(ViewCommand.Discard, review);
+            s.Enable(ViewCommand.Arm, manual && (state == CaptureState.Idle || state == CaptureState.Closing), blocked);
+            s.Enable(ViewCommand.Mark, manual && session.IsSampling, blocked);
+            s.Enable(ViewCommand.Freeze, manual && state == CaptureState.Armed, blocked);
+            s.Enable(ViewCommand.Stop, manual && session.IsSampling, blocked);
+            s.Enable(ViewCommand.Cancel, manual && session.IsSampling, blocked);
+            s.Enable(ViewCommand.Export, manual && review && !saved, saved ? "Already saved." : blocked);
+            s.Enable(ViewCommand.Finish, manual && review && saved, manual && review ? "Export before finishing." : blocked);
+            s.Enable(ViewCommand.Discard, manual && review, blocked);
+            s.Enable(ViewCommand.Takeover, !manual, "No external owner.");
+            s.Enable(ViewCommand.Dismiss, confirming);
+            s.Caption(ViewCommand.Takeover, model.Confirmation == ViewCommand.Takeover ? "Confirm takeover" : "Take Manual Control");
+            s.Caption(ViewCommand.Discard, model.Confirmation == ViewCommand.Discard ? "Confirm" : "Discard");
             s.Enable(ViewCommand.Previous, selected.HasValue && selected.Value.Number > frames![0].Number);
             s.Enable(ViewCommand.Next, selected.HasValue && selected.Value.Number < frames![frames.Count - 1].Number);
             s.Enable(ViewCommand.Worst, selected.HasValue);
             s.Enable(ViewCommand.Latest, selected.HasValue);
-            s.Label("Message", model.Message.Length > 0 ? model.Message :
-                review ? "Finish or discard releases this capture. Export first to keep a copy." :
+            s.Label("Message", model.Confirmation == ViewCommand.Takeover ? "Interrupt automation? Manual control lasts until release." :
+                model.Confirmation == ViewCommand.Discard ? "Discard the unsaved capture permanently?" :
+                !manual ? "External Control owns this capture. Inspection remains available." :
+                model.Message.Length > 0 ? model.Message :
+                review ? saved ? "Saved. Finish releases this capture." : "Export before Finish, or discard the unsaved capture." :
                 "Freeze records a tail. Stop now opens review immediately.");
             var pace = views.LastSecond;
             long hz = session.Clock.Frequency;
