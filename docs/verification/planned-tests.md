@@ -106,7 +106,7 @@ Use the [schedule and file checklists](../implementation-plan.md#milestone-2-cod
 
 | Owner | Required outcome | Status |
 |---|---|---|
-| [#149](https://github.com/SEARATS/Sounding/issues/149) | Generate both XML files. Check that malformed XML, mismatched parameter names, and unresolved references warn while missing public documentation stays quiet. Compare the staged package with the baseline and run the offline suite. | Open |
+| [#149](https://github.com/SEARATS/Sounding/issues/149) | Generate both XML files. Check that malformed XML, mismatched parameter names, and unresolved references warn while missing public documentation stays quiet. Compare the staged package with the baseline and run the offline suite. | **Verified.** [PR #154](https://github.com/SEARATS/Sounding/pull/154) · [M2 summary](milestone-2.md#code-documentation-standard) |
 | [#150](https://github.com/SEARATS/Sounding/issues/150) | Check control, replay, and identity documentation against the client and fixtures. Verify that the package and offline behavior are unchanged. | Open |
 | [#151](https://github.com/SEARATS/Sounding/issues/151) | Follow publication and interrupted recovery in the fixtures. Check that documented limits, validation, and failure behavior agree with the results. | Open |
 | [#152](https://github.com/SEARATS/Sounding/issues/152) | Review the recorder, sampling, phases, annotations, and UI against their tests. Verify the complete package and account for any embedded resource changes. | Open |
