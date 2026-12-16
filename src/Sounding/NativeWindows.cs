@@ -53,6 +53,7 @@ namespace Sounding
 
         internal bool Editing => Current(panel)?.Editing == true;
         internal string? PaintedPhase => Current(panel)?.PaintedPhase;
+        internal string? ReviewTarget(ViewCommand action) => Current(panel)?.ReviewTargets[(int)action];
         internal void ReadEdits(CapturePanel model, CaptureSession session) =>
             Current(panel)?.ReadEdits(model, session);
 
@@ -112,7 +113,6 @@ namespace Sounding
             if (panel?.Detached == false)
             {
                 panel.SetFields(model);
-                panel.Element<ScrollViewer>("Details").MaxHeight = Math.Max(180, Math.Min(540, bounds.ActualHeight - 370));
                 ViewContent.Panel(panel, model, session);
             }
 
@@ -276,7 +276,7 @@ namespace Sounding
         internal Guid Target, ConfirmationId;
         private readonly FrameworkElement root;
         private readonly ViewPlacement placement;
-        private float hostWidth, hostHeight, windowHeight;
+        private float hostWidth, hostHeight, windowHeight, panelHeight;
         private readonly CaptureView kind;
         private readonly TranslateTransform position;
         private Action<ViewCommand, Guid>? queue;
@@ -287,6 +287,7 @@ namespace Sounding
         private int changed;
         private string[]? edits;
         internal string? PaintedPhase { get; set; }
+        internal readonly string?[] ReviewTargets = new string?[(int)ViewCommand.Discard + 1];
         private static readonly string[] FieldNames =
             { "SessionName", "CaptureName", "Scenario", "PhaseLabel", "PhaseCategory", "PhaseNote", "ClosingNote" };
         private readonly PlacementOwners owners;
@@ -382,6 +383,7 @@ namespace Sounding
         {
             if (queue == null) return this;
             var next = new Surface(kind, placement, queue, owners) { Item = Item, Target = Target };
+            if (kind == CaptureView.Panel) next.root.Height = next.panelHeight = panelHeight;
             next.Window.DataContext = next.gameContext = gameContext;
             next.homePosition = homePosition;
             (next.Window.X, next.Window.Y) = homePosition;
@@ -391,6 +393,7 @@ namespace Sounding
             next.edits = edits;
             next.changed = changed;
             next.PaintedPhase = PaintedPhase;
+            ReviewTargets.CopyTo(next.ReviewTargets, 0);
             next.SetFields(model);
             next.Window.IsHitTestVisible = next.Window.Draggable = kind == CaptureView.Panel || model.Placing;
             Abandon();
@@ -519,11 +522,20 @@ namespace Sounding
 
         internal void InitializePosition(FrameworkElement bounds)
         {
+            SizePanel(bounds.ActualHeight);
             // Seed a default before optional hosts restore their own layouts.
             (Window.X, Window.Y) = placement.Resolve(bounds.ActualWidth, bounds.ActualHeight, Window.Width, 26);
             homePosition = (Window.X, Window.Y);
             Position();
             Managed = owners.Manages(Window);
+        }
+
+        // Pop-Out can keep the texture size it measured at transfer. Reserve the
+        // footer even when switching from short controls to a long frozen review.
+        private void SizePanel(float height)
+        {
+            if (kind == CaptureView.Panel)
+                root.Height = panelHeight = Math.Max(490, Math.Min(830, height - 100));
         }
 
         internal void Show(bool placing, FrameworkElement bounds, bool transferred)
@@ -542,6 +554,7 @@ namespace Sounding
                 (width != hostWidth || height != hostHeight || content != windowHeight))
             {
                 hostWidth = width;
+                if (height != hostHeight) SizePanel(height);
                 hostHeight = height;
                 windowHeight = content;
                 if (Managed)

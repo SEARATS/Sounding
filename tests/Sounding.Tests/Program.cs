@@ -35,14 +35,15 @@ static void PhaseFiles()
     PhaseExportFixture.Run();
 }
 
-if (args.Length != 1 && args is not ["--validate", _] && args is not ["--validate", _, "--strict"] && args is not ["--open", _] && args is not ["--sample-zip", _] && args is not ["--list", _] && args is not ["--sample", _] && args is not ["--recover", _])
+if (args.Length != 1 && args is not ["--review", _, ..] && args is not ["--validate", _] && args is not ["--validate", _, "--strict"] && args is not ["--open", _] && args is not ["--sample-zip", _] && args is not ["--list", _] && args is not ["--sample", _] && args is not ["--recover", _])
 {
-    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --zip | --sample-zip <root> | --list <session> | --final | --validate <final> [--strict] | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --investigation | --phase-files | --phase-statistics | --phases | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
+    Console.Error.WriteLine("Usage: Sounding.Tests <Workshop package directory> | --zip | --sample-zip <root> | --list <session> | --final | --validate <final> [--strict] | --recovery | --recover <checkpoint or numbered final> | --checkpoints | --phase-review | --review <recording> [actions] | --investigation | --phase-files | --phase-statistics | --phases | --continuous | --commands | --replay | --housekeeping | --control | --identity | --timeline | --history | --capture-lifecycle | --heartbeat | --mission | --counters | --statistics | --writer | --reopen | --open <capture> | --sample <root> | --capacity <tiny-volume> <retry-root> | --views | --panel | --gpu-clock");
     return 2;
 }
 
 try
 {
+    if (args is ["--review", var source, .. var actions]) return OfflineReview.Show(source, actions);
     if (args is ["--list", var sessionDirectory])
     {
         foreach (var item in Sounding.RecordingLibrary.List(sessionDirectory))
@@ -144,6 +145,12 @@ try
         return 0;
     }
 
+    if (args[0] == "--phase-review")
+    {
+        PhaseNavigationFixture.Run();
+        PhaseReviewFixture.Run();
+        return 0;
+    }
     if (args[0] == "--investigation")
     {
         Investigation();
@@ -289,6 +296,8 @@ try
     PhaseLifecycleFixture.Run();
     PhaseFiles();
     PhaseStatisticsFixture.Run();
+    PhaseNavigationFixture.Run();
+    PhaseReviewFixture.Run();
     PhaseCostFixture.Run();
     CheckpointReaderFixture.Run();
     RecordingOutcomeFixture.Run();

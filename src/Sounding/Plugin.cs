@@ -223,7 +223,8 @@ namespace Sounding
             if (pending != ViewCommand.None) return;
             pending = action;
             pendingTarget = target;
-            pendingEnd = action == ViewCommand.EndPhase ? windows?.PaintedPhase : null;
+            pendingEnd = action == ViewCommand.EndPhase ? windows?.PaintedPhase :
+                action >= ViewCommand.Branch1 && action <= ViewCommand.JumpBookmark ? windows?.ReviewTarget(action) : null;
         }
 
         private void RefreshWindows()
