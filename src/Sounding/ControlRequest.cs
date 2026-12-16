@@ -16,6 +16,8 @@ namespace Sounding
         internal readonly DateTimeOffset Created, Expires, Received;
         internal readonly string Command;
         internal readonly string? SessionName, Name, ControllerName, Scenario, Label, Category, Note;
+        internal readonly PhaseAction Phase;
+        internal readonly string? PhaseId;
         internal readonly string? Invalid;
         internal readonly bool Confirmed;
         internal readonly RecordingMode Mode;
@@ -186,6 +188,28 @@ namespace Sounding
                         Label = Text("label", 96);
                         Category = Text("category", 32);
                         Note = Text("note", 256, true);
+                        if (keys.Remove("begin"))
+                        {
+                            if (parameters.GetProperty("begin").ValueKind != JsonValueKind.True || Label == null)
+                                throw new FormatException();
+                            Phase = PhaseAction.Begin;
+                        }
+                        else if (keys.Remove("end"))
+                        {
+                            if (parameters.GetProperty("end").ValueKind != JsonValueKind.True || Category != null)
+                                throw new FormatException();
+                            Phase = PhaseAction.End;
+                            if (keys.Remove("phase_id"))
+                            {
+                                var id = parameters.GetProperty("phase_id");
+                                if (id.ValueKind != JsonValueKind.String) throw new FormatException();
+                                PhaseId = id.GetString()!;
+                                if (PhaseId.Length != 5 || PhaseId[0] != 'P' ||
+                                    !int.TryParse(PhaseId.Substring(1), NumberStyles.None,
+                                        CultureInfo.InvariantCulture, out int n) || n == 0)
+                                    throw new FormatException();
+                            }
+                        }
                         break;
                     case "cancel": case "discard":
                         Confirmed = keys.Remove("confirmed") &&

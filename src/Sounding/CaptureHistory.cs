@@ -57,6 +57,7 @@ namespace Sounding
     {
         internal string? SessionName, CaptureName, Scenario;
         internal long Hitches { get; private set; }
+        internal readonly PhaseHistory Phases = new PhaseHistory();
         internal readonly HistoryRing<Bookmark> Bookmarks = new HistoryRing<Bookmark>(512);
 
         internal Bookmark Bookmark(long now, long frequency, string? label = null, string? category = null,
