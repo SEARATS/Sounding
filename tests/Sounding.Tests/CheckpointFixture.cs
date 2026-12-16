@@ -65,7 +65,7 @@ internal static class CheckpointFixture
             !new CheckpointOptions(max).Fits(1000, 1000), "Overflowing deadline accepted.");
         session.StartCapture();
         session.PollCheckpoints();
-        Check(session.Checkpoints == null && session.History!.Measurements == null && session.Cancel(), "Disabled work.");
+        Check(session.Checkpoints == null && session.History!.Measurements.Valid == 0 && session.Cancel(), "Disabled work.");
     }
 
     private static void Schedule(string root, bool busy)

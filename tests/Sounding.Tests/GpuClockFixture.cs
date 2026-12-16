@@ -70,7 +70,7 @@ internal static class GpuClockFixture
         {
             var path = Save(session, root);
             var reopened = CaptureReader.Open(path);
-            Check(reopened.Manifest.Minor == 1 && reopened.Manifest.GpuTimingIssue == Issue &&
+            Check(reopened.Manifest.Major == 2 && reopened.Manifest.Minor == 0 && reopened.Manifest.GpuTimingIssue == Issue &&
                 !File.ReadAllText(Path.Combine(path, "manifest.json")).Contains(Adapter), "Missing warning or adapter leaked.");
             Check(reopened.Gpu.Count == 3 && reopened.Gpu[0].Duration.Reason == Missing.Sentinel &&
                 reopened.Gpu[1].Duration.Value == Step && reopened.Gpu[1].ReceivedTicks == 525_989 &&

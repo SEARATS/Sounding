@@ -17,6 +17,7 @@ namespace Sounding
         internal static void Charge(int bytes) => Shared.Charge(bytes, Traffic.Control);
         internal static void ChargeState(int bytes) => Shared.Charge(bytes, Traffic.State);
         internal static Stream Wrap(Stream output) => new Output(Shared, output, Traffic.Final, null);
+        internal static Output Final(Stream output, SHA256? hash) => new Output(Shared, output, Traffic.Final, hash);
         internal static Output Checkpoint(Stream output, SHA256? hash) => new Output(Shared, output, Traffic.Checkpoint, hash);
 
         internal sealed class Pacer

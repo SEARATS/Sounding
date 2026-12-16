@@ -178,7 +178,7 @@ internal static class CommandFixture
         Directory.Move(path + ".moved", path);
         string manifest = Path.Combine(path, "manifest.json");
         var original = File.ReadAllText(manifest);
-        File.WriteAllText(manifest, original.Replace(id.ToString("N"), Guid.NewGuid().ToString("N")));
+        File.WriteAllText(manifest, original.Replace(id.ToString("D"), Guid.NewGuid().ToString("D")));
         Receive(Submit("stop"), "publication_mismatch");
         File.WriteAllText(manifest, original);
         Receive(Submit("finish", owner: observer), "controller_mismatch");

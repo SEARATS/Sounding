@@ -40,7 +40,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-On Windows, expect 29 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, continuous recording and scenario tracking, checkpoint scheduling, atomic checkpoint publication, snapshot integrity, checkpoint reading, outcome storage, interrupted recording recovery, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+On Windows, expect 32 `PASS` lines covering the startup lifecycle, startup work counts, External Control publication, shared command execution, continuous recording and scenario tracking, checkpoint scheduling, atomic checkpoint publication, snapshot integrity, checkpoint reading, outcome storage, interrupted recording recovery, final integrity, historical capabilities, final schema, deterministic replay, safe housekeeping, session and capture identities, capture timeline, bounded history, capture controls, frame boundaries, mission timing, counter availability, statistics, capture publication, offline reopen, the capture view model, panel controls, GPU clock isolation, Workshop payload, target framework, and BepInEx entry, followed by the SHA-256 of `Sounding.dll`. Record the source revision and hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 ## Check the External Control handshake
 
@@ -271,13 +271,13 @@ The [reducer](../src/Sounding/CaptureReducer.cs) uses positive-duration retained
 
 ## Publish a baseline capture
 
-Run `dotnet run --project tests/Sounding.Tests -c Release -- --writer`. This offline test drives the [background writer](../src/Sounding/CaptureWriter.cs) through the recording controller. Expect seven streams closed before one rename. The fixture checks a French decimal culture, Unicode, quotes, four spreadsheet formula prefixes, and rejection of paths, account names, and control characters in labels. [Task 1.4b](https://github.com/SEARATS/Sounding/issues/17) · [Writer fixture](../tests/Sounding.Tests/WriterFixture.cs)
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --writer`. This offline test drives the [background writer](../src/Sounding/CaptureWriter.cs) through the recording controller. Expect nine streams closed before one rename. The fixture checks a French decimal culture, Unicode, quotes, four spreadsheet formula prefixes, and rejection of paths, account names, and control characters in labels. [Task 1.4b](https://github.com/SEARATS/Sounding/issues/17) · [Writer fixture](../tests/Sounding.Tests/WriterFixture.cs)
 
 The fixture rejects and throws during queue submission, cancels before the worker starts, and cancels a wait while the worker still owns the data. It injects errors after a short write, at flush, and at close. During one failure it also locks the staging file on Windows or injects the cleanup error on Unix. Both errors must survive. Every failed attempt leaves the same frozen recording available to retry.
 
-**Current capture format.** From build `0.2.8.1`, the game writes schema 1.1 final directories under `BepInEx/Sounding/Captures/S0001_yyyyMMdd-HHmmss/S0001-C0001/`. The timestamp is local to the session start. Safe suffixes can describe the session and final directory. The full GUIDs stay in the manifest. A sibling `S0001-C0001.checkpoints/` holds optional schema 2.0 summaries in numbered folders. The current offline reader opens final directories. Use [recording recovery](#check-recording-recovery) to read checkpoint summaries. Final schema 2.0 support is planned.
+**Current capture format.** From build `0.2.8.1`, the game writes numbered final directories under `BepInEx/Sounding/Captures/S0001_yyyyMMdd-HHmmss/S0001-C0001/`. The timestamp is local to the session start. Safe suffixes can describe the session and final directory. The full GUIDs stay in the manifest. A sibling `S0001-C0001.checkpoints/` holds optional schema 2.0 summaries in numbered folders. Use [final validation](#validate-a-final-recording) for schema 2.0 recordings and [recording recovery](#check-recording-recovery) to read checkpoint summaries.
 
-**Earlier baseline format.** The standalone baseline writer accepts a BepInEx root and creates `PerformanceAnalyzer/Captures/<session-id>/<start-utc>_<capture-id>/`. The prefix is the recording start in ISO 8601 basic UTC format, for example `20261213T142558.123456Z`. It uses the session UTC anchor plus `start_us` and stays the same across segment changes, delayed exports, and retries. The ID distinguishes simultaneous starts. The reader also accepts older ID-only folders.
+**Earlier baseline format.** The Milestone 1 writer accepted a BepInEx root and created `PerformanceAnalyzer/Captures/<session-id>/<start-utc>_<capture-id>/`. The prefix is the recording start in ISO 8601 basic UTC format, for example `20261213T142558.123456Z`. It uses the session UTC anchor plus `start_us` and stays the same across segment changes, delayed exports, and retries. The ID distinguishes simultaneous starts. The reader also accepts older ID-only folders.
 
 Build `0.2.7.1` adds an optional `recording` object to the development manifest. Check `recording.mode` for the effective recording mode. The existing top-level `mode` still identifies the baseline preset. Whole-recording totals, initial and latest contexts, transition counts, and the loss count for automatic events accompany the retained rows. Each hitch or transition in `event_details` refers to a zero-based marker row. Hitches retain timing, source, coverage, and available context even after their frames roll out. The two independent 512-entry buffers can produce up to 1,024 marker rows. Use the matching reader for these exports. Earlier readers can reject new event kinds or larger tables. From `0.2.8.1`, the final manifest also records checkpoint settings, completion counts, skips, failures, and the last error.
 
@@ -294,6 +294,29 @@ Schema 1.1 uses a JSON manifest and the same UTF-8 CSV tables as 1.0. The option
 
 A missing counter carries its reason beside the empty value. A mission status explains unavailable mission time or speed. Achieved speed also requires an uninterrupted baseline. No qualified unit count, Linux RSS, detailed probes, or calibrated method data are available at this stage. Use the [panel](#check-the-in-game-views) to export a frozen recording.
 
+## Validate a final recording
+
+From build `0.2.10.1`, the game publishes uncompressed schema 2.0 finals. Keep all nine files in the original named folder. The [offline harness](../tests/Sounding.Tests/Program.cs) can validate a final with the game closed. For a sample, use the commands in [Reopen a capture offline](#reopen-a-capture-offline) first.
+
+```powershell
+dotnet $tests --final
+dotnet $tests --validate $example
+dotnet $tests --validate $example --strict
+```
+
+Expect three fixture passes and two `Valid` results. In a new recording, compare the following files.
+
+- `manifest.json` shares identity, clock, configuration, and cumulative measurements with checkpoints. Expect `kind` of `final`, a null `checkpoint_sequence`, and a completed recording. The `summary` and nearest ranks describe retained frames. Compare `total_frames` with `frames`, overwrites, prehistory trimming, and tail drops before interpreting the result.
+- `frames.csv`, `gpu.csv`, `memory.csv`, `trends.csv`, and `markers.csv` retain individual observations and event details. `phases.csv` has only its header until investigation phases land. The manifest replaces the historical `summary.csv`.
+- `capabilities.json` describes providers at recording time. Check first and last status, changes and omissions, failure reasons, and sample counts. Review labels and plugin IDs before sharing.
+- `checksums.sha256` covers the exact bytes of the other eight files. Compare each digest with `Get-FileHash -Algorithm SHA256`. The writer calculates these during serialization. The separate outcome file is outside this inventory.
+
+Use disposable copies for damage checks. A missing checksum list, incomplete inventory, changed measurement, or changed manifest must give `Invalid`. A missing or damaged capability report alone gives `Valid with warnings`, with exit code 0 normally and 1 under `--strict`. A future major gives `Incompatible`. An access failure gives `Unable to validate`. Check original file hashes after reading. Schema 1.0 and 1.1 recordings retain their original validation rules.
+
+On each rig, record continuously beyond 4,096 frames with a Unicode bookmark and two 30-second checkpoints. Freeze, repeat the [failed export and explicit retry](#check-recording-recovery), and verify both the retained details and the end time beyond the last checkpoint. Repeat with a short recording and checkpoints off. Measure writes across all paths, inspect diagnostics, and check teardown. ZIP packaging belongs to [#97](https://github.com/SEARATS/Sounding/issues/97). The public CLI remains planned.
+
+[Task 2.2d](https://github.com/SEARATS/Sounding/issues/96) · [Format and coverage](../tests/Sounding.Tests/FinalFormatFixture.cs) · [Integrity](../tests/Sounding.Tests/FinalIntegrityFixture.cs) · [Capabilities](../tests/Sounding.Tests/FinalCapabilitiesFixture.cs)
+
 ## Reopen a capture offline
 
 Use .NET 10 from the repository root. The [reader](../src/Sounding/CaptureReader.cs) uses the same plain records as the plugin. The test program can create a synthetic example or inspect an existing completed capture without installing Sea Power.
@@ -306,7 +329,7 @@ $example = dotnet $tests --sample artifacts/example
 dotnet $tests --open $example
 ```
 
-Expect two frames, one hitch, four markers, two memory samples, and two independent GPU observations. The selected frame is number 2 in segment 2 with `update_fallback`. Its half-open interval is [1010343, 1060343) microseconds. The median is 103,333 ticks, and p95 and p99 are both 500,001 ticks at 10 MHz. Open the directory containing `manifest.json`. Keep the entire folder name when copying between machines. The example starts at `19700101T000000.000010Z`. A timestamped folder must agree with the recorded start and capture ID. Earlier readers expect an ID-only folder.
+Expect two frames, one hitch, four markers, two memory samples, and two independent GPU observations. The selected frame is number 2 in segment 2 with `update_fallback`. Its half-open interval is [1010343, 1060343) microseconds. The median is 103,333 ticks, and p95 and p99 are both 500,001 ticks at 10 MHz. Open the directory containing `manifest.json`. Keep the entire folder name when copying between machines. The standalone sample uses a timestamped name starting at `19700101T000000.000010Z`. That prefix must agree with the recorded start and capture ID. The reader also accepts legacy ID-only folders.
 
 The [reopen fixture](../tests/Sounding.Tests/ReopenFixture.cs) checks the UTC prefix, ID-only folders, empty and wrapped captures, a later minor schema with additive fields, a future major, truncated data, missing reasons, name conflicts, and retries. On Windows it temporarily denies subdirectory creation in a new fixture directory and holds an exclusive file handle to exercise a sharing violation. Separate disposable writers exit immediately before and after rename. Only the second capture should be discoverable and readable. A conflicting export must leave the original files intact. [Task 1.4c](https://github.com/SEARATS/Sounding/issues/18)
 

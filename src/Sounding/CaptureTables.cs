@@ -99,14 +99,6 @@ namespace Sounding
                 row.Optional(b.MaxManagedUsedBytes);
                 row.Field(b.MinManagedUsedBytes.HasValue ? "" : "NoSample");
             });
-            Table("markers.csv", Markers, data.Markers.Count, data.Markers.Overwritten, (row, i) =>
-            {
-                var marker = data.Markers[i];
-                row.Number(marker.Segment.Number);
-                row.Number(Us(marker.Ticks));
-                row.Number(marker.Ticks);
-                row.Field(marker.Kind.ToString());
-            });
             Table("gpu.csv", Gpu, data.Gpu.Count, data.Gpu.Overwritten, (row, i) =>
             {
                 var gpu = data.Gpu[i];
@@ -114,24 +106,12 @@ namespace Sounding
                 row.Number(gpu.ReceivedTicks);
                 row.Counter(gpu.Duration);
             });
-            Table("summary.csv", Summary, 1, 0, (row, _) =>
-            {
-                var stats = new CaptureReducer().Frames(data.Frames, clock.Frequency);
-                row.Label(manifest.Scenario);
-                row.Number(stats.Count);
-                row.Number(stats.TotalTicks);
-                row.Optional(stats.Median);
-                row.Optional(stats.P95);
-                row.Optional(stats.P99);
-                row.Optional(stats.Maximum);
-                row.Number(stats.AboveBudget);
-                row.Number(stats.Hitches);
-                row.Field(stats.Count == 0 ? "NoSample" : "");
-            });
+            tables.Add(new TableInfo("markers.csv", data.Markers.Count, data.Markers.Overwritten));
+            tables.Add(new TableInfo("phases.csv", 0, 0));
             manifest.Tables = tables.ToArray();
         }
 
-        // Numeric values and enum tokens are invariant. Only the scenario is editable text.
+        // Numeric values and enum tokens are invariant. Marker text is escaped separately.
         internal sealed class Row
         {
             private readonly TextWriter text;
