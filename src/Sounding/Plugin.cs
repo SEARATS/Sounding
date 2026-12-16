@@ -45,6 +45,8 @@ namespace Sounding
             uiFailed = false;
         }
 
+        private string? loaderVersion;
+
         private void Initialize()
         {
             bindKeel = false;
@@ -66,6 +68,7 @@ namespace Sounding
                 return;
             }
 
+            loaderVersion = keelVersion;
             armFunctionKey = Config.Bind("Controls", "ArmFunctionKey", 8, new ConfigDescription(
                 "Function key number (1–12) to press with Ctrl+Shift to arm Sounding when idle.",
                 new AcceptableValueRange<int>(1, 12)));
@@ -130,6 +133,8 @@ namespace Sounding
             var catalog = sampling.Counters.Catalog;
             try
             {
+                catalog.KeelVersion = loaderVersion;
+                catalog.BepInExVersion = typeof(BaseUnityPlugin).Assembly.GetName().Version?.ToString();
                 catalog.GameVersion = Application.version;
                 catalog.Width = Screen.width;
                 catalog.Height = Screen.height;

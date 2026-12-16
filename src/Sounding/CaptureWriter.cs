@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -114,22 +115,42 @@ namespace Sounding
         {
             if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("Use an absolute BepInEx root.", nameof(root));
             var last = capture.LastSegment;
-            capture.Destination?.EnsureSessionDirectory();
             string parent = capture.Destination?.SessionDirectory ??
                 Path.Combine(root, "PerformanceAnalyzer", "Captures", last.SessionId.ToString("N"));
             var manifest = CaptureManifest.Create(capture, scenario, selectedFrame);
             string stamp = CaptureDirectory.Timestamp(capture.Timebase.UtcAnchor, manifest.StartUs);
             string final = capture.Destination?.FinalPath ?? Path.Combine(parent, stamp + "_" + manifest.CaptureId);
             string legacy = Path.Combine(parent, manifest.CaptureId);
+            string partial = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 16) + ".partial");
+            // The capability report has the longest filename in either directory.
+            if (Path.Combine(final, "capabilities.json").Length > 240 ||
+                Path.Combine(partial, "capabilities.json").Length > 240) throw new CheckpointPathException();
+            if (capture.Destination != null) capture.Destination.EnsureSessionDirectory();
+            else
+            {
+                // Offline recordings can lack a numbered destination. Keep their existing layout.
+                foreach (string part in root.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+                    if (Encoding.UTF8.GetByteCount(part) > 255) throw new CheckpointPathException();
+                string folder = root;
+                foreach (string name in new[] { "PerformanceAnalyzer", "Captures", last.SessionId.ToString("N") })
+                {
+                    folder = Path.Combine(folder, name);
+                    if ((Directory.CreateDirectory(folder).Attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("Check linked recording directories.");
+                }
+            }
             if (Directory.Exists(final) || File.Exists(final) || Directory.Exists(legacy) || File.Exists(legacy))
                 throw new IOException("This capture name is already published. The original was left intact.");
 
-            string partial = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 16) + ".partial");
-            Directory.CreateDirectory(partial);
+            if (Directory.Exists(partial) || File.Exists(partial)) throw new IOException("Capture staging collision.");
+            var stage = Directory.CreateDirectory(partial);
+            if ((stage.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Check linked staging directories.");
+            using (var entries = stage.EnumerateFileSystemInfos().GetEnumerator())
+                if (entries.MoveNext()) throw new IOException("Capture staging directory is occupied.");
             try
             {
-                CaptureTables.Write(capture, manifest, (name, write) => Save(Path.Combine(partial, name), write));
-                Save(Path.Combine(partial, "manifest.json"), manifest.Write);
+                FinalIntegrity.Write(partial, files, save => FinalFormat.Write(capture, manifest, save));
                 files.Publish(partial, final);
                 return final;
             }
@@ -142,23 +163,6 @@ namespace Sounding
                 }
                 throw;
             }
-        }
-
-        private void Save(string path, Action<Stream> write)
-        {
-            var stream = files.Create(path);
-            try
-            {
-                using (var paced = WriteBudget.Wrap(stream)) write(paced);
-                stream.Flush();
-            }
-            catch (Exception writeError)
-            {
-                try { stream.Dispose(); }
-                catch (Exception closeError) { throw new AggregateException(writeError, closeError); }
-                throw;
-            }
-            stream.Dispose();
         }
     }
 

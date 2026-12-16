@@ -23,6 +23,24 @@ namespace Sounding
         [DataMember(Name = "automatic_events_overwritten", IsRequired = true)] internal long EventsLost;
         [DataMember(Name = "event_details", IsRequired = true)] internal EventDetail[] Details;
 
+        internal RecordingInfo(CheckpointData data)
+        {
+            var root = data.Manifest;
+            Mode = root.GetProperty("mode").GetString()!;
+            Initial = new ContextInfo(data.InitialContext);
+            Latest = new ContextInfo(data.LatestContext);
+            Transitions = data.Transitions;
+            Frames = root.GetProperty("total_frames").GetInt64();
+            TotalTicks = root.GetProperty("observed_ticks").GetUInt64();
+            WorstTicks = root.GetProperty("worst_ticks").ValueKind == System.Text.Json.JsonValueKind.Null ?
+                0 : root.GetProperty("worst_ticks").GetUInt64();
+            AboveBudget = root.GetProperty("over_60fps_budget").GetInt64();
+            Hitches = root.GetProperty("hitches").GetInt64();
+            Trimmed = root.GetProperty("frames_trimmed").GetInt64();
+            EventsLost = root.GetProperty("automatic_events_overwritten").GetInt64();
+            Details = Array.Empty<EventDetail>();
+        }
+
         internal RecordingInfo(FrozenCapture data)
         {
             Mode = data.Mode.WireName();
@@ -41,7 +59,7 @@ namespace Sounding
             {
                 var marker = data.Markers[i];
                 if (marker.Kind == MarkerKind.Hitch || marker.Kind == MarkerKind.ScenarioChanged)
-                    details.Add(new EventDetail(i, marker, data));
+                    details.Add(new EventDetail(i, marker, data.StartTicks, data.Timebase.Frequency));
             }
             Details = details.ToArray();
         }
@@ -118,10 +136,10 @@ namespace Sounding
         [DataMember(Name = "requested", EmitDefaultValue = false)] internal float? Requested;
         [DataMember(Name = "achieved", EmitDefaultValue = false)] internal double? Achieved;
 
-        internal EventDetail(int index, CaptureMarker marker, FrozenCapture data)
+        internal EventDetail(int index, CaptureMarker marker, long start, long frequency)
         {
             Index = index;
-            Elapsed = (marker.Ticks - data.StartTicks) / (double)data.Timebase.Frequency;
+            Elapsed = (marker.Ticks - start) / (double)frequency;
             Current = new ContextInfo(marker.Current);
             if (marker.Kind == MarkerKind.ScenarioChanged)
             {

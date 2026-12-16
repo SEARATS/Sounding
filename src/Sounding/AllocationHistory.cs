@@ -116,8 +116,7 @@ namespace Sounding
                     ? field.GetString() : null;
 
                 string? reference = Text("session_ref");
-                // Task 2.2b writes numbered final directories with the baseline tables
-                // until the full schema 2.0 writer lands in 2.2d.
+                // Builds 2.2b and 2.2c used numbered final directories with schema 1.1.
                 bool baseline = kind == "final" && root.ValueKind == JsonValueKind.Object && Text("schema_version") == null &&
                     root.TryGetProperty("schema_major", out var major) && major.ValueKind == JsonValueKind.Number &&
                     major.TryGetInt32(out int version) && version == 1;

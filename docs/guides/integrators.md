@@ -1,6 +1,6 @@
 # Automate a capture and integrate the results
 
-**Design preview for developers.** The CLI, Sounding.Client, and schema 2.0 are planned for Milestone 2. The examples below describe the intended interfaces. Verify them against the packaged version before using them in a rig. For today’s M1 exports, use the [baseline reader](../building.md#reopen-a-capture-offline).
+**Design preview for developers.** The development build writes schema 2.0 checkpoints and [uncompressed final recordings](../building.md#validate-a-final-recording). The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. ZIPs, the CLI, and Sounding.Client remain planned. Verify the examples below against the packaged version before using them in a rig.
 
 ## Initial session snapshot
 
@@ -56,7 +56,7 @@ Use the GUIDs to identify the enabled session and its current capture. Returning
 
 ## Controlled command verification
 
-Build `0.2.9.2` accepts the ten commands below and [read-only recovery](#recover-a-mutation) for controlled tests on a disposable installation. Leave External Control off for ordinary use. No client or CLI ships in this build.
+Build `0.2.10.2` accepts the ten commands below and [read-only recovery](#recover-a-mutation) for controlled tests on a disposable installation. Leave External Control off for ordinary use. No client or CLI ships in this build.
 
 1. [Opt in](user-guide.md#publish-recorder-state) before launching. Wait for a fresh session and a successful live `status` or `capabilities` reply. Both are read-only. When reading `session.json` on Windows, allow replacement while the handle is open (`FileShare.ReadWrite | FileShare.Delete`). Retry transient sharing errors within the original deadline. Use null capture and revision fields, an observer GUID, and empty parameters. The returned snapshot includes provider evidence from the latest retained observations in the current capture.
 2. Send one [request](../design/wire-format.md#73--external-control--common-request-structure) at a time. Keep a stable controller GUID for the recording. Take the current session GUID, sequence, and revision from the snapshot. Use a fresh request GUID, an offset timestamp, and an admission deadline ten seconds later. Close a unique temporary sibling, then rename it to `request.json` without replacement. Wait for the [response](../design/wire-format.md#74--external-control--common-response-structure) under `Responses/<request_guid>.json`. Check all six matching fields before consuming your reply. Stop the test on uncertainty and preserve the evidence.
