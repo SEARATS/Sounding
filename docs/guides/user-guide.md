@@ -41,7 +41,7 @@ This example saves up to two checkpoints at 30-second intervals. Use whole secon
 
 The padlock appears at the first checkpoint attempt or final export. It stays locked if a write fails. Check the saved, skipped, and failed counts. A busy writer skips a deadline. If saving fails, restore access to the same folder before a later deadline. Recording continues at the limit.
 
-Find the numbered folders under `BepInEx/Sounding/Captures/` beside the final recording. Each checkpoint summarizes the recording so far. Keep the latest complete one and avoid adding their totals together. Cancel and Discard leave completed checkpoints in place. **Export** the frozen recording for individual frame details. The [offline recovery test](../building.md#check-recording-recovery) can read the latest completed summary. Investigation phase rows and the public recovery interface are planned.
+Find the numbered folders under `BepInEx/Sounding/Captures/` beside the final recording. Each checkpoint summarizes the recording so far. Keep the latest complete one and avoid adding their totals together. Cancel and Discard leave completed checkpoints in place. **Export** the frozen recording for individual frame details. Keep the whole final folder together, including the checksums. Use the [offline check](../building.md#validate-a-final-recording) to verify a copy. Damage confined to the capability report leaves the measurements usable. The manifest distinguishes totals across the recording from statistics for the retained frames. The [offline recovery test](../building.md#check-recording-recovery) can read the latest completed summary. Investigation phase rows and the public recovery interface are planned.
 
 ### When a save fails
 
