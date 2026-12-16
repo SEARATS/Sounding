@@ -57,10 +57,12 @@ namespace Sounding
         private readonly string? graphics, compatibility, hash, limitation;
         private readonly CounterValue[]? samples;
         private readonly DateTimeOffset? captureStart;
+        internal readonly OutcomeWarning? OutcomeWarning;
         internal string State => state.ToString().ToLowerInvariant();
 
         internal ControlSnapshot(CaptureSession session, long revision)
         {
+            OutcomeWarning = session.Outcomes.Warning;
             sessionId = session.Id;
             sessionRef = session.SessionRef;
             temporary = session.IsTemporary;
@@ -147,6 +149,7 @@ namespace Sounding
         }
 
         internal bool SameDescription(CaptureSession session) =>
+            OutcomeWarning == session.Outcomes.Warning &&
             checkpointVersion == (session.Checkpoints?.Version ?? 0) &&
             manualMode == session.ManualMode &&
             transitions == (session.Frozen?.Transitions ?? session.History?.Transitions ?? 0) &&
@@ -270,6 +273,11 @@ namespace Sounding
             json.WriteString("session_started_at", start);
             json.WriteString("observed_at", observed);
             Recording(json);
+            if (OutcomeWarning != null)
+            {
+                json.WritePropertyName("outcome_warning");
+                OutcomeWarning.Write(json);
+            }
             json.WriteBoolean("temporary_numbering", temporary);
             json.WriteString("recorder_state", state.ToString().ToLowerInvariant());
             json.WriteNumber("state_revision", Revision);

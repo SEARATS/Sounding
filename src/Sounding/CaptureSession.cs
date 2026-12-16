@@ -42,6 +42,9 @@ namespace Sounding
         private bool disposed;
         private bool releasing;
         private long? pendingCutoff;
+        private string? terminal;
+        private long terminalStart, terminalEnd;
+        internal OutcomePublisher Outcomes { get; } = new OutcomePublisher();
         // A failed cancellation may need another detach attempt after dropping its buffers.
         private CaptureSegment? closingTarget;
         private CaptureCompletion completion;
@@ -95,6 +98,7 @@ namespace Sounding
 
         internal void PollCheckpoints(bool completingCommand = false)
         {
+            Outcomes.Observe(warn);
             // A pending Stop must acquire the final writer before Frozen becomes
             // interactive. Keep the old target until the command observes completion.
             if (PendingRelease && !completingCommand) return;
@@ -396,7 +400,7 @@ namespace Sounding
                 return false;
             long now = Clock.ReadTicks();
             if (!CompleteTail(now))
-                Retire(now);
+                Retire(now, exporting: controller.HasValue);
             return true;
         }
 
@@ -410,7 +414,7 @@ namespace Sounding
             long now = Clock.ReadTicks();
             if (CompleteTail(now)) return false;
             elapsed = (now - History!.StartTicks) / (double)Clock.Frequency;
-            Retire(null);
+            Retire(null, release: now);
             return true;
         }
 
@@ -454,9 +458,16 @@ namespace Sounding
             }
         }
 
-        private void Retire(long? cutoff, CaptureCompletion reason = CaptureCompletion.Stopped)
+        private void Retire(long? cutoff, CaptureCompletion reason = CaptureCompletion.Stopped,
+            long? release = null, bool exporting = false)
         {
-            if (IsSampling) closingTarget = CurrentSegment;
+            if (IsSampling)
+            {
+                closingTarget = CurrentSegment;
+                terminalStart = History!.StartTicks;
+                terminalEnd = cutoff ?? release ?? (Destination != null ? Clock.ReadTicks() : terminalStart);
+                terminal = disposed ? "interrupted" : release.HasValue ? "cancelled" : exporting ? null : "completed";
+            }
             pendingCutoff = cutoff;
             completion = reason;
             phase = CaptureState.Closing;
@@ -489,8 +500,12 @@ namespace Sounding
                 if (pendingCutoff.HasValue && !disposed)
                     Frozen = new FrozenCapture(CurrentSegment!, History!, Clock.Timebase, pendingCutoff.Value, completion)
                     {
-                        Checkpoints = Checkpoints
+                        Checkpoints = Checkpoints,
+                        Destination = Destination
                     };
+                if (terminal != null && Destination != null && closingTarget != null)
+                    Outcomes.Record(Destination, closingTarget, Clock.Timebase, terminalStart, terminalEnd, terminal, Checkpoints);
+                terminal = null;
                 CurrentSegment = null;
                 History = null;
                 pendingCutoff = null;
@@ -520,12 +535,13 @@ namespace Sounding
         internal bool Finish(Guid captureId, Guid? controller = null) =>
             Controller == controller && Frozen?.PublishedPath != null && ReleaseFrozen(captureId);
         internal bool Discard(Guid captureId, Guid? controller = null) =>
-            Controller == controller && ReleaseFrozen(captureId);
+            Controller == controller && ReleaseFrozen(captureId, discard: true);
 
-        private bool ReleaseFrozen(Guid captureId)
+        private bool ReleaseFrozen(Guid captureId, bool discard = false)
         {
             if (State != CaptureState.Frozen || Frozen!.LastSegment.CaptureId != captureId)
                 return false;
+            if (discard) Outcomes.Record(Frozen, "discarded");
             Frozen = null;
             writer = null;
             ClearOwnership();
@@ -539,10 +555,12 @@ namespace Sounding
             if (phase == CaptureState.Closing)
             {
                 RetryCleanup();
+                Outcomes.Close(warn);
                 return;
             }
             if (History != null)
                 Retire(null);
+            Outcomes.Close(warn);
             Frozen = null;
             writer = null;
             phase = CaptureState.Disposed;

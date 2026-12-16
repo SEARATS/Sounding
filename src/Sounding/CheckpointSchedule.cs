@@ -45,6 +45,9 @@ namespace Sounding
         private readonly Func<Func<string>, Task<string>> submit;
         private Task<string>? pending;
         private long last;
+        internal long? LastCompleted { get; private set; }
+        internal long SealedSequence { get; private set; }
+        internal Task<string>? Pending => pending;
         internal readonly CheckpointOptions Options;
         internal bool Busy => pending != null;
         internal int Completed { get; private set; }
@@ -74,7 +77,11 @@ namespace Sounding
             var task = pending;
             pending = null;
             Version++;
-            if (task.IsCompletedSuccessfully) Completed++;
+            if (task.IsCompletedSuccessfully)
+            {
+                Completed++;
+                LastCompleted = SealedSequence;
+            }
             else Fail(task.Exception?.GetBaseException() ?? new IOException());
         }
 
@@ -85,7 +92,7 @@ namespace Sounding
                 SessionAllocationException.StorageReason(error);
             NativeError = error.HResult;
             if (Error != reason)
-                warn?.Invoke($"Checkpoint {last} failed ({reason}). Recording continues while active. Check the capture destination.");
+                warn?.Invoke($"Checkpoint {SealedSequence} failed ({reason}). Recording continues while active. Check the capture destination.");
             Error = reason;
         }
 
@@ -112,6 +119,7 @@ namespace Sounding
         {
             try
             {
+                SealedSequence = due;
                 long scheduled = unchecked(start + due * period);
                 var destination = session.LockDestination()!;
                 var snapshot = new CheckpointSnapshot(session, due, scheduled, now, Options.Interval,

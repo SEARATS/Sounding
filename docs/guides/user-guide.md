@@ -41,7 +41,13 @@ This example saves up to two checkpoints at 30-second intervals. Use whole secon
 
 The padlock appears at the first checkpoint attempt or final export. It stays locked if a write fails. Check the saved, skipped, and failed counts. A busy writer skips a deadline. If saving fails, restore access to the same folder before a later deadline. Recording continues at the limit.
 
-Find the numbered folders under `BepInEx/Sounding/Captures/` beside the final recording. Each checkpoint summarizes the recording so far. Keep the latest complete one and avoid adding their totals together. Cancel and Discard leave completed checkpoints in place. **Export** the frozen recording for individual frame details. Checkpoint recovery and phase rows are planned for later builds.
+Find the numbered folders under `BepInEx/Sounding/Captures/` beside the final recording. Each checkpoint summarizes the recording so far. Keep the latest complete one and avoid adding their totals together. Cancel and Discard leave completed checkpoints in place. **Export** the frozen recording for individual frame details. The [offline recovery test](../building.md#check-recording-recovery) can read the latest completed summary. Investigation phase rows and the public recovery interface are planned.
+
+### When a save fails
+
+Keep the game open. If the recorder is **Frozen**, correct the problem at the original destination and choose **Export** again. A missing final recording does not prove a crash. A checkpoint from 18 minutes into a 20-minute recording preserves the first 18 minutes of summary data. If the end time is unknown, the missing duration is unknown too.
+
+Keep any matching `.outcome.json` beside the recording. It can explain a cancellation, Discard, failed save, or confirmed interruption. If you see `outcome_write_failed`, check folder access and keep the original files. Recording history may be incomplete or outdated. The warning leaves the command result unchanged. Check the reference beside the warning. It may refer to a previous recording while the counts show the current one. A saved checkpoint cannot restore unsaved frames, restart a recording, or recreate a lost final export.
 
 ### Publish recorder state
 
