@@ -24,7 +24,7 @@ internal static class WireReport
             field.ValueKind != JsonValueKind.String) return null;
         string value = field.GetString()!;
         if (value.Any(char.IsControl) ||
-            Regex.IsMatch(value, @"[A-Za-z]:[\\/]|\\\\|(?:^|[\s""'=:({\[])/|\b\w+Exception:"))
+            Regex.IsMatch(value, @"[A-Za-z]:[\\/]|\\\\|(?:^|[\s""'`=:({\[])/|\b\w+Exception:"))
             return "[redacted]";
         return value;
     }

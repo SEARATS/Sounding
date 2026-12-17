@@ -124,6 +124,8 @@ internal sealed class RecoveryFixture : TimeProvider
     {
         await InterruptedAsync();
         await LostAsync();
+        foreach (string action in new[] { "start", "mark", "stop", "finish" })
+            await ReplayAsync(2000, 2, true, action);
         await ReplayAsync(2000, 2, true);
         await ReplayAsync(2000, 2, false);
         await ReplayAsync(900, 1, false);
@@ -249,31 +251,34 @@ internal sealed class RecoveryFixture : TimeProvider
         }
     }
 
-    /// <summary>Withholds the acknowledgement after one completed Export and measures each identical retry.</summary>
-    private async Task ReplayAsync(int wait, int expected, bool deliver)
+    /// <summary>Withholds each completed action's acknowledgement and measures identical retries.</summary>
+    private async Task ReplayAsync(int wait, int expected, bool deliver, string command = "export")
     {
         var times = new List<TimeSpan>();
         byte[]? first = null;
+        JsonObject? completed = null;
         var before = elapsed;
         step = () =>
         {
             if (!File.Exists(slot)) return;
             var bytes = File.ReadAllBytes(slot);
-            var request = Take("export");
+            var request = Take(command);
             times.Add(elapsed);
             if (first == null)
             {
                 first = bytes;
-                Set(43, last: Reply(request));
+                completed = Reply(request);
+                Set(43, last: completed);
             }
             else
             {
                 Check(first.SequenceEqual(bytes), "Retry changed the published request.");
                 if (deliver && times.Count == 3)
-                    File.WriteAllText(files.Response(request["request_guid"]!.GetValue<Guid>()), Reply(request).ToJsonString());
+                    File.WriteAllText(files.Response(request["request_guid"]!.GetValue<Guid>()), completed!.ToJsonString());
             }
         };
-        var result = await client.SendAsync(Set(42), "export", responseTimeout: TimeSpan.FromMilliseconds(wait));
+        var result = await client.SendAsync(Set(42, idle: command == "start"), command, responseTimeout: TimeSpan.FromMilliseconds(wait));
+        Check(result.Replayed == deliver, "The replay observation lost its historical source.");
         step = null;
         Check(times.Count == expected + 1 && result.Verified == deliver &&
             File.Exists(Record(result.Request.RequestId)) != deliver &&

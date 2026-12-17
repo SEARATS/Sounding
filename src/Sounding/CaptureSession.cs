@@ -15,6 +15,7 @@ namespace Sounding
     {
         private readonly Action<CaptureSampling>? attach;
         private CaptureSampling? sampling;
+        internal CounterSet? ActiveCounters => sampling?.Counters;
         private CaptureExport? writer;
         private CaptureState phase;
         private bool disposed;

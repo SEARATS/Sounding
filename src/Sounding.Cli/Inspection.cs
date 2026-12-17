@@ -77,7 +77,10 @@ internal static class Inspection
             "export_error", "unsaved_annotations", "annotation_error", "annotation_hresult", "publication",
             "checkpoints_preserved", "ownership_released", "annotations_discarded", "phase_id", "phase_action",
             "parent_phase_id", "depth", "marker_ref", "label", "category", "note", "created_at", "received_at",
-            "applied_at", "format", "checksums_generated", "expected_state_revision");
+            "applied_at", "origin", "frame", "mission_status", "mission_seconds", "requested_compression",
+            "completed_phases", "truncated_phases", "measurement_state", "measurement_reason", "gpu_timing_issue",
+            "format", "checksums_generated", "expected_state_revision");
+        if (data.TryGetProperty("providers", out _)) fields["providers"] = Providers(data);
         if (data.TryGetProperty("active_phases", out var active) && active.ValueKind == JsonValueKind.Array)
         {
             var phases = new JsonArray();
@@ -112,7 +115,7 @@ internal static class Inspection
     }
 
     /// <summary>Preserves the provider's classification, including valid zero samples and unusable counters.</summary>
-    private static JsonArray Providers(JsonElement caps)
+    internal static JsonArray Providers(JsonElement caps)
     {
         var values = new JsonArray();
         if (caps.TryGetProperty("providers", out var providers) && providers.ValueKind == JsonValueKind.Array)
@@ -242,7 +245,7 @@ internal static class Inspection
     private static string Join(JsonNode? values) => values is JsonArray list ? string.Join(", ", list) : "unreported";
 
     /// <summary>Renders all selected fields with their group names for troubleshooting in a plain terminal.</summary>
-    private static string Verbose(JsonObject result)
+    internal static string Verbose(JsonObject result)
     {
         var text = new StringBuilder();
         void Append(string name, JsonNode? value)

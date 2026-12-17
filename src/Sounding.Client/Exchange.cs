@@ -43,6 +43,8 @@ public sealed class Exchange
     /// <summary>The validated response, including diagnostics and command data, or null without a match.</summary>
     public JsonElement? Response { get; }
     public bool Verified => Response.HasValue;
+    /// <summary>True when the matching result was received after an exact retransmission.</summary>
+    public bool Replayed { get; }
     /// <summary>One validated live observation for a successful Status or Capabilities exchange.</summary>
     public SessionSnapshot? Observation => Outcome == "succeeded" && Response is JsonElement reply &&
         Request.Payload.GetProperty("command").GetString() is "status" or "capabilities"
@@ -51,7 +53,7 @@ public sealed class Exchange
 
     /// <summary>Keeps local errors separate from any confirmed recorder outcome.</summary>
     internal Exchange(RequestInfo request, Publication publication, string outcome, string? reason,
-        string message, ClientException? diagnostic = null, JsonElement? response = null)
+        string message, ClientException? diagnostic = null, JsonElement? response = null, bool replayed = false)
     {
         Request = request;
         Publication = publication;
@@ -60,6 +62,7 @@ public sealed class Exchange
         Message = message;
         LocalDiagnostic = diagnostic;
         Response = response;
+        Replayed = replayed;
         RecoveryRequired = response?.GetProperty("recovery_required").GetBoolean() ??
             (publication != Publication.Unpublished && request.Payload.GetProperty("expected_state_revision").ValueKind != JsonValueKind.Null);
         Guidance = response.HasValue ? response.Value.GetProperty("guidance").GetString() :

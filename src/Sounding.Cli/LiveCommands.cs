@@ -1,7 +1,7 @@
 // Sounding · External Control command registration
 //
 // Purpose
-//   Expose observation and read-only recovery through the installed CLI.
+//   Expose observation, recording actions, and read-only recovery through the installed CLI.
 // Responsibilities
 //   Validate arguments before discovery, keep observers transient, and distinguish
 //   last-known information from an answer to this invocation.
@@ -13,7 +13,7 @@ using Sounding.Client;
 
 namespace Sounding.Cli;
 
-internal sealed class LiveCommands
+internal sealed partial class LiveCommands
 {
     private readonly Func<Installation> discover;
     private static readonly Parameter Live = new("--live", "Require a fresh response from the selected session.");
@@ -33,6 +33,7 @@ internal sealed class LiveCommands
         const string observer = "No ownership required. A snapshot alone cannot verify responsiveness.";
         return [
             Help.Definition,
+            .. live.RecordingActions(),
             .. DiagnosticCommands.Create(live.discover, Live),
             .. RecordingCommands.Create(live.discover),
             new("status", "Inspection", "Show recorder state and current ownership.", [Live], [], observer,

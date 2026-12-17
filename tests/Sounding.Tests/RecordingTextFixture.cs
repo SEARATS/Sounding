@@ -17,6 +17,9 @@ internal static class RecordingTextFixture
         Check(!RecordingText.Valid("", 64, allowEmpty: false), "Required text accepted empty input.");
         Check(!RecordingText.Valid(" \u00a0\u3000", 64, allowEmpty: true), "Whitespace was treated as empty.");
 
+        Check(RecordingText.Valid("Air/Sea", 64, true), "An ordinary slash was treated as a path.");
+        Check(!RecordingText.Valid("Log `/var/log/game`", 64, true), "Accepted a backtick-delimited path.");
+
         const string combined = "\u6d77\u0301";
         foreach (int limit in new[] { 32, 64, 96, 128, 256 })
         {

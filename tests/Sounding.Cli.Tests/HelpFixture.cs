@@ -34,6 +34,12 @@ internal static class HelpFixture
         ("inspect", "Inspection", ["--root", "--session", "--capture", "--checkpoint", "--path", "--phase", "--exclusive",
             "--annotated"], ["--capture", "latest"]),
         ("validate", "Utilities", ["--root", "--session", "--capture", "--checkpoint", "--path", "--strict"], ["--strict"]),
+        ("start", "Recording", ["--controller", "--session", "--timeout", "--session-name", "--name", "--scenario",
+            "--mode", "--preset", "--checkpoint-interval", "--checkpoint-limit"], ["--name", "Trial"]),
+        ("mark", "Recording", ["--controller", "--session", "--capture", "--timeout", "--label", "--category",
+            "--note", "--begin", "--end", "--phase"], ["--begin", "--label", "Trial"]),
+        ("stop", "Recording", ["--controller", "--session", "--capture", "--timeout"], ["--timeout", "120"]),
+        ("finish", "Recording", ["--controller", "--session", "--capture", "--timeout"], ["--capture", "S1-C1"]),
         ("status", "Inspection", ["--live"], ["--live"]),
         ("capabilities", "Inspection", ["--live"], ["--live"]),
         ("wait", "Utilities", ["--for", "--session", "--capture", "--timeout"],
@@ -182,6 +188,8 @@ internal static class HelpFixture
             bool takesValue = option is "--for" or "--session" or "--capture" or "--timeout" or "--controller" or "--request"
                 or "--root" or "--limit" or "--search" or "--since" or "--until" or "--state" or "--availability"
                 or "--mode" or "--preset" or "--has-phases" or "--checkpoint" or "--path" or "--phase"
+                or "--session-name" or "--name" or "--scenario" or "--checkpoint-interval" or "--checkpoint-limit"
+                or "--label" or "--category" or "--note"
                 || name == "captures" && option == "--annotated";
             Check(!definition.GetProperty("required").GetBoolean() &&
                 definition.GetProperty("positional").GetBoolean() == (option == "command") &&
@@ -210,6 +218,24 @@ internal static class HelpFixture
     {
         (string[] Arguments, string? Suggestion)[] invalid =
         [
+            (["start", "--name", "Log `/var/log/game`"], null),
+            (["start", "--session-name", "Log (/var/log/game)"], null),
+            (["start", "--checkpoint-limit", "30"], null),
+            (["start", "--checkpoint-interval", "29"], null),
+            (["start", "--checkpoint-interval", "30.5"], null),
+            (["start", "--checkpoint-interval", "30", "--checkpoint-limit", "481"], null),
+            (["mark", "--begin"], null),
+            (["mark", "--end", "--begin", "--label", "Phase"], null),
+            (["mark", "--phase", "P0001"], null),
+            (["mark", "--end", "--phase", "P0000"], null),
+            (["mark", "--end", "--category", "Test"], null),
+            (["mark", "--label", new string('a', 97)], null),
+            (["mark", "--note", "Log `/var/log/game`"], null),
+            (["stop", "--finish"], null),
+            (["stop", "--capture", "latest"], null),
+            (["finish", "--capture", "C1"], null),
+            (["finish", "--session", "previous"], null),
+            (["finish", "--path", "saved"], null),
             (["status", "--live", "--watch"], null),
             (["capabilities", "--live", "--controller", "fixture-recovery"], null),
             (["wait", "--for"], null),

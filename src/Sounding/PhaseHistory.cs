@@ -1,3 +1,10 @@
+// Sounding · Investigation phase history
+//
+// Purpose
+//   Retain nested boundaries and elapsed coverage within one capture.
+// Responsibilities
+//   Enforce phase limits, close the active stack, and account for truncated intervals.
+
 using System;
 using System.Globalization;
 
@@ -119,6 +126,7 @@ namespace Sounding
         private readonly int[] stack = new int[DepthLimit];
         internal int Count { get; private set; }
         internal int Depth { get; private set; }
+        internal int Truncated { get; private set; }
         internal InvestigationPhase this[int index] => index >= 0 && index < Count
             ? records![index] : throw new ArgumentOutOfRangeException(nameof(index));
         internal InvestigationPhase? Active => Depth == 0 ? null : this[stack[Depth - 1]];
@@ -161,8 +169,10 @@ namespace Sounding
             return current.Start;
         }
 
+        /// <summary>Counts and closes only the phases still open at the applied cutoff.</summary>
         internal void Truncate(long ticks, long segment, CaptureCompletion reason)
         {
+            Truncated += Depth;
             while (Active is InvestigationPhase current)
             {
                 current.Truncate(ticks, segment, reason);

@@ -178,6 +178,7 @@ namespace Sounding
                 "request_expired" => "Select the current target again before submitting a new command.",
                 "session_mismatch" => "Check the live session GUID and preserve the original response.",
                 "state_revision_mismatch" => "Check recorder status and select the intended capture again.",
+                "publication_moved" => "A matching recording was found in the session folder. Check the original location.",
                 "publication_mismatch" => "Check the original published recording. Sounding will not replace it.",
                 _ => "Check the current status before trying again."
             };
@@ -374,13 +375,53 @@ namespace Sounding
         /// <summary>Reopens an existing publication off the game thread and checks its identity and tick range.</summary>
         private static Task<string> Validate(FrozenCapture frozen, string path) => Task.Run(() =>
         {
-            var manifest = CaptureReader.Open(path).Manifest;
-            if (manifest.SessionId != frozen.LastSegment.SessionId.ToString("N") ||
-                manifest.CaptureId != frozen.LastSegment.CaptureId.ToString("N") ||
-                manifest.Start != frozen.StartTicks || manifest.End != frozen.CutoffTicks)
-                throw new InvalidDataException();
+            try { File.GetAttributes(path); }
+            catch (Exception error) when (error is FileNotFoundException || error is DirectoryNotFoundException)
+            {
+                if (Moved(frozen, path)) throw new MovedPublicationException();
+                throw;
+            }
+            if (!Matches(frozen, CaptureReader.Open(path).Manifest)) throw new InvalidDataException();
             return path;
         });
+
+        private sealed class MovedPublicationException : IOException { }
+
+        /// <summary>Requires the same session, capture, and immutable recording interval after a full reopen.</summary>
+        private static bool Matches(FrozenCapture frozen, CaptureManifest manifest) =>
+            manifest.SessionId == frozen.LastSegment.SessionId.ToString("N") &&
+            manifest.CaptureId == frozen.LastSegment.CaptureId.ToString("N") &&
+            manifest.Start == frozen.StartTicks && manifest.End == frozen.CutoffTicks;
+
+        /// <summary>Checks a bounded set of renamed siblings only after confirming the original path is absent.</summary>
+        private static bool Moved(FrozenCapture frozen, string path)
+        {
+            // A similar name is only a hint. Never follow links or use the candidate as a new destination.
+            string folder = Path.GetDirectoryName(path)!;
+            string name = Path.GetFileNameWithoutExtension(path);
+            int entries = 0, candidates = 0;
+            try
+            {
+                if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) return false;
+                foreach (string sibling in Directory.EnumerateFileSystemEntries(folder))
+                {
+                    if (++entries > 64) break;
+                    if (sibling == path || !Path.GetFileName(sibling).StartsWith(name, StringComparison.Ordinal)) continue;
+                    if (++candidates > 4) break;
+                    try
+                    {
+                        if (Matches(frozen, CaptureReader.Open(sibling, transferred: true).Manifest)) return true;
+                    }
+                    catch (Exception e) when (e is InvalidDataException || e is IOException ||
+                        e is UnauthorizedAccessException || e is NotSupportedException)
+                    {
+                        // An inaccessible or unrelated sibling cannot prove relocation.
+                    }
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+            return false;
+        }
 
         /// <summary>Keeps the mutation pending while a supplementary write can still add a warning to its reply.</summary>
         private ControlReply? WithEvidence(ControlReply reply, Task<OutcomeWarning?>? result)
@@ -441,9 +482,11 @@ namespace Sounding
                     guidance: session.External ? "Use Finish to release the recording." : "Use the panel to release the recording."));
             }
             var failure = task.Exception == null ? new IOException() : CaptureWriter.PrimaryFailure(task.Exception);
-            string reason = validating && failure is InvalidDataException ? "publication_mismatch" :
+            string reason = validating && failure is MovedPublicationException ? "publication_moved" :
+                validating && failure is InvalidDataException ? "publication_mismatch" :
                 SessionAllocationException.StorageReason(failure);
-            return WithEvidence(Reject(Pending!, reason, "failed", failure.HResult),
+            return WithEvidence(Reject(Pending!, reason, "failed",
+                reason == "publication_moved" || reason == "publication_mismatch" ? (int?)null : failure.HResult),
                 validating ? null : target?.FailureEvidence);
         }
 
