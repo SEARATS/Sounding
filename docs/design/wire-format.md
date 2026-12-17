@@ -572,14 +572,15 @@ Include all 10 fields whenever `result.recorder` is present under §93. Use JSON
 
 Run reuses Start with a positive integer `parameters.duration_seconds`. On handled early cutoff, Stop carries `parameters.reason` set to `user_interrupted`. The game advertises `capabilities.scheduled_cutoff`. Timed observations include `requested_duration_seconds`, `start_ticks`, and `frequency_hz`. At cutoff, compare `cutoff_ticks`, `elapsed_seconds`, `overshoot_seconds`, and `run_cutoff_reason` (`scheduled`, `user_interrupted`, or `early_stop`) with the final manifest. The CLI reports the elapsed interval as `actual_duration_seconds`. Checkpoints retain the requested duration and their own elapsed interval.
 
-Preserve the approved examples in §§65, 71, 73–74, and 90–92. Assign the remaining complete JSON examples to the tasks that implement and verify each format.
+See the [protocol and file versions](../guides/integrators.md#protocol-and-file-versions) for the compatibility boundaries. The examples in §§65, 71, 73–74, and 90–92 illustrate individual fields and exchanges. Use the complete documents below with the versions and recording identities stated for each set.
 
 | Owner | Required examples or verification |
 |---|---|
 | #25 · Session publication | [Initial Idle `session.json`](../guides/integrators.md#initial-session-snapshot) before the first recording allocation. |
 | #26 · Command execution | [Active recording snapshot, successful Start response, and successful Finish response](../guides/integrators.md#controlled-command-verification). |
 | #27 · Replay and recovery | [Complete recovery queries and responses for a retained failure and an unresolved operation](../guides/integrators.md#recover-a-mutation). |
-| Sounding.Client | Persistent controller identity and pending mutation files. |
+| Sounding.Client | [Persistent controller identity](../guides/integrators.md#controller-identity-example) and [pending mutation](../guides/integrators.md#pending-mutation-example) files. Session readers expect an explicit `controller_name`, including null when unowned. |
+| #113 · Combined package | [Timed session snapshot](../guides/examples/session-timed.json) from the [Python Run example](../guides/integrators.md#one-timed-recording) using the copied native Linux CLI. |
 | CLI | [Snapshot Status, live Status, and Recover](../guides/integrators.md#verify-a-running-session). [Offline Validate](../guides/examples/validate.json) with [reproduction and interpretation](../guides/integrators.md#inspect-a-saved-recording). [Successful Run](../guides/examples/run.json) and [interrupted Run](../guides/examples/run-interrupted.json) with [reproduction and interpretation](../guides/integrators.md#one-timed-recording). |
 | #34 · Qualification | Check representative examples against actual end-to-end behavior. |
 

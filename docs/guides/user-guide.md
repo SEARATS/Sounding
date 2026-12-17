@@ -6,7 +6,7 @@
 
 ## Set up and find the controls
 
-For a development install, follow [the local installation procedure](../building.md#check-keel-startup-and-teardown). The planned public package includes the plugin and both command-line tools. Keel 0.9.0 or newer is the sole required mod for current development builds. Alternative Game Interface and Sea Power Pop-Out are optional. Check your actual desktop and mod versions against the [tested configurations](../building.md#tested-window-configurations).
+With the game closed, copy the complete [development folder](../building.md#build-stage-and-test) to `Sea Power_Data/StreamingAssets/Sounding/` under the game installation. Keep `Sounding.dll`, `_info.ini`, `LICENSE.txt`, and the two tools under `CLI/` together. Enable Keel and Sounding in the mod manager, restart, and check **Ctrl+Shift+K** for one running Sounding plugin and the expected version. Keel 0.9.0 or newer is the sole required mod. Alternative Game Interface and Sea Power Pop-Out are optional. Check your setup against the [tested configurations](../building.md#tested-window-configurations). Public distribution remains planned.
 
 Open the panel with **Ctrl+Shift+F9** while the game has focus and Keel’s report is closed. Show the overlay for graphs. **Move displays** exposes handles and title bars. Lock them again for click-through during play. Drag each view separately. Use a single placement owner per window. Resetting Sounding’s layout leaves positions managed by another mod alone. When available, Pop-Out supplies the title command to transfer a window and bring it back.
 
@@ -74,7 +74,7 @@ This example saves up to two checkpoints at 30-second intervals. Use whole secon
 
 The padlock appears at the first checkpoint attempt or final export. It stays locked if a write fails. Check the saved, skipped, and failed counts. A busy writer skips a deadline. If saving fails, restore access to the same folder before a later deadline. Recording continues at the limit.
 
-Find the numbered folders under `BepInEx/Sounding/Captures/` beside the final recording. Each checkpoint summarizes the recording so far. Keep the latest complete one and avoid adding their totals together. Cancel and Discard leave completed checkpoints in place. **Export** the frozen recording for individual frame details. Keep the [final ZIP](../building.md#check-compressed-recordings) intact. If you extract it, keep the whole named folder together, including the checksums. Use the [offline check](../building.md#validate-a-final-recording) to verify a copy. Damage confined to the capability report leaves the measurements usable. The manifest distinguishes totals across the recording from statistics for the retained frames. The [offline recovery test](../building.md#check-recording-recovery) can read the latest completed summary. If a script marked phases, each checkpoint preserves their [boundaries and statistics](../building.md#verify-saved-phases). An open phase was active at that cutoff. Its later end may be unknown. The public recovery interface is planned.
+Find the numbered folders under `BepInEx/Sounding/Captures/` beside the final recording. Each checkpoint summarizes the recording so far. Keep the latest complete one and avoid adding their totals together. Cancel and Discard leave completed checkpoints in place. **Export** the frozen recording for individual frame details. Keep the [final ZIP](../building.md#check-compressed-recordings) intact. If you extract it, keep the whole named folder together, including the checksums. Use the [offline check](../building.md#validate-a-final-recording) to verify a copy. Damage confined to the capability report leaves the measurements usable. The manifest distinguishes totals across the recording from statistics for the retained frames. The [offline recovery test](../building.md#check-recording-recovery) can read the latest completed summary. If a script marked phases, each checkpoint preserves their [boundaries and statistics](../building.md#verify-saved-phases). An open phase was active at that cutoff. Its later end may be unknown. Use [Inspect and Validate](integrators.md#inspect-a-saved-recording) to read a saved checkpoint. Use Recover for an uncertain command.
 
 ### When a save fails
 
@@ -170,9 +170,22 @@ Review the text for private details before sharing. Keep the optional file, such
 - **Compare** uses matching missions, mod versions, speed, display settings, phases, and coverage. Alternate at least three pairs of fresh runs. Read p95 and p99 as the times at or below which 95% and 99% of frames fell. Compare hitch counts, paired differences, and variation between runs. Keep incompatible metrics separate.
 - **Options** shows saved and effective settings. Select, validate, open, or reset the capture folder. A change after recording begins applies next session. Existing files stay where they are. Use history reconciliation for imported libraries. Back up data before changing or removing an installation.
 
+## Run the packaged tools
+
+Manual Control needs neither tool. Leave External Control off for ordinary play. To use the CLI, open a terminal in the Sounding mod folder and choose the x64 executable for your operating system. Linux runs it natively even while Sea Power runs under Proton.
+
+| Platform | Check the packaged tool | Copy just the tool to an existing directory |
+|---|---|---|
+| Windows PowerShell | `.\CLI\Windows\sounding-cli.exe --version` | `Copy-Item .\CLI\Windows\sounding-cli.exe -Destination "$HOME\sounding-cli.exe" -Force` |
+| Linux | `./CLI/Linux/sounding-cli --version` | `install -m 755 ./CLI/Linux/sounding-cli "$HOME/sounding-cli"` |
+
+If Linux reports permission denied, check `ls -l ./CLI/Linux/sounding-cli`. Run `chmod u+x ./CLI/Linux/sounding-cli` on a writable copy and retry. If the volume disallows execution, copy the executable to a location that allows it. No separate .NET installation, game DLLs, or companion files are needed beside the executable.
+
+Use the full path, or put the copy on PATH and use `sounding-cli` as below. When updating, close the tool, replace the mod folder from the new complete package with the game closed, and copy the new executable over your standalone copy. Compare both `--version` results. Check `Get-Command sounding-cli` or `command -v sounding-cli` if a shell still finds an older version. There is no separate CLI download.
+
 ## CLI reference
 
-Manual recording needs no CLI. The [development executable](../building.md#build-and-test-the-standalone-cli) works offline. Run `sounding-cli` to see what is installed, `sounding-cli help help` to learn the syntax, or `sounding-cli help --json` for machine-readable discovery. For controlled tests, use the following commands with the same installation. They leave ownership with the in-game user or the controller that started the recording.
+Manual recording needs no CLI. The [packaged executable](#run-the-packaged-tools) supports both offline and live commands. Run `sounding-cli` to see what is installed, `sounding-cli help help` to learn the syntax, or `sounding-cli help --json` for machine-readable discovery. For controlled tests, use the following commands with the same installation. They leave ownership with the in-game user or the controller that started the recording.
 
 | Command | What to expect |
 |---|---|
@@ -198,7 +211,7 @@ To abandon live data, use `sounding-cli cancel` before cutoff. To abandon a Froz
 
 For a five-minute recording, use `sounding-cli run --duration 300`. The timer counts time spent paused or loading. Leave the client running while it saves, checks the recording, and returns to Idle. Ctrl+C requests a shorter save. A successful partial save still exits with code 9. If the client closes unexpectedly, the game freezes the recording at the scheduled cutoff. See [recovery and example results](integrators.md#one-timed-recording).
 
-**Planned package.** Use `help` for the installed command list. The combined package will provide `CLI\Windows\sounding-cli.exe` from the mod folder on Windows and `./CLI/Linux/sounding-cli` for native Linux use. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
+Help, Version, and reading a supplied recording by `--path` work without a game installation. Version can report just the client and warn about a missing installation. Live commands require access to the running installation.
 
 For a temporary session, add `--sounding-external-control` to the game’s launch options. For subsequent launches, set `Enabled = true` under `[ExternalControl]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. The disable flag `--sounding-no-external-control` wins if both flags are present. Remove temporary flags when done. Use `status --live` to verify the running game. Use `doctor` for startup problems and `doctor --live` when the recorder is ready.
 
@@ -226,6 +239,34 @@ For a temporary session, add `--sounding-external-control` to the game’s launc
 | [`export`](../design/cli.md#47--convenience-command-2-of-2--export) | Publish a Frozen recording without changing its cutoff. |
 
 For example, use `sounding-cli start --checkpoint-interval 30` during a mission and `sounding-cli stop` when the workload ends. Read the reported location and warnings. Use `sounding-cli inspect --capture S0042-C0003` with your own reference. See [automation and recovery](integrators.md) for machine-readable results.
+
+### Script results and exit codes
+
+For a read-only check in PowerShell, use the copied executable and replace the example ZIP path with your own.
+
+```powershell
+$report = & "$HOME\sounding-cli.exe" validate --path "./capture.zip" --json
+$code = $LASTEXITCODE
+if (-not $report) { throw "No report (exit $code)" }
+$result = $report | ConvertFrom-Json -ErrorAction Stop
+if ($result.exit_code -ne $code) { throw "Exit status mismatch" }
+$result.warnings
+if ($code -ne 0) { throw "$($result.reason_code) $($result.guidance)" }
+```
+
+Keep stderr separate. On Linux, use `"$HOME/sounding-cli" validate --path ./capture.zip --json > result.json` and save `code=$?` immediately. See the [Python example](integrators.md#discover-installed-commands) and [failure handling](integrators.md#handle-failures-without-duplicating-work).
+
+| Exit | Meaning |
+|---|---|
+| 0 | Success. Check warnings. |
+| 1–5 | Confirmed failure, usage error, rejection, busy, or expired before acceptance, respectively. |
+| 6, 7 | In progress or unconfirmed. Recover a pending action using the original controller before trying again. |
+| 8, 9 | Wait timed out or the user interrupted the command. A shortened Run can still have saved data. |
+| 10–15 | Unknown source, plugin, client, mod dependency, game, or runtime error, respectively. |
+| 16, 17 | OS or file error, or a confirmed external interruption reported by the surviving CLI. |
+| 99 | Unclassified error. |
+
+A killed process may have no complete report. Preserve its native status and check [recovery](integrators.md#recover-a-persistent-request) before issuing another action.
 
 ## Troubleshooting
 

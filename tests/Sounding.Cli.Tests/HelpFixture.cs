@@ -116,7 +116,7 @@ internal static class HelpFixture
         Console.WriteLine("PASS /dev/full for text, JSON, diagnostics, and both streams");
     }
 
-    /// <summary>Checks usage and compares text bytes across aliases that select the same help.</summary>
+    /// <summary>Checks usage, option spacing, and identical text across aliases for the same help.</summary>
     private static async Task CheckEquivalentTextFormsAsync(string cli, string home, string[][] forms,
         string? topic = null, string[]? parameters = null)
     {
@@ -131,6 +131,9 @@ internal static class HelpFixture
                 $"Text help omitted usage for {topic ?? "the overview"}.");
             foreach (string name in names)
                 Check(help.Contains(name, StringComparison.Ordinal), $"Text help omitted {name}.");
+            if (topic is "start" or "run")
+                Check(help.Contains("  --checkpoint-interval <seconds> ", StringComparison.Ordinal),
+                    "Long option syntax ran into the description.");
             text ??= plain.Output;
             Check(text.SequenceEqual(plain.Output), "Equivalent text help forms produced different output.");
         }
