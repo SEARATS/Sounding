@@ -26,6 +26,8 @@ internal static class HelpFixture
     private static readonly (string Name, string Group, string[] Parameters, string[] ActionArguments)[] PublicCommands =
     [
         ("help", "Utilities", ["command"], ["--yes"]),
+        ("doctor", "Utilities", ["--live"], ["--live"]),
+        ("version", "Utilities", ["--live"], ["--live"]),
         ("status", "Inspection", ["--live"], ["--live"]),
         ("capabilities", "Inspection", ["--live"], ["--live"]),
         ("wait", "Utilities", ["--for", "--session", "--capture", "--timeout"],
@@ -42,6 +44,9 @@ internal static class HelpFixture
         try
         {
             string home = scratch.CreateSubdirectory("Profil-é-航海").FullName;
+            var version = await InvokeAsync(cli, home, "--version");
+            Check(version.ExitCode == 0 && Utf8.GetString(version.Output).Trim() == ControlClient.Version,
+                "The version shortcut must print only the CLI version.");
             string[][] general = [[], ["help"], ["--help"], ["-h"]];
             await CheckEquivalentTextFormsAsync(cli, home, general);
             await CheckEquivalentJsonFormsAsync(cli, home, general);

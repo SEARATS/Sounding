@@ -38,6 +38,7 @@
     <Compile Include="../../src/Sounding/FrameHeartbeat.cs" Link="FrameHeartbeat.cs" />
     <Compile Include="../../src/Sounding/SessionAllocation.cs" Link="SessionAllocation.cs" />
     <Compile Include="../../src/Sounding/SessionAllocator.cs" Link="SessionAllocator.cs" />
+    <Compile Include="../../src/Sounding/SessionEvidence.cs" Link="SessionEvidence.cs" />
     <Compile Include="../../src/Sounding/AllocationHistory.cs" Link="AllocationHistory.cs" />
     <Compile Include="../../src/Sounding/CaptureSession.cs" Link="CaptureSession.cs" />
     <Compile Include="../../src/Sounding/CaptureSampling.cs" Link="CaptureSampling.cs" />

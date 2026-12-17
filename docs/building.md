@@ -48,15 +48,22 @@ When comparing packages, use the same checkout line endings for both builds. The
 
 ## Build and test the standalone CLI
 
-Build [Sounding.Cli](../src/Sounding.Cli/Sounding.Cli.csproj) independently with the .NET 10 SDK. The CLI references Sounding.Client and needs no game assemblies. It registers `help`, `status`, `capabilities`, `wait`, and `recover`. The [fixture runner](../tests/Sounding.Cli.Tests/Program.cs) owns the controlled actions used to exercise [the shared rules](design/client-tasks.md#145--task-222c--cli-foundations-output-conventions-and-help).
+Build [Sounding.Cli](../src/Sounding.Cli/Sounding.Cli.csproj) independently with the .NET 10 SDK. The CLI references Sounding.Client and needs no game assemblies. It registers `help`, `status`, `capabilities`, `wait`, `recover`, `doctor`, and `version`. The [fixture runner](../tests/Sounding.Cli.Tests/Program.cs) owns the controlled actions used to exercise [the shared rules](design/client-tasks.md#145--task-222c--cli-foundations-output-conventions-and-help).
 
 ```sh
 dotnet run --project src/Sounding.Cli -c Release -- help
 dotnet run --project src/Sounding.Cli -c Release -- help help --json
+dotnet run --project src/Sounding.Cli -c Release -- --version
+dotnet run --project src/Sounding.Cli -c Release -- version --verbose --json
+dotnet run --project src/Sounding.Cli -c Release -- doctor
 dotnet run --project tests/Sounding.Cli.Tests -c Release
 ```
 
 Compare the overview from no arguments, `help`, `--help`, and `-h`. For one definition, compare `help help`, `help --help`, and `help -h`. The [discovery example](guides/integrators.md#discover-installed-commands) reads the JSON form. Help works offline even when External Control is disabled.
+
+The [diagnostic fixture](../tests/Sounding.Cli.Tests/DiagnosticFixture.cs) creates isolated assembly metadata, two Steam libraries, invalid settings, conflicting counters, and stale or malformed session files. Check that only the selected library contributes Workshop components. Compare the inventory before and after default commands. Include a blocked slot, a compatible update, a restart, and a protocol mismatch.
+
+On each rig, run Version before deployment and Doctor after deployment with Sea Power closed. Expect client information first, then the installed version. Enable External Control for a controlled test, start the player separately, and [compare the reports](guides/integrators.md#check-the-installed-and-running-versions). Run both commands with and without `--live`. Check that default reads preserve files and that two successful live checks consume exactly two sequences without starting a capture. On Ubuntu, verify the player path against the registered custom library and the prefix drive mapping.
 
 The [inspection fixture](../tests/Sounding.Cli.Tests/LiveFixture.cs) uses an isolated filesystem peer. It checks all seven Wait conditions, transitions, deadlines, session and capture replacement, and pending request selection. The interruption fixture delivers native events while the real Wait command is waiting for startup. Compare [the example reports](guides/integrators.md#verify-a-running-session) with the evidence returned by the host.
 

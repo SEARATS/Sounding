@@ -476,11 +476,8 @@ namespace Sounding
                     !Field("external_control_enabled").GetBoolean() ||
                     !NullableString("controller_guid") || !NullableString("readiness_reason") ||
                     !NullableString("launch_override")) return false;
-                // This replacement check accepts null or an object for progress and
-                // permits a null controller ID for an external owner. Wire.Session
-                // also checks the progress contents and requires the owner's GUID.
                 foreach (string key in new[] { "pending_operation", "last_completion" })
-                    if (Field(key).ValueKind != JsonValueKind.Null && Field(key).ValueKind != JsonValueKind.Object) return false;
+                    if (!ValidProgress(Field(key), Field("session_guid").GetGuid(), key == "last_completion")) return false;
                 var capabilities = Field("capabilities");
                 if (capabilities.GetProperty("commands").ValueKind != JsonValueKind.Array ||
                     !Version.TryParse(capabilities.GetProperty("keel_version").GetString(), out _) ||
@@ -500,10 +497,39 @@ namespace Sounding
                 string? capture = Text("capture_ref");
                 return session != null && Id("capture_guid") && capture != null &&
                     capture.StartsWith(session + "-C", StringComparison.Ordinal) && Number(capture.Substring(session.Length + 2)) &&
-                    (Text("owner") == "manual" || Text("owner") == "external");
+                    (Text("owner") == "manual" && Text("controller_guid") == null ||
+                     Text("owner") == "external" && Id("controller_guid"));
             }
             catch (Exception error) when (error is JsonException || error is InvalidOperationException ||
                 error is KeyNotFoundException || error is FormatException) { return false; }
+        }
+
+        /// <summary>Preserves a damaged handshake when a request identity or retained completion is incomplete.</summary>
+        private static bool ValidProgress(JsonElement entry, Guid session, bool completed)
+        {
+            if (entry.ValueKind == JsonValueKind.Null) return true;
+            var keys = new HashSet<string>();
+            foreach (var item in entry.EnumerateObject())
+                if (!keys.Add(item.Name)) return false;
+            JsonElement Field(string key) => entry.GetProperty(key);
+            if (Field("session_guid").GetGuid() != session || Field("controller_guid").GetGuid() == Guid.Empty ||
+                Field("request_guid").GetGuid() == Guid.Empty || Field("sequence").GetInt64() < 1 ||
+                string.IsNullOrWhiteSpace(Field("command").GetString()) ||
+                Field("capture_guid").ValueKind != JsonValueKind.Null && Field("capture_guid").GetGuid() == Guid.Empty)
+                return false;
+            if (!completed) return true;
+            string? state = Field("recorder_state").GetString();
+            if (state != "idle" && state != "armed" && state != "tail" && state != "writing" &&
+                state != "closing" && state != "frozen") return false;
+            if (Field("state_revision").GetInt64() < 1 || !Field("responded_at").TryGetDateTimeOffset(out _)) return false;
+            string? reason = Field("reason_code").GetString();
+            switch (Field("outcome").GetString())
+            {
+                case "succeeded": return reason == null;
+                case "failed": case "rejected": case "busy": case "expired": case "unconfirmed": case "in_progress":
+                    return !string.IsNullOrWhiteSpace(reason);
+                default: return false;
+            }
         }
 
         /// <summary>Accepts an allocated session reference or the temporary reference derived from its GUID.</summary>
