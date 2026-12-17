@@ -176,7 +176,17 @@ internal sealed class TimedRun(Invocation call, Installation game, ControlClient
         {
             interrupted = interrupt.IsCancellationRequested;
             if (PlayerExit.Observed(player) is { } exit) return exit;
-            var seen = client.ReadSnapshotOnce();
+            SessionSnapshot? seen;
+            try { seen = client.ReadSnapshotOnce(); }
+            catch (ClientException error) when (client.IsMissingSnapshot(error))
+            {
+                // The snapshot can disappear after its path check. Losing the observation
+                // cannot establish whether the acknowledged recording failed.
+                var loss = PlayerExit.Observed(player) ?? Unknown();
+                var diagnostic = new Diagnostic(error.Code, "client", error.Message, null,
+                    new(error.NativeHResult is int hr ? NativeError.FromHResult(hr) : null));
+                return loss with { Errors = [.. loss.Errors, diagnostic] };
+            }
             if (seen == null || seen.SessionId != target.SessionGuid)
                 return PlayerExit.Observed(player) ?? Unknown();
             last = Inspection.ObservationOf(seen, false);

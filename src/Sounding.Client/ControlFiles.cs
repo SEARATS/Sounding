@@ -41,6 +41,7 @@ internal sealed class ControlFiles(Installation installation)
     internal static byte[]? ReadDocument(Installation installation, string path, int maximum)
     {
         if (!Paths.Check(path)) return null;
+        installation.BeforeDocumentOpen?.Invoke(path);
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         if (file.Length > maximum) throw new FormatException();
         var bytes = new byte[file.Length];

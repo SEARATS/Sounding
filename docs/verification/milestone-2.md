@@ -331,3 +331,24 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | Windows x64 CLI | `04ea018e9486e5db5b30d51590cac1d73dbf25c5cfd33c957c226b1b9150d335` |
 | Linux x64 CLI | `1b28cbb2a7f67330292feacf4f2dae507095c85449bd377c845ec979f7ebb3fd` |
 | Seapower-Scripts.dll | `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44` |
+
+## Complete package and independent client verification
+
+[#113](https://github.com/SEARATS/Sounding/issues/113) · [PR #166](https://github.com/SEARATS/Sounding/pull/166) · [9e8447f](https://github.com/SEARATS/Sounding/commit/9e8447f1b21f1f138af450008b44979a3d01bb0f) against [455c460](https://github.com/SEARATS/Sounding/commit/455c4600c63bb79a1e90a3e9eb52e60deda83076) · **0.2.27.9**
+
+- SDK 10.0.402 built Release and the five-file Workshop package with zero warnings and errors. Six XML files parsed, and 1,107 relative links resolved. All 49 Windows recorder checks and nine client groups per OS passed. The framework-dependent CLI, packaged executable, and executable copied alone each passed 12 Windows and 13 WSL Ubuntu groups. An unexpected nested XML file blocked staging.
+- Trimming, ReadyToRun, and compression reduced the package from 148,944,502 bytes at 0.2.27.2 to 44,379,556 bytes, down 70.2%. Generated JSON contracts restored trimmed Help and request serialization. The schema 1.x reader retained eight contracts with a local IL2026 exception. After restoring missing start and end ticks to the historical fixture, both executables read schema 1.0 and 1.1. Corrected long-option Help spacing and the historical Idle example's missing `controller_name`.
+- Across 12 alternating warm launches per build and command on Windows and WSL Ubuntu, median JSON Help time fell from 118.0 to 110.5 ms and from 123.8 to 97.5 ms, respectively. Median Version time rose from 60.1 to 92.3 ms and from 31.9 to 73.5 ms. First Windows guest launches exceeded one second. Startup observations leave peak memory, sustained pacing, and cache effects unmeasured.
+- Windows 11 Pro build 26300 and Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64 ran Sea Power 0.9.3-261116 x64, Keel 0.9.0, BepInEx 5.4.23.2, and HarmonyX 2.9.0. Keel discovered one plugin with and without the tools. With control off and no CLI running, manual recording returned to Idle after a valid 821-frame Windows ZIP and a 137-frame Ubuntu directory. The known Unity log-writer error remained.
+- All 20 commands passed in text and JSON on both rigs, in place and copied alone. The Linux executable ran outside Proton. Eight short Mark waits recovered the original requests. The runs left no pending requests and returned to unowned Idle. The combined results included 27 finals, one checkpoint from the 60-second guide run, and 219 independently verified file digests.
+- The independent library consumer read Idle on both rigs. Guide examples, offline reads without a discoverable game, single-file replacement, and restoring Linux execute permission passed. The library and XML stayed outside the package.
+
+| Artifact | SHA-256 |
+|---|---|
+| Sounding.dll | `c3b2e10b78d224b32d91f774b3e78fbf0256e2eb65a286cc2bd5ab51c492d485` |
+| \_info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+| Windows x64 CLI | `6457fd82b6203ed22fe66998587715412d6a13016308c4aba676c52827b7f67b` |
+| Linux x64 CLI | `d7edfb27d1804dcfff9aaf3bb58591e86ea5bd59de1bb217d2957978c1aa46fb` |
+| Independent consumer's Sounding.Client.dll | `a8db49c69b0ab8b3077e64cfec966c6dab99d2062b618c46d0ad0da993e104d3` |
+| Seapower-Scripts.dll | `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44` |

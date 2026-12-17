@@ -37,13 +37,13 @@ internal static class RunFixture
     {
         foreach (string scenario in new[] { "zip", "directory", "short", "text", "warning", "invalid", "future",
             "missing", "edits", "takeover", "rejected", "overflow", "disk", "lose-start", "lose-export",
-            "lose-finish", "lose-stop", "exit", "exit-cp", "lost", "lost-cp" })
+            "lose-finish", "lose-stop", "exit", "exit-cp", "lost", "lost-cp", "lost-open", "lost-open-cp" })
         {
             var folder = Directory.CreateTempSubdirectory("sounding-run-");
             try { await ScenarioAsync(Game(folder.FullName), scenario); }
             finally { folder.Delete(true); }
         }
-        Console.WriteLine("PASS scheduled Run, exact validation, warnings, retained failures, takeover, interruption, and replay");
+        Console.WriteLine("PASS scheduled Run, exact validation, warnings, retained failures, takeover, interruption, snapshot loss during open with and without a checkpoint, and replay");
     }
 
     /// <summary>Uses actual in-game command admission and atomic files with a controlled monotonic clock.</summary>
@@ -56,6 +56,21 @@ internal static class RunFixture
         bool checkpoint = scenario.EndsWith("-cp", StringComparison.Ordinal);
         bool exit = scenario.StartsWith("exit", StringComparison.Ordinal);
         bool contact = scenario.StartsWith("lost", StringComparison.Ordinal);
+        bool loseAtOpen = scenario is "lost-open" or "lost-open-cp";
+        int deletions = 0;
+        if (loseAtOpen)
+        {
+            // WaitAsync reads the snapshot before consuming the reply. Only the next poll
+            // sees that the acknowledged Start reply has gone. Delete after its path check.
+            string? reply = null;
+            game.BeforeDocumentOpen = file =>
+            {
+                if (Path.GetDirectoryName(file) == Path.Combine(game.ControlDirectory, "Responses")) reply = file;
+                if (file != path || reply == null || File.Exists(reply)) return;
+                File.Delete(path);
+                deletions++;
+            };
+        }
         string seconds = checkpoint ? "60" : scenario == "overflow" ? long.MaxValue.ToString() : "1";
         long now = 0;
         R.CaptureSampling sampler = null!;
@@ -167,7 +182,7 @@ internal static class RunFixture
                         PublishPeer(file, JsonNode.Parse(bytes)!.AsObject());
                     }
                 }
-                if (contact && session.IsSampling && !File.Exists(Path.Combine(game.ControlDirectory, "Responses",
+                if (contact && !loseAtOpen && session.IsSampling && !File.Exists(Path.Combine(game.ControlDirectory, "Responses",
                     $"{commands.Last?.Request.Request:D}.json"))) File.Delete(path);
                 await Task.WhenAny(task, Task.Delay(5, limit.Token));
                 limit.Token.ThrowIfCancellationRequested();
@@ -201,6 +216,26 @@ internal static class RunFixture
             Check(data["available_checkpoints"]!.AsArray().Count == (checkpoint ? 1 : 0) &&
                 (exit ? report["errors"]!.ToJsonString().Contains("sea_power") : report["outcome"]!.ToString() == "unconfirmed"),
                 "Inferred termination or lost checkpoint evidence.");
+            if (loseAtOpen)
+            {
+                Check(deletions == 1 && report["reason_code"]!.ToString() == "response_timeout" &&
+                    !report["recovery_required"]!.GetValue<bool>() && ControlClient.OpenExisting(game)?.PendingRequests().Count == 0,
+                    "Snapshot loss must leave an acknowledged Start resolved.");
+                var error = report["errors"]!.AsArray().Single()!;
+                var native = error["details"]!["native"]!;
+                Check(error["code"]!.ToString() == "path_not_found" && error["source"]!.ToString() == "client" &&
+                    native["domain"]!.ToString() == "hresult" && native["code"]!.GetValue<int>() == unchecked((int)0x80070002),
+                    "Lost native snapshot error.");
+                var request = data["requests"]!.AsArray().Single()!;
+                Check(actions.SequenceEqual(["start"]) && session.IsSampling && session.External &&
+                    request["request_guid"]!.GetValue<Guid>() == commands.Last!.Request.Request &&
+                    data["controller_guid"]!.GetValue<Guid>() == session.Controller &&
+                    data["target"]!["session_guid"]!.GetValue<Guid>() == session.Id &&
+                    data["target"]!["capture_guid"]!.GetValue<Guid>() == session.CaptureId &&
+                    data["recorder"]!["recorder_state"]!.ToString() == "armed" &&
+                    data["publication"]!.ToString() == "not_attempted" && !data["released"]!.GetValue<bool>() &&
+                    !data["idle_confirmed"]!.GetValue<bool>(), "Lost the original recording or reported unverified work.");
+            }
         }
         else if (scenario.StartsWith("lose-"))
         {
