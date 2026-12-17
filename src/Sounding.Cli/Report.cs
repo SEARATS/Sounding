@@ -16,7 +16,12 @@ namespace Sounding.Cli;
 internal enum Outcome { Succeeded, Failed, Rejected, Busy, Expired, InProgress, Unconfirmed }
 
 /// <summary>Original platform evidence supplied by the observer, without inferring a termination cause.</summary>
-internal sealed record NativeError(string Platform, string Domain, long? Code, string? Name, string? Process);
+internal sealed record NativeError(string Platform, string Domain, long? Code, string? Name, string? Process)
+{
+    /// <summary>Preserves the reported HRESULT without inferring a platform-specific errno or Win32 code.</summary>
+    internal static NativeError FromHResult(int code) =>
+        new(OperatingSystem.IsWindows() ? "windows" : "linux", "hresult", code, null, "sounding_cli");
+}
 
 /// <summary>Only explicitly selected diagnostic fields may leave the process.</summary>
 internal sealed record Details(
@@ -24,6 +29,30 @@ internal sealed record Details(
 
 /// <summary>Describes a finding without serializing the exception, its stack, or the caller's inputs.</summary>
 internal sealed record Diagnostic(string Code, string? Source, string Message, string? Guidance, Details Details);
+
+/// <summary>Stops using a stream after its first failure, even if only part of a line reached the destination.</summary>
+internal sealed class ReportStream(TextWriter writer)
+{
+    internal Diagnostic? Failure { get; private set; }
+
+    /// <summary>Checks buffered writes before reporting success or waiting for a prompt response.</summary>
+    internal void Write(string text, bool newline = true)
+    {
+        if (Failure != null) return;
+        try
+        {
+            if (newline) writer.WriteLine(text);
+            else writer.Write(text);
+            writer.Flush();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            Failure = new(e is UnauthorizedAccessException ? "permission_denied" : "io_error", "os",
+                "Cannot write to the output stream.", "Check the destination and available space.",
+                new(NativeError.FromHResult(e.HResult)));
+        }
+    }
+}
 
 /// <summary>Represents the overall command, including the original operation for a completed recovery.</summary>
 internal sealed record Report(Outcome Outcome, string? ReasonCode, string Message, string? Guidance = null)
@@ -123,36 +152,52 @@ internal sealed record Report(Outcome Outcome, string? ReasonCode, string Messag
     }, Json);
 
     /// <summary>Writes requested data to stdout and keeps warnings and human-readable errors on stderr.</summary>
-    internal int Write(string? command, bool json, bool verbose, TextWriter output, TextWriter error)
+    internal int Write(string? command, bool json, bool verbose, ReportStream output, ReportStream error)
     {
         if (json)
         {
-            output.WriteLine(Document(command));
-            return ExitCode;
+            // Lost progress does not invalidate a completed command. Preserve it in the surviving document.
+            var report = error.Failure is { } progress ? this with { Warnings = [.. Warnings, progress] } : this;
+            output.Write(report.Document(command));
         }
-        if (Text != null) output.WriteLine(Text);
+        else WriteText(command, verbose, output, error);
+
+        if (output.Failure is { } failure)
+        {
+            // Never retry a possibly partial document or put a replacement on stderr.
+            string native = verbose ? $" (hresult {failure.Details.Native?.Code})" : "";
+            error.Write($"sounding-cli [{failure.Code}]  {failure.Message}{native} {failure.Guidance}");
+        }
+        // Reporting cannot resolve pending work or replace an established command failure.
+        bool lostReport = output.Failure != null || (!json && error.Failure != null);
+        return lostReport && ExitCode == 0 ? 16 : ExitCode;
+    }
+
+    /// <summary>Keeps human-readable results separate from warnings, guidance, and native details.</summary>
+    private void WriteText(string? command, bool verbose, ReportStream output, ReportStream error)
+    {
+        if (Text != null) output.Write(Text);
         if (Outcome == Outcome.Succeeded || ReasonCode == "confirmation_declined")
         {
-            if (Text == null) output.WriteLine(Message);
+            if (Text == null) output.Write(Message);
         }
         else
         {
             string prefix = command == null ? "sounding-cli" : $"sounding-cli {command}";
-            error.WriteLine($"{prefix} [{ReasonCode}]  {Message}");
+            error.Write($"{prefix} [{ReasonCode}]  {Message}");
         }
-        if (verbose && VerboseText != null) output.WriteLine(VerboseText);
-        if (Guidance != null) error.WriteLine(Guidance);
+        if (verbose && VerboseText != null) output.Write(VerboseText);
+        if (Guidance != null) error.Write(Guidance);
         foreach (var warning in Warnings) WriteDiagnostic(warning, "Warning");
         foreach (var problem in Errors) WriteDiagnostic(problem, "Error");
-        return ExitCode;
 
         void WriteDiagnostic(Diagnostic item, string label)
         {
             if (item.Message != Message || item.Code != ReasonCode)
-                error.WriteLine($"{label} [{item.Code}]  {item.Message}");
-            if (item.Guidance != null && item.Guidance != Guidance) error.WriteLine(item.Guidance);
+                error.Write($"{label} [{item.Code}]  {item.Message}");
+            if (item.Guidance != null && item.Guidance != Guidance) error.Write(item.Guidance);
             if (verbose && item.Details.Native is { } native)
-                error.WriteLine($"  {native.Platform} {native.Process} {native.Domain} {native.Code} {native.Name}".TrimEnd());
+                error.Write($"  {native.Platform} {native.Process} {native.Domain} {native.Code} {native.Name}".TrimEnd());
         }
     }
 }

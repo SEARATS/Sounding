@@ -574,7 +574,9 @@ assert report["exit_code"] == process.returncode
 print([command["name"] for command in report["result"]["commands"]])
 ```
 
-Use `sounding-cli help help --verbose --json` to request a single definition and the usage notation. Read `reason_code` and `guidance` on rejection. For example, `sounding-cli hepl --json` exits with 2 and suggests `help`. A suggestion never runs a command. Keep stderr separate from stdout. Forced termination can prevent a final document.
+Use `sounding-cli help help --verbose --json` to request a single definition and the usage notation. Read `reason_code` and `guidance` on rejection. For example, `sounding-cli hepl --json` exits with 2 and suggests `help`. A suggestion never runs a command. Keep stderr separate from stdout.
+
+Forced termination or a failed write can leave stdout empty or incomplete. Discard partial JSON. The CLI stops writing to a failed stream. If Help succeeds but reporting fails, the process exits with 16 and explains the failure on stderr when possible. An existing nonzero status survives a reporting failure, including 6 for work in progress and 7 for an unknown outcome. Follow the [recovery rules](../design/external-control.md#50--cli-exit-code-precedence) before repeating an action.
 
 ## Choose an interface
 

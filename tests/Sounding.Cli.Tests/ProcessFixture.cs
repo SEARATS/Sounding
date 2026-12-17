@@ -13,11 +13,18 @@ namespace Sounding.Cli.Tests;
 internal static class ProcessFixture
 {
     /// <summary>Captures both streams as bytes while keeping stdin open to expose any unexpected wait for input.</summary>
-    internal static async Task<ProcessResult> InvokeAsync(string cli, string home, params string[] args)
+    internal static Task<ProcessResult> InvokeAsync(string cli, string home, params string[] args) =>
+        CaptureAsync(cli, home, args);
+
+    /// <summary>Optionally routes one real Linux file descriptor to a device that rejects all writes.</summary>
+    internal static async Task<ProcessResult> CaptureAsync(string cli, string home, string[] args,
+        bool fullOutput = false, bool fullError = false)
     {
         bool managed = cli.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
-        var info = new ProcessStartInfo(managed ? Environment.ProcessPath
-            ?? throw new InvalidOperationException("Cannot find the .NET host.") : cli)
+        string executable = managed ? Environment.ProcessPath
+            ?? throw new InvalidOperationException("Cannot find the .NET host.") : cli;
+        bool redirect = fullOutput || fullError;
+        var info = new ProcessStartInfo(redirect ? "/bin/sh" : executable)
         {
             WorkingDirectory = home,
             UseShellExecute = false,
@@ -29,6 +36,15 @@ internal static class ProcessFixture
         foreach (string key in new[] { "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "DOTNET_CLI_HOME" })
             info.Environment[key] = home;
         info.Environment.Remove("STEAM_COMPAT_INSTALL_PATH");
+        if (redirect)
+        {
+            // Only the fixed redirections enter shell source. Pass the paths and CLI arguments verbatim.
+            info.ArgumentList.Add("-c");
+            info.ArgumentList.Add("ulimit -c 0 && exec \"$@\"" + (fullOutput ? " >/dev/full" : "") +
+                (fullError ? " 2>/dev/full" : ""));
+            info.ArgumentList.Add("sounding-output-test");
+            info.ArgumentList.Add(executable);
+        }
         if (managed) info.ArgumentList.Add(cli);
         // Allow runtime extraction outside the empty profile without changing the parent's environment.
         else info.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = Path.Combine(Path.GetDirectoryName(home)!, "bundles");

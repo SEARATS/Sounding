@@ -83,6 +83,12 @@ internal sealed class CommandFixture
                 opened == before, "Help, misuse, or unattended refusal contacted the handler.");
 
             int accepted = submitted, beforeChecks = checkedTarget;
+            using var closed = new StringWriter();
+            closed.Close();
+            using var unread = new StringReader("yes");
+            int status = await Host.RunAsync(action, definitions, unread, TextWriter.Null, closed, true, default);
+            Check(status == 16 && unread.Peek() == 'y' && checkedTarget == beforeChecks,
+                "An unwritable prompt consumed consent or reached eligibility checks.");
             foreach (string answer in new[] { "", "\n", "N", "no", "maybe" })
             {
                 var decline = await Run(action, answer);
