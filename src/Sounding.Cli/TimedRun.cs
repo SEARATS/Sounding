@@ -178,13 +178,13 @@ internal sealed class TimedRun(Invocation call, Installation game, ControlClient
             if (PlayerExit.Observed(player) is { } exit) return exit;
             SessionSnapshot? seen;
             try { seen = client.ReadSnapshotOnce(); }
-            catch (ClientException error) when (client.IsMissingSnapshot(error))
+            catch (ClientException error) when (error.NativeHResult is int hr &&
+                error.Code is "path_not_found" or "permission_denied")
             {
-                // The snapshot can disappear after its path check. Losing the observation
-                // cannot establish whether the acknowledged recording failed.
+                // Removal after the path check can leave the snapshot missing or temporarily
+                // inaccessible. Neither read failure establishes the recording's outcome.
                 var loss = PlayerExit.Observed(player) ?? Unknown();
-                var diagnostic = new Diagnostic(error.Code, "client", error.Message, null,
-                    new(error.NativeHResult is int hr ? NativeError.FromHResult(hr) : null));
+                var diagnostic = new Diagnostic(error.Code, "client", error.Message, null, new(NativeError.FromHResult(hr)));
                 return loss with { Errors = [.. loss.Errors, diagnostic] };
             }
             if (seen == null || seen.SessionId != target.SessionGuid)

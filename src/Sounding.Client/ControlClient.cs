@@ -144,10 +144,6 @@ public sealed partial class ControlClient
         }
     }
 
-    /// <summary>Distinguishes a vanished snapshot from a missing installation component during the same read.</summary>
-    internal bool IsMissingSnapshot(ClientException error) =>
-        error.InnerException is FileNotFoundException missing && missing.FileName == files.SessionPath;
-
     /// <summary>Requests a current observation from the selected session without changing recorder ownership.</summary>
     /// <param name="target">The snapshot selecting the session. A restart never redirects this request.</param>
     /// <param name="includeCapabilities">True for a Capabilities query, or false for Status.</param>
