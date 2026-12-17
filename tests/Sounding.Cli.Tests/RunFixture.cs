@@ -87,12 +87,36 @@ internal static class RunFixture
             using var output = new StringWriter();
             using var error = new StringWriter();
             var task = ProgramHost(args, output, error, run ? signal.Token : default);
+            try { await ServeAsync(task); }
+            catch (Exception peerError)
+            {
+                // A failed peer can leave the client holding its pending request lock.
+                // Let the invocation unwind before deleting this scenario's files.
+                Console.Error.WriteLine($"Run fixture {scenario}, {args}: {peerError}");
+                signal.Cancel();
+                try { await task.WaitAsync(TimeSpan.FromSeconds(15)); }
+                catch (Exception clientError) { throw new AggregateException(peerError, clientError); }
+                throw;
+            }
+            return (await task, output.ToString(), error.ToString());
+        }
+        async Task ServeAsync(Task task)
+        {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             while (!task.IsCompleted)
             {
                 if (File.Exists(slot))
                 {
-                    var request = R.ControlRequest.Parse(File.ReadAllBytes(slot), DateTimeOffset.Now)!;
+                    byte[] bytesIn;
+                    try { bytesIn = File.ReadAllBytes(slot); }
+                    catch (IOException error) when (error.HResult == unchecked((int)0x80070020))
+                    {
+                        // Windows can expose the slot before the rename handle closes.
+                        // Poll again without consuming the request or repeating an action.
+                        await Task.Delay(5, limit.Token);
+                        continue;
+                    }
+                    var request = R.ControlRequest.Parse(bytesIn, DateTimeOffset.Now)!;
                     File.Delete(slot);
                     commands.Observe(session);
                     var admission = commands.Admit(request, session, false);
@@ -148,7 +172,6 @@ internal static class RunFixture
                 await Task.WhenAny(task, Task.Delay(5, limit.Token));
                 limit.Token.ThrowIfCancellationRequested();
             }
-            return (await task, output.ToString(), error.ToString());
         }
         Task<int> ProgramHost(string args, TextWriter output, TextWriter error, CancellationToken token) =>
             Sounding.Cli.Program.RunAsync(args.Split(' '), host, TextReader.Null, output, error, false, token);
