@@ -1,3 +1,10 @@
+// Sounding · Pacing reduction tests
+//
+// Purpose
+//   Catch incorrect ranks, thresholds, and view mutations in retained history.
+// Responsibilities
+//   Compare live and frozen results against known intervals, memory checkpoints, and wrapped input.
+
 using Sounding;
 
 internal static class StatisticsFixture
@@ -10,6 +17,7 @@ internal static class StatisticsFixture
         public FrameRecord this[int index] { get { Reads++; return rows[index]; } }
     }
 
+    /// <summary>Checks exact ranks, FPS, over-budget counts, and memory summaries across capture states.</summary>
     internal static void Run()
     {
         static void Check(bool ok, string message)

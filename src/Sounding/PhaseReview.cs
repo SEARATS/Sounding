@@ -1,3 +1,10 @@
+// Sounding · Phase and frame review
+//
+// Purpose
+//   Keep phase, scope, bookmark, and frame selections consistent across live and saved data.
+// Responsibilities
+//   Flatten expanded rows, index eligible retained frames, and reuse measurements while browsing drafts.
+
 using System;
 using System.Collections.Generic;
 
@@ -14,6 +21,7 @@ namespace Sounding
             internal readonly Bookmark? End;
             internal readonly long Through;
             internal readonly string State;
+            /// <summary>Captures display boundaries and status through the current review cutoff.</summary>
             internal Row(PhaseStart start, Bookmark? end, long through, string state)
             {
                 Start = start;
@@ -35,6 +43,7 @@ namespace Sounding
         internal AnnotationBook? Notes { get; private set; }
         internal bool Annotated { get; set; }
         internal AnnotationBook? DisplayNotes => Annotated ? Notes : null;
+        /// <summary>Projects the phase label and notes from the selected annotation view.</summary>
         internal Bookmark Display(PhaseStart phase) => DisplayNotes?.Display(phase.Marker, phase.Id) ?? phase.Marker;
         private int count, retained, selected = -1, worst, markCount, markIndex;
         private long? firstRaw, lastRaw;
@@ -52,8 +61,11 @@ namespace Sounding
         internal bool CheckpointOnly { get; private set; }
         internal bool StoredCapture => stored != null;
         internal Row? Current => Phase == 0 ? (Row?)null : rows[Phase - 1];
+        /// <summary>Maps a visible position to its phase or returns null beyond the displayed tree.</summary>
         internal Row? At(int position) => position < 0 || position >= VisibleCount ? (Row?)null : rows[visible[position]];
+        /// <summary>Checks whether the next row descends from this one-based phase number.</summary>
         internal bool Branch(int number) => number > 0 && number < count && rows[number].Start.Depth > rows[number - 1].Start.Depth;
+        /// <summary>Reads the saved collapse flag for a one-based phase number.</summary>
         internal bool Collapsed(int number) => collapsed[number - 1];
         internal long? SelectedFrame => selected < 0 ? (long?)null : eligible[selected];
         internal long? Slowest => retained == 0 ? (long?)null : eligible[worst];
@@ -71,8 +83,10 @@ namespace Sounding
             Find(frame) < 0 ? "Outside this scope. Choose Whole capture to inspect it." : null;
         internal bool CanJump => JumpIssue == null;
 
+        /// <summary>Searches only eligible retained frame numbers and returns a negative result when absent.</summary>
         private int Find(long frame) => Array.BinarySearch(eligible, 0, retained, frame);
 
+        /// <summary>Drops all selections, references, and cached reductions belonging to the previous recording.</summary>
         private void Reset(Guid id)
         {
             owner = id;
@@ -93,6 +107,7 @@ namespace Sounding
             count = markCount = 0;
         }
 
+        /// <summary>Rebuilds visible rows in tree order and clamps the page after a collapse.</summary>
         private void Layout()
         {
             int hiddenBelow = PhaseHistory.DepthLimit;
@@ -107,6 +122,7 @@ namespace Sounding
             Offset = Math.Min(Offset, Math.Max(0, VisibleCount - 1) / PageSize * PageSize);
         }
 
+        /// <summary>Applies one navigation action and rejects unavailable or stale targets.</summary>
         internal bool Choose(ViewCommand command, string? id = null)
         {
             switch (command)
@@ -157,6 +173,7 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Copies current review data and recomputes frozen statistics only when needed for the selected scope.</summary>
         internal void Refresh(CaptureSession session, CaptureViews views, bool showStatistics)
         {
             var id = CapturePanel.Identity(session);
@@ -213,6 +230,7 @@ namespace Sounding
 
         // Switching views only changes labels and the selectable bookmark list.
         // Neither the frame index nor the cumulative reducer sees an annotation.
+        /// <summary>Updates the optional draft and retrospective bookmark list without rebuilding measurement data.</summary>
         internal void Present(AnnotationBook book, long start)
         {
             if (Notes != book) annotationVersion = -1;
@@ -231,6 +249,7 @@ namespace Sounding
         }
         internal ulong? SlowestTicks { get; private set; }
 
+        /// <summary>Indexes eligible retained frames and preserves an existing selection when it still belongs.</summary>
         private void Index(IHistoryView<FrameRecord>? frames, bool reopened, long? previous)
         {
             measuredPhase = Phase;
@@ -272,6 +291,7 @@ namespace Sounding
                 }
                 ulong ticks = unchecked((ulong)(frame.EndTicks - frame.StartTicks));
                 if (ticks > 0) validRetained++;
+                // Strict comparison leaves the earliest frame selected when durations tie.
                 if (!SlowestTicks.HasValue || ticks > SlowestTicks.Value)
                 {
                     worst = retained;
@@ -290,6 +310,15 @@ namespace Sounding
         private IReadOnlyList<PhaseSummary>? stored;
         private IHistoryView<FrameRecord>? savedFrames;
         private ScopeStatistics? savedTotals;
+        /// <summary>Initializes offline review from a single recording or checkpoint.</summary>
+        /// <param name="phases">Verified phase rows in Begin order.</param>
+        /// <param name="state">Resolves display status by zero-based row, including recovery status.</param>
+        /// <param name="frequency">Recording clock ticks per second.</param>
+        /// <param name="capture">Whole-capture statistics, or null when the recording lacks them.</param>
+        /// <param name="frames">Retained frames in order, or null for checkpoint-only review.</param>
+        /// <param name="bookmarks">Recorded bookmarks at the same cutoff.</param>
+        /// <param name="selection">Preferred frame number, or null to use the latest eligible frame.</param>
+        /// <remarks>Replaces previous selections. Keep the supplied phase and frame data stable during review.</remarks>
         internal void Open(IReadOnlyList<PhaseSummary> phases, Func<int, string> state, long frequency,
             ScopeStatistics? capture, IHistoryView<FrameRecord>? frames, IReadOnlyList<Bookmark> bookmarks, long? selection)
         {
@@ -311,6 +340,7 @@ namespace Sounding
             ReadScope(selection);
         }
 
+        /// <summary>Applies an offline command and reloads statistics if it changed the measured scope.</summary>
         internal bool Inspect(ViewCommand command, string? id = null)
         {
             if (stored == null || !Choose(command, id)) return false;
@@ -318,6 +348,7 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Rebuilds navigation from saved rows and selects the matching stored totals.</summary>
         private void ReadScope(long? selection)
         {
             Index(savedFrames, true, selection);

@@ -1,3 +1,10 @@
+// Sounding · Startup gate
+//
+// Purpose
+//   Keep discovery and manual arming behind Keel readiness and report ownership.
+// Responsibilities
+//   Own one capture session and distinguish blocked input from an already retained capture.
+
 using System;
 
 namespace Sounding
@@ -25,6 +32,7 @@ namespace Sounding
         private readonly Action discover;
         private bool disposed;
 
+        /// <summary>Creates the recorder for this enable cycle without running discovery or reserving a number.</summary>
         internal StartupSession(Action discover, SessionClock? clock = null, Action<CaptureSampling>? attach = null,
             Guid? sessionId = null, Func<SessionAllocation>? reserve = null, Action<string>? warn = null,
             Func<ScenarioContext>? detect = null)
@@ -37,6 +45,7 @@ namespace Sounding
         internal bool DiscoveryComplete { get; private set; }
         internal bool Armed => Captures.IsSampling;
 
+        /// <summary>Runs discovery once on readiness and accepts an Arm edge only for an eligible idle session.</summary>
         internal ArmResult Advance(StartupGate gate, bool armPressed)
         {
             if (disposed)
@@ -70,6 +79,7 @@ namespace Sounding
             return ArmResult.Armed;
         }
 
+        /// <summary>Blocks further input before releasing the session and clearing successful discovery.</summary>
         public void Dispose()
         {
             disposed = true;

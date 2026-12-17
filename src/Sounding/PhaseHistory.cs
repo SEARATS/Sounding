@@ -23,6 +23,7 @@ namespace Sounding
         internal readonly int Depth;
         internal readonly Bookmark Marker;
 
+        /// <summary>Freezes the Begin identity, ancestry, and bookmark independently of any later End.</summary>
         internal PhaseStart(int number, string? parentId, int depth, Bookmark marker)
         {
             Number = number;
@@ -51,6 +52,7 @@ namespace Sounding
         internal int LastDescendant, Run;
         internal CompletedRanks InclusiveRanks, ExclusiveRanks;
 
+        /// <summary>Captures the parent number and coverage baseline before sampling this phase.</summary>
         internal InvestigationPhase(PhaseStart start, int parent, CoverageEdge opening)
         {
             Start = start;
@@ -58,6 +60,7 @@ namespace Sounding
             Opening = opening;
         }
 
+        /// <summary>Closes the phase at an explicit End bookmark.</summary>
         internal void Complete(Bookmark marker)
         {
             End = marker;
@@ -65,6 +68,7 @@ namespace Sounding
             EndSegment = marker.Segment;
         }
 
+        /// <summary>Records the applied cutoff without fabricating an End bookmark.</summary>
         internal void Truncate(long ticks, long segment, CaptureCompletion reason)
         {
             EndTicks = ticks;
@@ -86,10 +90,12 @@ namespace Sounding
         private NextInterval? next;
         private ulong[]? scratch;
 
+        /// <summary>Links one phase stack to its capture's cumulative and retained measurements.</summary>
         internal PhaseHistory(CaptureHistory history) => this.history = history;
 
         // A tick belongs to the scope in effect immediately before all its
         // boundaries, independent of the order in which the callbacks arrive.
+        /// <summary>Saves the pre-change owner once per tick and shares the next interval across unresolved edges.</summary>
         private CoverageEdge Boundary(long ticks)
         {
             if (changedAt != ticks)
@@ -100,8 +106,10 @@ namespace Sounding
             return new CoverageEdge(ticks, history.TotalTicks, next ??= new NextInterval());
         }
 
+        /// <summary>Selects the innermost phase whose open-left, closed-right interval contains the tick.</summary>
         private InvestigationPhase? Owner(long ticks) => changedAt == ticks ? beforeChange : Active;
 
+        /// <summary>Resolves pending coverage edges and charges one whole positive interval to at most one leaf.</summary>
         internal int Frame(long start, long end, ulong duration, ulong frequency, bool hitch)
         {
             var owner = Owner(end);
@@ -117,6 +125,7 @@ namespace Sounding
             return owner.Start.Number;
         }
 
+        /// <summary>Applies the same boundary tie rule to the memory sample and records its exclusive run.</summary>
         internal void Memory(long ticks, long segment, in MemoryCounters values)
         {
             var owner = Owner(ticks);
@@ -133,6 +142,7 @@ namespace Sounding
         // Count one boundary on push and one on pop, even for repeated names.
         internal int Version => Count * 2 - Depth;
 
+        /// <summary>Returns the rejection reason for an invalid push or pop, or null without mutating the stack.</summary>
         internal string? Check(PhaseAction action, string? id, string? label)
         {
             if (action == PhaseAction.Begin)
@@ -150,6 +160,7 @@ namespace Sounding
                 ? "phase_mismatch" : null;
         }
 
+        /// <summary>Pushes an accepted Begin with the next capture-local ID and the current phase as parent.</summary>
         internal PhaseStart Begin(Bookmark marker)
         {
             records ??= new InvestigationPhase[Capacity];
@@ -161,6 +172,7 @@ namespace Sounding
             return start;
         }
 
+        /// <summary>Completes the innermost phase and returns its original Begin identity.</summary>
         internal PhaseStart End(Bookmark marker)
         {
             var current = Active!;
@@ -180,6 +192,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Seals subtree bounds and available ranks, then resumes the parent after the child interval.</summary>
         private void Close(InvestigationPhase current, long ticks)
         {
             current.Closing = Boundary(ticks);
@@ -197,6 +210,7 @@ namespace Sounding
                 CompletedRanks.Read(frames, work, first, first, current.Start.Marker.Ticks);
         }
 
+        /// <summary>Copies open phases from outermost to innermost for a stable control observation.</summary>
         internal PhaseStart[] Snapshot()
         {
             if (Depth == 0) return Array.Empty<PhaseStart>();

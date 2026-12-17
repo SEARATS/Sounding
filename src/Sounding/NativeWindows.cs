@@ -1,3 +1,12 @@
+// Sounding · Native window hosting
+//
+// Purpose
+//   Keep the same panel model across scene changes and transfers between Noesis hosts.
+// Responsibilities
+//   Own the three views, route events by painted identity, and recover placement after display changes.
+// Threading and performance
+//   Resolve visual objects on the game thread. Keep queued commands independent of native wrapper lifetimes.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,11 +33,13 @@ namespace Sounding
 
         // A Unity scene can destroy its Noesis tree without individual Unloaded
         // events. Never ask those wrappers for IsLoaded, children, or position.
+        /// <summary>Forgets visuals from the departing scene before any later refresh can inspect them.</summary>
         private void SceneUnloaded(Scene unloaded)
         {
             if (unloaded == scene) Abandon();
         }
 
+        /// <summary>Retires the current surfaces and drops host references without traversing native objects.</summary>
         internal void Abandon()
         {
             Current(panel)?.Abandon();
@@ -42,6 +53,7 @@ namespace Sounding
         private Grid? fallback;
         private Surface? panel, overlay, indicator;
 
+        /// <summary>Binds per-view positions and monitors scene unloads for the lifetime of this host adapter.</summary>
         internal NativeWindows(ConfigFile config, Action<ViewCommand, Guid> queue)
         {
             panelPlacement = new ViewPlacement(config, CaptureView.Panel);
@@ -53,10 +65,20 @@ namespace Sounding
 
         internal bool Editing => Current(panel)?.Editing == true;
         internal string? PaintedPhase => Current(panel)?.PaintedPhase;
+        /// <summary>Returns the phase or bookmark ID painted for the requested control.</summary>
         internal string? ReviewTarget(ViewCommand action) => Current(panel)?.ReviewTargets[(int)action];
+        /// <summary>Collects pending field changes from the current panel even between paints.</summary>
         internal void ReadEdits(CapturePanel model, CaptureSession session) =>
             Current(panel)?.ReadEdits(model, session);
 
+        /// <summary>Reconciles the requested views with the current game or menu host.</summary>
+        /// <param name="model">Persistent panel state shared by the original and replacement visuals.</param>
+        /// <param name="session">Recorder supplying identity and measurements on the game thread.</param>
+        /// <param name="due">Complete set of visible views for this refresh. Omitted surfaces may be removed.</param>
+        /// <remarks>
+        /// Call only on a due refresh. Missing hosts defer drawing. Template or host failures propagate
+        /// to the plugin for cleanup and retry. A display loss can return transferred views together.
+        /// </remarks>
         internal void Paint(CapturePanel model, CaptureSession session, CaptureView due)
         {
             var next = WindowHostManager.InstanceExists(false) ? WindowHostManager.Instance.CurrentHost : null;
@@ -155,9 +177,11 @@ namespace Sounding
             }
         }
 
+        /// <summary>Follows the persistent host item to the visual currently bound at the destination.</summary>
         private static Surface? Current(Surface? surface) =>
             surface?.Item is HostItem item ? item.Current : surface;
 
+        /// <summary>Searches at most six visual levels below the root for a menu window container.</summary>
         private static Grid? FirstGrid(DependencyObject item, int depth)
         {
             if (item is Grid grid) return grid;
@@ -171,6 +195,7 @@ namespace Sounding
             return null;
         }
 
+        /// <summary>Requests recovery and resets only the placement preferences Sounding manages.</summary>
         internal void Reset()
         {
             recover = true;
@@ -182,6 +207,7 @@ namespace Sounding
             indicator?.InvalidatePlacement();
         }
 
+        /// <summary>Attempts removal of every view even when another view fails to close.</summary>
         internal void Hide()
         {
             try { Remove(ref panel); }
@@ -196,6 +222,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Retires one surface and asks the owning host to remove its item, including a transferred window.</summary>
         private void Remove(ref Surface? surface)
         {
             if (surface == null) return;
@@ -216,6 +243,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Stops scene notifications and releases the owned windows.</summary>
         public void Dispose()
         {
             SceneManager.sceneUnloaded -= SceneUnloaded;
@@ -231,6 +259,7 @@ namespace Sounding
         private readonly IList<object> home;
         internal Surface Current { get; private set; }
 
+        /// <summary>Retains a stable item and the original host list across presentation changes.</summary>
         protected HostItem(Surface surface, CapturePanel model, IList<object> home)
         {
             Current = surface;
@@ -241,6 +270,8 @@ namespace Sounding
         // Noesis binds the destination presenter after removing the source.
         // A visual cannot have two parents. Keep the data item, replace only
         // the unloaded visual, and never read a retired native window.
+        /// <summary>Provides the visual for the destination's Window binding, or null after retirement.</summary>
+        /// <remarks>Reading this property may rebuild a detached surface and transfer pending edits.</remarks>
         public Window? Window
         {
             get
@@ -255,16 +286,19 @@ namespace Sounding
 
     internal sealed class SoundingPanel : HostItem
     {
+        /// <summary>Gives the panel a distinct type for Pop-Out placement memory.</summary>
         internal SoundingPanel(Surface view, CapturePanel model, IList<object> home) : base(view, model, home) { }
     }
 
     internal sealed class SoundingOverlay : HostItem
     {
+        /// <summary>Keeps the overlay's remembered destination independent of the panel.</summary>
         internal SoundingOverlay(Surface view, CapturePanel model, IList<object> home) : base(view, model, home) { }
     }
 
     internal sealed class SoundingIndicator : HostItem
     {
+        /// <summary>Keeps the recording indicator's monitor preference separate from the other views.</summary>
         internal SoundingIndicator(Surface view, CapturePanel model, IList<object> home) : base(view, model, home) { }
     }
 
@@ -304,6 +338,7 @@ namespace Sounding
         private Thumb? dragHeader;
         private (float X, float Y) dragOrigin;
 
+        /// <summary>Builds one game window from embedded templates and connects its controls to queued input.</summary>
         internal Surface(CaptureView kind, ViewPlacement placement, Action<ViewCommand, Guid> queue, PlacementOwners owners)
         {
             this.owners = owners;
@@ -349,6 +384,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Registers a reusable data template for this view type and preserves the game data context.</summary>
         internal void PrepareHostItem(FrameworkElement bounds, CapturePanel model, IList<object> home)
         {
             HostItem item = kind switch
@@ -373,6 +409,7 @@ namespace Sounding
             Item = item;
         }
 
+        /// <summary>Gives a floating visual a separate name before its first presentation.</summary>
         internal void PreparePresentation(bool home)
         {
             if (presented) return;
@@ -383,6 +420,7 @@ namespace Sounding
             if (!home) Window.Name = "FloatingProfiler" + kind;
         }
 
+        /// <summary>Replaces a detached visual while preserving the item, position, pending edits, and painted targets.</summary>
         internal Surface Rebind(CapturePanel model)
         {
             if (queue == null) return this;
@@ -405,6 +443,7 @@ namespace Sounding
             return next;
         }
 
+        /// <summary>Loads a named embedded XAML resource and rejects missing or unparseable views.</summary>
         private static object Parse(string name)
         {
             using var resource = typeof(Surface).Assembly.GetManifestResourceStream("Sounding." + name + ".xaml")
@@ -413,6 +452,7 @@ namespace Sounding
             return Noesis.GUI.ParseXaml(reader.ReadToEnd()) ?? throw new InvalidDataException("Cannot load " + name);
         }
 
+        /// <summary>Resolves and caches one required named element for this visual tree.</summary>
         internal T Element<T>(string name) where T : class
         {
             if (!named.TryGetValue(name, out var value))
@@ -430,6 +470,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Buffers user text by field and ignores changes raised by painting or a retired visual.</summary>
         private void Edited(object sender, RoutedEventArgs args)
         {
             if (painting || Detached || queue == null || fields == null) return;
@@ -443,6 +484,7 @@ namespace Sounding
         }
 
         // Changes are delivered independently of the shared 4 Hz paint clock.
+        /// <summary>Routes changed fields to the model with their original capture and annotation targets.</summary>
         internal void ReadEdits(CapturePanel model, CaptureSession session)
         {
             if (changed == 0 || fields == null) return;
@@ -455,6 +497,7 @@ namespace Sounding
             changed = 0;
         }
 
+        /// <summary>Synchronizes displayed text under a guard that suppresses synthetic edit events.</summary>
         internal void SetFields(CapturePanel model)
         {
             if (fields == null) return;
@@ -478,7 +521,9 @@ namespace Sounding
             }
         }
 
+        /// <summary>Updates a required named text block on this surface.</summary>
         internal void Label(string name, string text) => Element<TextBlock>(name).Text = text;
+        /// <summary>Sets availability and shows a reason on disabled controls.</summary>
         internal void Enable(ViewCommand command, bool enabled, string? reason = null)
         {
             var button = buttons[(int)command]!;
@@ -486,11 +531,13 @@ namespace Sounding
             ToolTipService.SetShowOnDisabled(button, true);
             ToolTipService.SetToolTip(button, enabled ? null : reason);
         }
+        /// <summary>Updates the button text without replacing its command binding.</summary>
         internal void Caption(ViewCommand command, string text) => buttons[(int)command]!.Content = text;
 
         // Noesis can unload and reload this exact window during transfer. The event
         // handlers follow the instance, even when its template children are rebuilt.
         internal bool Detached { get; private set; }
+        /// <summary>Rechecks placement ownership and clears transfer state when this window attaches.</summary>
         private void Loaded(object sender, RoutedEventArgs args)
         {
             Detached = false;
@@ -499,12 +546,14 @@ namespace Sounding
             InvalidatePlacement();
         }
 
+        /// <summary>Stops tracking the old drag handle and marks the visual unavailable for painting.</summary>
         private void Unloaded(object sender, RoutedEventArgs args)
         {
             UnhookDrag();
             Detached = true;
         }
 
+        /// <summary>Queues the view-specific close action for the displayed capture.</summary>
         private void TitleClick(object sender, RoutedEventArgs args)
         {
             if (Detached || !visible || queue == null || !(args.Source is Button button) ||
@@ -518,6 +567,7 @@ namespace Sounding
             }, Target);
         }
 
+        /// <summary>Routes a button click using the painted prompt or recording identity.</summary>
         private void Click(object sender, RoutedEventArgs args)
         {
             args.Handled = true;
@@ -532,6 +582,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Resolves the initial host position before optional placement providers take control.</summary>
         internal void InitializePosition(FrameworkElement bounds)
         {
             SizePanel(bounds.ActualHeight);
@@ -544,12 +595,14 @@ namespace Sounding
 
         // Pop-Out can keep the texture size it measured at transfer. Reserve the
         // footer even when switching from short controls to a long frozen review.
+        /// <summary>Reserves a stable panel height within the supported range for scrolling review.</summary>
         private void SizePanel(float height)
         {
             if (kind == CaptureView.Panel)
                 root.Height = panelHeight = Math.Max(490, Math.Min(830, height - 100));
         }
 
+        /// <summary>Updates interaction and constrains home placement without persisting a floating host's coordinates.</summary>
         internal void Show(bool placing, FrameworkElement bounds, bool transferred)
         {
             visible = true;
@@ -582,7 +635,9 @@ namespace Sounding
             }
         }
 
+        /// <summary>Mirrors a game window position change in its render transform.</summary>
         private void Moved(object sender, Noesis.EventArgs args) => Position();
+        /// <summary>Translates the visual to the game window's current host coordinates.</summary>
         private void Position()
         {
             position.X = Window.X;
@@ -590,6 +645,7 @@ namespace Sounding
         }
 
         // Sea Power raises Dragged at the start of a gesture, before any position deltas.
+        /// <summary>Remembers the gesture origin and follows completion on the current header thumb.</summary>
         private void DragStarted(object? sender, Noesis.EventArgs args)
         {
             UnhookDrag();
@@ -598,6 +654,7 @@ namespace Sounding
             if (dragHeader != null) dragHeader.DragCompleted += DragCompleted;
         }
 
+        /// <summary>Reverts a canceled home drag and saves only a completed move owned by Sounding.</summary>
         private void DragCompleted(object sender, DragCompletedEventArgs args)
         {
             UnhookDrag();
@@ -613,14 +670,17 @@ namespace Sounding
             InvalidatePlacement();
         }
 
+        /// <summary>Releases the completion subscription even if the template has replaced its header.</summary>
         private void UnhookDrag()
         {
             if (dragHeader != null) dragHeader.DragCompleted -= DragCompleted;
             dragHeader = null;
         }
 
+        /// <summary>Forces position resolution on the next eligible home layout.</summary>
         internal void InvalidatePlacement() => hostWidth = 0;
 
+        /// <summary>Disables callbacks without touching a possibly destroyed native tree.</summary>
         internal void Abandon()
         {
             queue = null;
@@ -629,6 +689,7 @@ namespace Sounding
             dragHeader = null;
         }
 
+        /// <summary>Retires input and removes native event handlers only while the visual is attached.</summary>
         public void Dispose()
         {
             visible = false;

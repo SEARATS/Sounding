@@ -1,3 +1,10 @@
+// Sounding · Startup work tests
+//
+// Purpose
+//   Detect repeated assembly scans, unnecessary state reads, and lingering hooks.
+// Responsibilities
+//   Drive real plugin callbacks with counted substitutes across incompatible, idle, and active states.
+
 using System.Reflection;
 using Sounding;
 using UnityEngine;
@@ -7,6 +14,7 @@ using UnityEngine.SceneManagement;
 
 internal static class StartupPerformanceFixture
 {
+    /// <summary>Isolates the installation root for startup and shortcut checks.</summary>
     internal static void Run()
     {
         string root = WriterFixture.Scratch();
@@ -19,6 +27,7 @@ internal static class StartupPerformanceFixture
         }
     }
 
+    /// <summary>Measures discovery, readiness polling, focused input, and cutoff on quiet frames.</summary>
     private static void Exercise(string root)
     {
         var plugin = new Plugin();
@@ -143,6 +152,7 @@ internal static class StartupPerformanceFixture
         Console.WriteLine("PASS inactive and settled idle work (10,000 frames each), startup polling, input edges, and hook cleanup");
     }
 
+    /// <summary>Reports unexpected work or a missed callback effect.</summary>
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidDataException(message);
@@ -157,6 +167,7 @@ internal static class StartupPerformanceFixture
         internal static int Reads;
         internal static bool Ready, Missing, Throw;
 
+        /// <summary>Counts state reads and simulates missing or throwing Keel responses.</summary>
         public static UiState? GetUiState()
         {
             Reads++;

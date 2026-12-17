@@ -23,6 +23,7 @@ namespace Sounding
 
         // An explicit read of an original must not depend on other copies in
         // its directory when there is no supplementary evidence to apply.
+        /// <summary>Checks for possible annotation siblings without opening other recording representations.</summary>
         internal static bool Present(string finalPath, string reference)
         {
             string? folder = Path.GetDirectoryName(Path.GetFullPath(finalPath).TrimEnd(
@@ -33,6 +34,7 @@ namespace Sounding
             return false;
         }
 
+        /// <summary>Recognizes both the canonical name and conflicting descriptive or case variants.</summary>
         private static bool IsSource(string name, string id) =>
             name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase) &&
             (name.Equals(id + Extension, StringComparison.OrdinalIgnoreCase) ||
@@ -42,6 +44,14 @@ namespace Sounding
         /// Open the single sibling shared by all matching representations. A missing file
         /// is a clean draft. Callers report malformed supplementary evidence independently.
         /// </summary>
+        /// <param name="finalPath">Path to the selected final ZIP or directory.</param>
+        /// <param name="session">Session GUID recorded in the final.</param>
+        /// <param name="capture">Capture GUID recorded in the final.</param>
+        /// <param name="reference">Canonical short capture reference shared by both representations.</param>
+        /// <returns>A draft for this identity. Newer supported minor versions open read-only.</returns>
+        /// <remarks>Check targets against the final before displaying the edits. File access errors propagate.</remarks>
+        /// <exception cref="InvalidDataException">The source, identity, or stored fields are inconsistent.</exception>
+        /// <exception cref="NotSupportedException">The annotation schema has an unsupported major version.</exception>
         internal static AnnotationBook Load(string finalPath, Guid session, Guid capture, string reference)
         {
             var book = new AnnotationBook(session, capture, reference);
@@ -62,8 +72,9 @@ namespace Sounding
             return book;
         }
 
-        // A suffix is a description, not an identity. A second source with the same
+        // Only the reference identifies the recording. A second source with the same
         // reference must be resolved by the user, even if one copy would parse cleanly.
+        /// <summary>Requires matching GUIDs and an unambiguous, unlinked sibling path before reading or writing.</summary>
         private string Resolve(string finalPath)
         {
             finalPath = Path.GetFullPath(finalPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -85,6 +96,7 @@ namespace Sounding
             return Path.Combine(folder, name);
         }
 
+        /// <summary>Reads up to 8 MiB and treats only a missing file as an absent revision.</summary>
         private static byte[]? Read(string path)
         {
             try
@@ -106,6 +118,14 @@ namespace Sounding
         /// serializes cooperating writers. Compare the exact bytes read earlier, since
         /// timestamps alone can miss two edits in the same filesystem clock interval.
         /// </summary>
+        /// <param name="finalPath">Published ZIP or directory identifying the shared sibling location.</param>
+        /// <remarks>
+        /// Writes through the shared budget. On failure the recording remains published and the draft
+        /// stays dirty for correction or retry. Preserve conflicting revisions before retrying.
+        /// </remarks>
+        /// <exception cref="NotSupportedException">The draft requires a newer editor.</exception>
+        /// <exception cref="InvalidDataException">The identity or draft fails validation.</exception>
+        /// <exception cref="IOException">Staging, revision comparison, or publication failed.</exception>
         internal void Save(string finalPath)
         {
             if (ReadOnly) throw new NotSupportedException("Use a newer editor to preserve unknown annotation fields.");
@@ -134,6 +154,8 @@ namespace Sounding
                         throw new IOException("The annotations changed. Preserve both revisions and reopen the recording.");
                     if ((File.GetAttributes(path) & FileAttributes.ReadOnly) != 0)
                         throw new UnauthorizedAccessException("The annotations are read-only.");
+                    // An editor that ignores the stage can still race this replacement
+                    // after the byte comparison. The stage coordinates Sounding writers only.
                     File.Replace(stage, path, null);
                 }
             }
@@ -149,6 +171,7 @@ namespace Sounding
             Accept();
         }
 
+        /// <summary>Validates draft text and writes bounded UTF-8 JSON with overrides in stable key order.</summary>
         private byte[] Encode(DateTimeOffset now)
         {
             using var data = new MemoryStream();
@@ -204,6 +227,7 @@ namespace Sounding
         }
 #endif
 
+        /// <summary>Validates schema, identity, timestamps, and edit structure before accepting a stored revision.</summary>
         private void Decode(byte[] bytes)
         {
             using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 16 });
@@ -242,6 +266,7 @@ namespace Sounding
             if (!ReadOnly && root.EnumerateObject().Count() != 9) throw new InvalidDataException();
         }
 
+        /// <summary>Checks override targets, recording bounds, and any frame times still verifiable in retained history.</summary>
         internal void CheckTargets(CaptureReader final)
         {
             var ids = new HashSet<string>(StringComparer.Ordinal);

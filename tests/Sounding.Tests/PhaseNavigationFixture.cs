@@ -1,8 +1,16 @@
+// Sounding · Phase navigation tests
+//
+// Purpose
+//   Detect navigation outside the chosen scope and stale detail rows after selection changes.
+// Responsibilities
+//   Exercise nesting, ties, absent frames, bookmark jumps, and history rollover.
+
 using Sounding;
 using static WriterFixture;
 
 internal static class PhaseNavigationFixture
 {
+    /// <summary>Checks frame eligibility in nested, empty, and overwritten scopes.</summary>
     internal static void Run()
     {
         Nested();
@@ -11,6 +19,7 @@ internal static class PhaseNavigationFixture
         Console.WriteLine("PASS phase navigation, scope boundaries, earliest ties, bookmark availability, and review retention");
     }
 
+    /// <summary>Exercises inclusive and exclusive navigation, tied durations, and bookmark selection.</summary>
     private static void Nested()
     {
         using var t = new Timeline(Guid.NewGuid());
@@ -98,6 +107,7 @@ internal static class PhaseNavigationFixture
             "Read-only review changed recording ownership or state.");
     }
 
+    /// <summary>Requires a parent with no eligible exclusive frames to disable frame actions.</summary>
     private static void EmptyExclusiveScope()
     {
         using var t = new Timeline();
@@ -116,6 +126,7 @@ internal static class PhaseNavigationFixture
         t.NoFrames("Empty exclusive scope");
     }
 
+    /// <summary>Checks selection and bookmark behavior when original frames have left the ring.</summary>
     private static void OverwrittenHistory()
     {
         using var t = new Timeline();
@@ -171,6 +182,7 @@ internal static class PhaseNavigationFixture
         internal PhaseReview Review => Panel.Review;
         private Guid Id => CapturePanel.Identity(Session);
 
+        /// <summary>Starts a deterministic manual or externally owned recording for panel navigation.</summary>
         internal Timeline(Guid? owner = null)
         {
             Owner = owner;
@@ -180,9 +192,12 @@ internal static class PhaseNavigationFixture
             else Session.StartCapture(RecordingMode.Continuous);
         }
 
+        /// <summary>Opens a named phase and returns its generated ID.</summary>
         internal string Begin(string label) => Phase(PhaseAction.Begin, null, label);
+        /// <summary>Closes the specified innermost phase.</summary>
         internal void End(string id) => Phase(PhaseAction.End, id, null);
 
+        /// <summary>Applies an owner-matched phase action and requires an accepted result.</summary>
         private string Phase(PhaseAction action, string? id, string? label)
         {
             DateTimeOffset? requested = Owner.HasValue ? Epoch : null;
@@ -192,13 +207,16 @@ internal static class PhaseNavigationFixture
             return phase.Id;
         }
 
+        /// <summary>Adds one frame of the given duration in test ticks.</summary>
         internal void Frame(int ticks) => Session.History!.RecordFrame(now, now += ticks);
 
+        /// <summary>Advances through a series of ten-tick frames.</summary>
         internal void Frames(int count)
         {
             for (int i = 0; i < count; i++) Frame(10);
         }
 
+        /// <summary>Adds a bookmark through the current owner's input path and returns its reference.</summary>
         internal string Bookmark(string label)
         {
             if (Owner is Guid controller)
@@ -211,12 +229,14 @@ internal static class PhaseNavigationFixture
             return Session.History!.Bookmarks.Newest.Reference;
         }
 
+        /// <summary>Associates a new bookmark with the just-completed synthetic frame.</summary>
         internal string BookmarkAfterFrame(int ticks, string label)
         {
             Frame(ticks);
             return Bookmark(label);
         }
 
+        /// <summary>Stops recording and opens the frozen Phases tab.</summary>
         internal void OpenReview()
         {
             Check(Session.Stop(Owner) && Session.State == CaptureState.Frozen, "Could not freeze the navigation timeline.");
@@ -224,6 +244,7 @@ internal static class PhaseNavigationFixture
             Click(ViewCommand.PhasesTab);
         }
 
+        /// <summary>Applies one panel command and advances the clock to refresh the model.</summary>
         internal void Click(ViewCommand command, string? reference = null)
         {
             Panel.Apply(command, Id, startup, StartupGate.Ready, "", reference);
@@ -231,6 +252,7 @@ internal static class PhaseNavigationFixture
             Panel.Refresh(Session);
         }
 
+        /// <summary>Requires the selected bookmark to reach the expected frame.</summary>
         internal void Jump(string bookmark, long number)
         {
             Click(ViewCommand.SelectBookmark, bookmark);
@@ -239,6 +261,7 @@ internal static class PhaseNavigationFixture
             Selected(number, $"Jump to bookmark {bookmark}");
         }
 
+        /// <summary>Checks agreement between review navigation and the frame details view.</summary>
         internal void Selected(long? expected, string action)
         {
             long? frame = Review.SelectedFrame;
@@ -248,6 +271,7 @@ internal static class PhaseNavigationFixture
                 $"and details {details?.ToString() ?? "none"}.");
         }
 
+        /// <summary>Verifies that unavailable frame actions leave both selections empty.</summary>
         internal void NoFrames(string action)
         {
             Check(!Review.CanPrevious && !Review.CanNext && !Review.CanJump, $"{action} enabled unavailable navigation.");
@@ -259,6 +283,7 @@ internal static class PhaseNavigationFixture
             }
         }
 
+        /// <summary>Releases the timeline and its recorder.</summary>
         public void Dispose() => startup.Dispose();
     }
 }

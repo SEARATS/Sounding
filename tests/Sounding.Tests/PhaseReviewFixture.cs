@@ -1,9 +1,17 @@
+// Sounding · Phase review tests
+//
+// Purpose
+//   Detect lost selections or unintended recording mutations during read-only browsing.
+// Responsibilities
+//   Exercise paging, collapse, budgets, and the active-phase overlay at the supported limits.
+
 using System.Diagnostics;
 using Sounding;
 using static WriterFixture;
 
 internal static class PhaseReviewFixture
 {
+    /// <summary>Checks deep and full trees, bookmark capacity, display choices, and externally owned review.</summary>
     internal static void Run()
     {
         long now = 0;

@@ -1,3 +1,10 @@
+// Sounding · Recorded phase reader
+//
+// Purpose
+//   Reconstruct the investigation tree from checkpoint or final CSV evidence.
+// Responsibilities
+//   Check nesting, marker identity, scope totals, and the difference between an End and a cutoff.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -19,6 +26,7 @@ namespace Sounding
         private readonly long lost, frames, segments;
         private long lastMarker, lastTick, lastSegment;
 
+        /// <summary>Rebuilds phases in Begin order and verifies their hierarchy and aggregate accounting.</summary>
         internal static IReadOnlyList<PhaseSummary> Read(CheckpointData data, string text)
         {
             using var input = new StringReader(text);
@@ -52,6 +60,7 @@ namespace Sounding
             return Array.AsReadOnly(phases);
         }
 
+        /// <summary>Indexes surviving bookmarks and reads the bounds needed to check missing history.</summary>
         private PhaseReader(CheckpointData data, CaptureCsv row)
         {
             this.data = data;
@@ -68,6 +77,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Reads one phase and distinguishes explicit completion, truncation, and a still-active checkpoint.</summary>
         private PhaseSummary Phase(int number, string? parent, int depth)
         {
             var begin = Boundary("start_", "note");
@@ -102,6 +112,7 @@ namespace Sounding
                 Scope("inclusive_", begin.Ticks, through), Scope("exclusive_", begin.Ticks, through));
         }
 
+        /// <summary>Checks a popped phase's closing order and rejects a sibling after an unclosed interval.</summary>
         private void Close(PhaseSummary phase, bool sibling)
         {
             if (phase.End.HasValue) Visit(phase.End.Value);
@@ -113,6 +124,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Verifies boundary order and checks retained marker content or the bounds of an overwritten marker.</summary>
         private void Visit(Bookmark mark)
         {
             long ordinal = long.Parse(mark.Reference.Substring(1), NumberStyles.None, Invariant);
@@ -145,8 +157,10 @@ namespace Sounding
                 mark.Compression == (float?)marker.Real("requested_compression"), "Phase disagrees with its marker.");
         }
 
+        /// <summary>Converts an absolute tick to seconds since this recording started.</summary>
         private double Elapsed(long tick) => unchecked((ulong)(tick - data.StartTicks)) / (double)data.Frequency;
 
+        /// <summary>Decodes boundary text, timestamps, frame references, and optional mission evidence.</summary>
         private Bookmark Boundary(string prefix, string note)
         {
             string Text(string key, int limit)
@@ -186,6 +200,7 @@ namespace Sounding
             };
         }
 
+        /// <summary>Reconstructs one scope and checks timing, rank coverage, and memory evidence for consistency.</summary>
         private ScopeStatistics Scope(string prefix, long start, long end)
         {
             long Count(string name)
@@ -254,6 +269,7 @@ namespace Sounding
             return stats;
         }
 
+        /// <summary>Reports malformed phase evidence as an invalid recording.</summary>
         private static void Require(bool condition, string message)
         {
             if (!condition) throw new InvalidDataException(message);

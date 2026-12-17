@@ -1,3 +1,10 @@
+// Sounding · Retained history reductions
+//
+// Purpose
+//   Compute pacing and memory summaries for a selected slice of raw history.
+// Responsibilities
+//   Filter by segment or end tick and sort only reusable scratch space for exact ranks.
+
 using System;
 
 namespace Sounding
@@ -14,6 +21,7 @@ namespace Sounding
             internal readonly ulong? Median, P95, P99, Maximum;
             internal readonly double? Fps;
 
+            /// <summary>Computes FPS from total observed ticks and nearest ranks from ascending durations.</summary>
             internal Pacing(ulong[] sorted, int count, int hitches, int aboveBudget, ulong total, long frequency)
             {
                 Count = count;
@@ -26,11 +34,13 @@ namespace Sounding
                 P99 = Rank(99);
                 Maximum = Rank(100);
 
+                // Convert the one-based ceiling rank to a zero-based index, including exact multiples.
                 ulong? Rank(int percent) => count == 0 ? (ulong?)null : sorted[(percent * count - 1) / 100];
             }
         }
 
         // Optional window (after, through] selects complete observations by their end timestamp.
+        /// <summary>Reduces positive intervals in the selected window and counts strict budget overruns.</summary>
         internal Pacing Frames(IHistoryView<FrameRecord> frames, long frequency, long? segment = null,
             long? after = null, long? through = null, int budgetFps = 60)
         {
@@ -61,6 +71,7 @@ namespace Sounding
             internal readonly MemorySample? First, Last;
             internal readonly long? MinimumBytes, MaximumBytes;
 
+            /// <summary>Keeps the first and last sample and limits the byte range to available managed readings.</summary>
             internal Checkpoints(IHistoryView<MemorySample> memory, long? segment)
             {
                 this = default;

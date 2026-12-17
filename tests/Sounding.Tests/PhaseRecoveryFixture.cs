@@ -1,3 +1,10 @@
+// Sounding · Phase recovery tests
+//
+// Purpose
+//   Detect invented endpoints, combined checkpoint totals, and accepted corruption.
+// Responsibilities
+//   Recover interrupted recordings, compare later evidence, and damage disposable copies.
+
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Sounding;
@@ -7,6 +14,7 @@ internal static class PhaseRecoveryFixture
 {
     private const long Cutoff = 1_080_000, Stop = 1_200_000;
 
+    /// <summary>Runs recovery and consistency checks against an isolated recording library.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -15,6 +23,7 @@ internal static class PhaseRecoveryFixture
         Console.WriteLine("PASS independent phase recovery, interruption, missing tail, final cutoff, and corruption checks");
     }
 
+    /// <summary>Creates successive snapshots and final evidence for comparison and corruption tests.</summary>
     private static void Record(string root)
     {
         long now = 0;
@@ -106,6 +115,7 @@ internal static class PhaseRecoveryFixture
             published.SequenceEqual(Evidence(final)), "Recovery or corruption checks modified original evidence.");
     }
 
+    /// <summary>Requires the second checkpoint's original open scopes, completed child, and measured cutoff.</summary>
     private static void CheckLatest(RecordingRecovery result, string open)
     {
         Check(result.Checkpoint is { Sequence: 2, Phases.Count: 3 } && result.RecoverableTicks == Cutoff &&
@@ -120,6 +130,7 @@ internal static class PhaseRecoveryFixture
             "Recovery changed stored phase states, combined checkpoints, or extended measurements past the cutoff.");
     }
 
+    /// <summary>Checks recovery without a final and confirms the saved evidence remains untouched.</summary>
     private static void Interrupted(string root, string collection)
     {
         string session = Path.Combine(root, "interrupted");
@@ -165,10 +176,12 @@ internal static class PhaseRecoveryFixture
         CheckLatest(unknown, "Active");
     }
 
+    /// <summary>Captures paths, modification times, and hashes to detect writes during recovery.</summary>
     private static (string, DateTime, string)[] Evidence(string path) =>
         Directory.GetFiles(path, "*", SearchOption.AllDirectories).Order().Select(file =>
             (file, File.GetLastWriteTimeUtc(file), Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))))).ToArray();
 
+    /// <summary>Copies one recording directory's files into an isolated parent for fault injection.</summary>
     private static string Copy(string source, string parent)
     {
         string copy = Directory.CreateDirectory(Path.Combine(parent, Path.GetFileName(source))).FullName;
@@ -176,6 +189,7 @@ internal static class PhaseRecoveryFixture
         return copy;
     }
 
+    /// <summary>Alters phase evidence in a checkpoint or final and checks rejection.</summary>
     private static void Damage(string root, string source, bool final)
     {
         string parent = Path.Combine(root, "damage");

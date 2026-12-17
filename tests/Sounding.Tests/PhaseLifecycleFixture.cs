@@ -1,3 +1,10 @@
+// Sounding · Phase lifecycle tests
+//
+// Purpose
+//   Catch unwanted stack changes at boundaries, handoff, and cutoff.
+// Responsibilities
+//   Exercise early and elapsed endings, repeated phase names, ownership, and fixed limits.
+
 using System.Diagnostics;
 using System.Text.Json;
 using Sounding;
@@ -7,6 +14,7 @@ internal static class PhaseLifecycleFixture
 {
     private static readonly DateTimeOffset Epoch = DateTimeOffset.UnixEpoch;
 
+    /// <summary>Checks both recording modes and capacity independently of marker retention.</summary>
     internal static void Run()
     {
         foreach (var mode in new[] { RecordingMode.Continuous, RecordingMode.FreezeOnHitch })
@@ -18,6 +26,7 @@ internal static class PhaseLifecycleFixture
         Console.WriteLine("PASS phase boundaries, Tail cutoffs, segment changes, takeover, capacity, and retention");
     }
 
+    /// <summary>Exercises boundaries across segments and takeover through explicit Stop or tail expiry.</summary>
     private static void Cutoff(RecordingMode mode, bool early)
     {
         long now = 100;
@@ -89,6 +98,7 @@ internal static class PhaseLifecycleFixture
             session.Cancel(owner, out _) && session.History == null, "Cancel or phase numbering crossed captures.");
     }
 
+    /// <summary>Checks stack depth and record limits and retention of accepted boundaries.</summary>
     private static void Capacity()
     {
         long now = 0;
