@@ -146,7 +146,7 @@ internal sealed partial class LiveCommands
         return report with
         {
             Text = ids.Count > 0 ? string.Join(Environment.NewLine, ids) : null,
-            Result = new { PendingRequests = ids }
+            Result = new PendingResult(PendingRequests: ids)
         };
     }
 }

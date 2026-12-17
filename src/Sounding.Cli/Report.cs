@@ -9,6 +9,7 @@
 //   §§48–51, 75–83, and 90–92 of the development specification.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Sounding.Cli;
@@ -61,7 +62,7 @@ internal sealed record Report(Outcome Outcome, string? ReasonCode, string Messag
     internal bool RecoveryRequired { get; init; }
     internal Diagnostic[] Warnings { get; init; } = [];
     internal Diagnostic[] Errors { get; init; } = [];
-    internal object Result { get; init; } = new { };
+    internal object Result { get; init; } = new JsonObject();
     internal string? Text { get; init; }
     internal string? VerboseText { get; init; }
 
@@ -134,7 +135,7 @@ internal sealed record Report(Outcome Outcome, string? ReasonCode, string Messag
             Errors = [new(error.Reason, "cli", error.Message, error.Guidance, new())]
         };
 
-    internal static readonly JsonSerializerOptions Json = new()
+    internal static readonly ReportJson Json = new(new JsonSerializerOptions
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         Converters =
@@ -142,14 +143,12 @@ internal sealed record Report(Outcome Outcome, string? ReasonCode, string Messag
             new JsonStringEnumConverter<Outcome>(JsonNamingPolicy.SnakeCaseLower),
             new JsonStringEnumConverter<ObservationSource>(JsonNamingPolicy.SnakeCaseLower)
         }
-    };
+    });
 
     /// <summary>Formats the complete document before touching stdout so serialization cannot leave a partial prefix.</summary>
-    private string Document(string? command) => JsonSerializer.Serialize(new
-    {
-        SchemaVersion = "1.0", Command = command, Outcome, ExitCode, ReasonCode, Message,
-        Guidance, RecoveryRequired, Warnings, Errors, Result
-    }, Json);
+    private string Document(string? command) => JsonSerializer.Serialize(new ReportDocument(
+        SchemaVersion: "1.0", Command: command, Outcome, ExitCode, ReasonCode, Message,
+        Guidance, RecoveryRequired, Warnings, Errors, Result), Json.ReportDocument);
 
     /// <summary>Writes requested data to stdout and keeps warnings and human-readable errors on stderr.</summary>
     internal int Write(string? command, bool json, bool verbose, ReportStream output, ReportStream error)

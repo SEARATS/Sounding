@@ -217,8 +217,8 @@ internal sealed class RecorderWait(Invocation call, Func<Installation> discover,
         }
         return report with
         {
-            Result = evidence.Compose(new { Condition = condition, ElapsedMs = elapsed.ElapsedMilliseconds,
-                SnapshotReads = reads, LiveQueries = queries }),
+            Result = evidence.Compose(new WaitResult(Condition: condition, ElapsedMs: elapsed.ElapsedMilliseconds,
+                SnapshotReads: reads, LiveQueries: queries)),
             VerboseText = $"{reads} snapshot reads • {queries} live queries • {elapsed.ElapsedMilliseconds} ms" +
                 (last == null ? "" : $" • {last.State} at {last.ObservedAt:O}")
         };

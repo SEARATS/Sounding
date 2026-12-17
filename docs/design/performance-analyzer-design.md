@@ -2,7 +2,7 @@
 
 **Proposed Keel companion · Windows and Linux through Steam Proton · December 2026**
 
-This is the **planned v1 specification**. See the [M1](../verification/milestone-1.md) and [M2](../verification/milestone-2.md) verification records for available functionality and the [numbered contracts](README.md) for detailed acceptance criteria. The development build includes External Control for controlled tests and [CLI recording controls, inspection, waits, and request recovery](../building.md#build-and-test-the-standalone-cli). Method timing and the Run command are planned. Numeric budgets require measured evidence. [Architecture overview](architecture-overview.md)
+This is the **planned v1 specification**. See the [M1](../verification/milestone-1.md) and [M2](../verification/milestone-2.md) verification records for available functionality and the [numbered contracts](README.md) for detailed acceptance criteria. The development build includes External Control for controlled tests and [CLI recording controls, inspection, waits, and request recovery](../building.md#build-and-test-the-standalone-cli). The [combined development package](../guides/user-guide.md#run-the-packaged-tools) supports [timed Run](../guides/integrators.md#one-timed-recording). Method timing remains planned. Numeric budgets require measured evidence. [Architecture overview](architecture-overview.md)
 
 ## What the first release delivers
 

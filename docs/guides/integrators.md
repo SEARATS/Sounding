@@ -1,12 +1,26 @@
 # Automate a capture and integrate the results
 
-**Design preview for developers.** The development build writes schema 2.0 checkpoints and [ZIP or directory finals](../building.md#check-compressed-recordings). The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. The [development client](#read-a-session-from-net) supports installation discovery, read-only observations, and [recovery of pending requests](#recover-a-persistent-request). The [development CLI](#discover-installed-commands) provides Help, [Status, Capabilities, Wait, and Recover](#verify-a-running-session). Verify the examples below against the packaged version before using them in a rig.
+The [development package](user-guide.md#run-the-packaged-tools) contains all 20 commands. Use [Run](#one-timed-recording) for a fixed duration, [separate invocations](#bracket-a-workload-yourself) to bracket a workload, or the [standalone library](#read-a-session-from-net) for a .NET integration. Leave External Control off for offline inspection.
+
+The Windows and native Linux executables each include a trimmed, compressed runtime. Neither depends on Steam’s redistributables or Unity’s embedded runtime. Allow for process startup and decompression when setting an outer timeout. For frequent polling, use `wait` or keep a `Sounding.Client` instance in your .NET program.
+
+## Protocol and file versions
+
+| Boundary | How to read it |
+|---|---|
+| Installed components | Compare the four-part plugin, CLI, and client versions with [Version](#check-the-installed-and-running-versions). Check Keel 0.9.0 or later, live capabilities, and protocol support separately. A different product build alone does not imply a protocol mismatch. |
+| External Control 1.0 | Identify [files by type and schema](../design/wire-format.md#71--external-control--file-identification). Read the [session](#initial-session-snapshot), pin its GUID and revision, and use the [request and response fields](../design/wire-format.md#73--external-control--common-request-structure). A snapshot alone cannot prove liveness. |
+| Controller and pending files 1.0 | Reopen the [same installation and controller](#recover-a-persistent-request). Check the original request GUID and outcome before issuing another mutation. See the [recovery query](../design/external-control.md#65--external-control--recovery-query-fields) and [response sources](../design/external-control.md#66--external-control--recovery-response-fields-and-sources). |
+| CLI JSON 1.0 | Parse the [envelope](../design/wire-format.md#92--common-cli-json-structure) once per invocation. Preserve warnings, compare the exit status, and [handle uncertainty](#handle-failures-without-duplicating-work). |
+| Recordings | Read schema 2.0 checkpoints and [ZIP or directory finals](../building.md#check-compressed-recordings) by identity. The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. Check the manifest and file digests before relying on a publication. |
+
+Allow compatible additions, reject unsupported major versions, and check required fields and identities even when versions match. The [example index](../design/wire-format.md#95--protocol-and-cli-example-assignments) distinguishes historical exchanges from current workflows. Each recording or exchange has its own session unless explicitly linked.
 
 ## Initial session snapshot
 
 With [publication enabled](user-guide.md#publish-recorder-state), read `Sounding/Control/session.json` relative to the running player’s BepInEx root. Open the file for reading with replacement allowed, read one complete UTF-8 document, and close it. Reopen the path for the next observation. The writer replaces the file when the recorder changes. The observation time can remain unchanged throughout a long idle interval.
 
-This complete [#25](https://github.com/SEARATS/Sounding/issues/25) example comes from a Proton launch with the enable flag and a saved setting of false. It shows the state after Keel startup, before the first arm. The flag applies only to that process.
+This example adapts the [#25](https://github.com/SEARATS/Sounding/issues/25) Proton snapshot after Keel startup, before the first arm. It retains the historical capability list and adds the explicit null `controller_name` required by the current reader. The original build omitted that field. The launch flag overrides the saved setting only for that process.
 
 ```json
 {
@@ -26,6 +40,7 @@ This complete [#25](https://github.com/SEARATS/Sounding/issues/25) example comes
   "state_revision": 1,
   "owner": null,
   "controller_guid": null,
+  "controller_name": null,
   "recording": false,
   "can_arm": true,
   "ready": false,
@@ -462,7 +477,22 @@ Response
 
 ## Read a session from .NET
 
-Build [Sounding.Client](../building.md#build-and-test-the-independent-client) and reference its project from a .NET 10 application. Use native paths on each platform. Pass the Steam root and the game directory observed for the running player. Under Proton, the latter is the Linux path in the player’s `STEAM_COMPAT_INSTALL_PATH`. A Wine drive letter alone cannot select an installation.
+Build [Sounding.Client](../building.md#build-and-test-the-independent-client) with `dotnet build src/Sounding.Client -c Release`. In an empty directory outside the checkout, create `Observer.csproj` as shown below. Copy `Sounding.Client.dll` from `src/Sounding.Client/bin/Release/net10.0/` beside it. Copy the matching XML file for editor documentation if desired. This library uses .NET 10 and needs no game assemblies, loader references, source checkout, or NuGet package in the consuming project.
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Sounding.Client" HintPath="Sounding.Client.dll" />
+  </ItemGroup>
+</Project>
+```
+
+Save the next example as `Program.cs`. With [External Control enabled](user-guide.md#publish-recorder-state) and the player ready, run `dotnet run -c Release -- "<Steam root>" "<game directory>"`. Use native paths on each platform. Under Proton, the second argument is the Linux path in the player’s `STEAM_COMPAT_INSTALL_PATH`. A Wine drive letter alone cannot select an installation.
 
 ```csharp
 using Sounding.Client;
@@ -481,10 +511,11 @@ if (live.Verified && live.Outcome == "succeeded")
 else
 {
     Console.WriteLine($"{live.Outcome} {live.ReasonCode}");
+    Environment.ExitCode = 1;
 }
 ```
 
-Use `Installation.Open(gameDirectory)` for a known game root. `Installation.Discover()` checks the default Steam registration and registered libraries. If several installations qualify, supply the observed directory. When the Windows game path under Proton is also known, pass it as `protonGameDirectory` to check both generated path lengths independently. All file access still uses the native path.
+On a settled idle player expect `Last known state: idle`, then `idle` from the fresh reply. The states can differ if the recorder changes between reads. Use `Installation.Open(gameDirectory)` for a known game root. `Installation.Discover()` checks the default Steam registration and registered libraries. If several installations qualify, supply the observed directory. When the Windows game path under Proton is also known, pass it as `protonGameDirectory` to check both generated path lengths independently. All file access still uses the native path.
 
 Neither call creates controller state. Catch `ClientException` for discovery or snapshot failures. Use `Code` for reporting and keep path-bearing inner exceptions local.
 
@@ -680,9 +711,9 @@ The player continues to render. Automation controls recording. Arrange the game 
 
 ## Prepare a machine
 
-For a development build, [publish the native executable](../building.md#build-and-test-the-standalone-cli). The combined package is [planned](../design/client-tasks.md).
+Start with the [complete development package](../building.md#build-stage-and-test).
 
-1. When the combined package ships, take `CLI/Windows/sounding-cli.exe` or `CLI/Linux/sounding-cli` from the complete mod. Run it in place or copy the executable alone to a directory on PATH. Check execute permission on Linux. Replace that copy when updating. No separate game assemblies are needed beside the tool.
+1. Follow the [native execution, copying, and update instructions](user-guide.md#run-the-packaged-tools). Use the path of the exact executable under test. A copy on PATH can outlive its original package.
 2. Use the actual installation in the Steam library. On Linux, run the native client against the installation used by Proton. Check exact path casing. A Wine drive letter cannot identify a shared directory.
 3. Opt in at game launch with `--sounding-external-control`. See [persistent settings](user-guide.md#publish-recorder-state). Run `sounding-cli version`, `sounding-cli doctor --live`, and `sounding-cli capabilities`. Confirm version compatibility, required measurements, and a responsive recorder. Verify storage separately. Doctor leaves write access untested.
 4. Give each independent workflow a persistent controller name. The example uses `benchmark`. Serialize mutations per controller. A second process using that name can encounter pending work from a previous invocation.
@@ -727,6 +758,8 @@ print(capture, run["warnings"])
 report = invoke("inspect", "--capture", capture)
 print(report["result"])
 ```
+
+The [complete Armed snapshot](examples/session-timed.json) came from this script with the copied Linux executable and a Proton player at the main menu on 0.2.27.9. The session had already allocated 20 captures. The new Start used sequence 115, a null request target, and controller `benchmark`. The resulting capture was `S0001-C0021`. Its first snapshot has zero frames and unverified measurements. At 10,000,000 ticks per second, the next checkpoint is 300,000,000 ticks after Start. The saved checkpoint covered 30.0143484 seconds. The final covered 60.0150614 seconds. Both passed strict validation, and the recorder returned to Idle. Use the returned GUID to select the recording.
 
 Compare the [successful Run](examples/run.json) and [interrupted Run](examples/run-interrupted.json) results. The original recording stays identified by `target` after `recorder` returns to Idle. Valid and Valid with warnings allow Finish when the same owner still holds the recording and there are no unsaved edits. Check the warnings and coverage even on success.
 

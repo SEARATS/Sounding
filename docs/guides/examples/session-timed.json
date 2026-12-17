@@ -1,0 +1,209 @@
+{
+  "file_type": "sounding.external_control.session",
+  "schema_version": "1.0",
+  "sounding_version": "0.2.27.9",
+  "session_started_at": "2026-12-17T17:58:54.6115279+00:00",
+  "observed_at": "2026-12-17T18:00:15.5629248+00:00",
+  "session_guid": "8b3fdc07-f4db-497c-b5b8-d56b4095d282",
+  "session_ref": "S0001",
+  "session_name": null,
+  "capture_guid": "8a100f5d-4bc8-4a44-a7ce-47335b615df1",
+  "capture_ref": "S0001-C0021",
+  "capture_name": "Camera pan",
+  "unsaved_annotations": false,
+  "annotation_error": null,
+  "session_name_locked": true,
+  "capture_name_locked": false,
+  "checkpoint_interval": 30,
+  "checkpoint_limit": 30,
+  "checkpoint_in_progress": false,
+  "checkpoint_directory": null,
+  "checkpoint_limit_reached": false,
+  "completed_checkpoints": 0,
+  "skipped_checkpoints": 0,
+  "failed_checkpoints": 0,
+  "next_checkpoint_ticks": 1405009667,
+  "last_checkpoint_error": null,
+  "scenario": "Main menu",
+  "scenario_override": null,
+  "initial_context": {
+    "context": "main_menu",
+    "detection": "detected",
+    "title": null
+  },
+  "latest_context": {
+    "context": "main_menu",
+    "detection": "detected",
+    "title": null
+  },
+  "scenario_transitions": 0,
+  "mode": "continuous",
+  "preset": "baseline",
+  "capture_started_at": "2026-12-17T18:00:15.5615279+00:00",
+  "elapsed_seconds": 0.0008642,
+  "requested_duration_seconds": 60,
+  "start_ticks": 1105009667,
+  "frequency_hz": 10000000,
+  "segment": 1,
+  "frames": 0,
+  "total_frames": 0,
+  "frames_overwritten": 0,
+  "automatic_events_overwritten": 0,
+  "bookmarks_overwritten": 0,
+  "hitches": 0,
+  "bookmarks": 0,
+  "active_phases": [],
+  "completion": null,
+  "destination": null,
+  "export_error": null,
+  "owner": "external",
+  "controller_guid": "66826e13-4f86-4be3-8573-0726facc8b52",
+  "controller_name": "benchmark",
+  "temporary_numbering": false,
+  "recorder_state": "armed",
+  "state_revision": 86,
+  "recording": true,
+  "can_arm": false,
+  "ready": true,
+  "readiness_reason": null,
+  "poll_interval_ms": 100,
+  "external_control_enabled": true,
+  "saved_enabled": true,
+  "launch_override": null,
+  "next_sequence": 116,
+  "pending_operation": null,
+  "last_completion": {
+    "command": "start",
+    "request_guid": "d6e3e66a-63be-4e80-be03-6df4cfef1382",
+    "session_guid": "8b3fdc07-f4db-497c-b5b8-d56b4095d282",
+    "controller_guid": "66826e13-4f86-4be3-8573-0726facc8b52",
+    "sequence": 115,
+    "capture_guid": null,
+    "responded_at": "2026-12-17T18:00:15.5629215+00:00",
+    "recorder_state": "armed",
+    "state_revision": 86,
+    "outcome": "succeeded",
+    "reason_code": null
+  },
+  "capabilities": {
+    "keel_version": "0.9.0",
+    "game_version": "0.9.3-261116",
+    "unity_version": "6000.0.85f2",
+    "capture_schema": "2.0",
+    "checkpoint_schema": "2.0",
+    "annotation_schema": "1.0",
+    "manual_control": true,
+    "manual_mode": "freeze_on_hitch",
+    "graphics_api": "Direct3D11",
+    "compatibility": "Wine detected (ntdll)",
+    "scripts_sha256": null,
+    "preset": "baseline",
+    "external_mode": "continuous",
+    "recording_modes": [
+      "continuous",
+      "freeze-on-hitch"
+    ],
+    "controlled_verification_only": true,
+    "scheduled_cutoff": true,
+    "checkpoint_min_seconds": 30,
+    "checkpoint_max_count": 480,
+    "commands": [
+      "start",
+      "mark",
+      "freeze",
+      "stop",
+      "finish",
+      "cancel",
+      "discard",
+      "export",
+      "status",
+      "capabilities",
+      "recover"
+    ],
+    "measurement_state": "unverified",
+    "measurement_reason": "no_frame_observed",
+    "measurement": "frame_interval",
+    "phase_capacity": 256,
+    "phase_depth_limit": 8,
+    "frame_capacity": 4096,
+    "bookmark_capacity": 512,
+    "automatic_event_capacity": 512,
+    "providers": [
+      {
+        "id": "MainThread",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "RenderThread",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "Gpu",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "DrawCalls",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "Batches",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "Triangles",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "GcUsed",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "GcReserved",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "TotalUsed",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "TotalReserved",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "Graphics",
+        "state": "unavailable",
+        "reason": "NotAdvertised"
+      },
+      {
+        "id": "Audio",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "Collections",
+        "state": "unverified",
+        "reason": "NoSample"
+      },
+      {
+        "id": "PrivateBytes",
+        "state": "unverified",
+        "reason": "UnverifiedPlatform"
+      },
+      {
+        "id": "WorkingSet",
+        "state": "unverified",
+        "reason": "UnverifiedPlatform"
+      }
+    ]
+  }
+}

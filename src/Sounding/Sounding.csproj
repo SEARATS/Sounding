@@ -4,7 +4,7 @@
   Purpose
     Build the plugin against the installed game and loader.
   Responsibilities
-    Check local references, embed the views, and stage only the approved package files.
+    Check local references, embed the views, publish both native tools, and stage only the approved files.
 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../../Directory.Build.local.props" Condition="'$(GameDir)' == '' And Exists('../../Directory.Build.local.props')" />
@@ -39,14 +39,26 @@
   </Target>
 
   <Target Name="PackageWorkshop" DependsOnTargets="Build">
+    <PropertyGroup>
+      <!-- Keep each runtime's restore and bundle separate from ordinary solution builds. -->
+      <_ToolsDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'workshop'))</_ToolsDir>
+      <_CliProject>$(MSBuildThisFileDirectory)../Sounding.Cli/Sounding.Cli.csproj</_CliProject>
+    </PropertyGroup>
     <ItemGroup>
-      <_UnexpectedWorkshopFile Include="$(_WorkshopDir)**/*"
-                               Exclude="$(_WorkshopDir)Sounding.dll;$(_WorkshopDir)_info.ini;$(_WorkshopDir)LICENSE.txt" />
+      <_Runtime Include="win-x64;linux-x64" />
+      <_Payload Include="$(TargetPath)" PackagePath="Sounding.dll" />
+      <_Payload Include="$(MSBuildThisFileDirectory)mod/_info.ini" PackagePath="_info.ini" />
+      <_Payload Include="$(MSBuildThisFileDirectory)../../LICENSE" PackagePath="LICENSE.txt" />
+      <_Payload Include="$(_ToolsDir)win-x64/publish/sounding-cli.exe" PackagePath="CLI/Windows/sounding-cli.exe" />
+      <_Payload Include="$(_ToolsDir)linux-x64/publish/sounding-cli" PackagePath="CLI/Linux/sounding-cli" />
+      <_UnexpectedWorkshopFile Include="$(_WorkshopDir)**/*" Exclude="@(_Payload->'$(_WorkshopDir)%(PackagePath)')" />
     </ItemGroup>
     <Error Condition="'@(_UnexpectedWorkshopFile)' != ''"
            Text="The Workshop staging folder contains unexpected files: @(_UnexpectedWorkshopFile, ', '). Move them out of dist/Sounding and retry." />
-    <Copy SourceFiles="$(TargetPath);$(MSBuildThisFileDirectory)mod/_info.ini;$(MSBuildThisFileDirectory)../../LICENSE"
-          DestinationFiles="$(_WorkshopDir)Sounding.dll;$(_WorkshopDir)_info.ini;$(_WorkshopDir)LICENSE.txt" />
+    <!-- Let the SDK restore each RID with the caller's feed and cache. Copy only the two app hosts. -->
+    <Exec Command="dotnet publish &quot;$(_CliProject)&quot; -c &quot;$(Configuration)&quot; -r %(_Runtime.Identity) --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=true -p:EnableCompressionInSingleFile=true -p:PublishReadyToRun=true -p:ILLinkTreatWarningsAsErrors=true -p:DebugType=None -p:DebugSymbols=false -p:Version=$(Version) --artifacts-path &quot;$(_ToolsDir)%(_Runtime.Identity)&quot; -o &quot;$(_ToolsDir)%(_Runtime.Identity)/publish&quot;"
+          EnvironmentVariables="RestoreSources=$([MSBuild]::Escape('$(RestoreSources)'))" />
+    <Copy SourceFiles="@(_Payload)" DestinationFiles="@(_Payload->'$(_WorkshopDir)%(PackagePath)')" />
     <Message Importance="high" Text="Workshop package staged in dist/Sounding." />
   </Target>
 </Project>

@@ -164,47 +164,39 @@ internal sealed class DiagnosticCommands(Func<Installation> discover)
         var caps = snapshot == null ? default : data.GetProperty("capabilities");
         string source = verified ? "live_response" : snapshot != null ? "session_snapshot" :
             scan?.Plugin != null ? "installed_package" : "client_only";
-        var observed = snapshot == null ? null : new
-        {
-            Sounding = Build(data, "sounding_version"), Keel = Build(caps, "keel_version"),
-            Protocol = Build(data, "schema_version"), CaptureSchema = Build(caps, "capture_schema"),
-            CheckpointSchema = Build(caps, "checkpoint_schema"), AnnotationSchema = Build(caps, "annotation_schema"),
-            Game = Build(caps, "game_version"), Unity = Build(caps, "unity_version"),
-            ExternalControlEnabled = snapshot.Enabled, LaunchOverride = Text(data, "launch_override") switch
+        var observed = snapshot == null ? null : new ObservedVersions(
+            Sounding: Build(data, "sounding_version"), Keel: Build(caps, "keel_version"),
+            Protocol: Build(data, "schema_version"), CaptureSchema: Build(caps, "capture_schema"),
+            CheckpointSchema: Build(caps, "checkpoint_schema"), AnnotationSchema: Build(caps, "annotation_schema"),
+            Game: Build(caps, "game_version"), Unity: Build(caps, "unity_version"),
+            ExternalControlEnabled: snapshot.Enabled, LaunchOverride: Text(data, "launch_override") switch
             {
                 "enable" => "enable", "disable" => "disable", "conflict" => "conflict", _ => (string?)null
-            }
-        };
-        var installed = new
-        {
-            Sounding = scan?.Plugin?.Version.ToString(), Keel = scan?.Keel?.Version.ToString(),
-            BepInEx = scan?.BepInEx?.Version.ToString(), HarmonyX = scan?.Harmony?.Version.ToString(),
-            SoundingCopies = scan?.Copies
-        };
+            });
+        var installed = new InstalledVersions(
+            Sounding: scan?.Plugin?.Version.ToString(), Keel: scan?.Keel?.Version.ToString(),
+            BepInEx: scan?.BepInEx?.Version.ToString(), HarmonyX: scan?.Harmony?.Version.ToString(),
+            SoundingCopies: scan?.Copies);
         bool known = installed.Sounding == ControlClient.Version;
         string? Revision(Assembly assembly) => ComponentMetadata.Commit(
             assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
-        var details = !verbose ? null : new
-        {
-            OperatingSystem = OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsLinux() ? "Linux" : "Other",
-            OsVersion = Environment.OSVersion.Version.ToString(), Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
-            scan?.Proton, scan?.ScriptsHash, CliRevision = Revision(Cli),
-            ClientRevision = Revision(typeof(ControlClient).Assembly), PluginRevision = scan?.Plugin?.Revision,
-            KeelRevision = scan?.Keel?.Revision, scan?.FreeBytes, NextSessionNumber = scan?.Next
-        };
+        var details = !verbose ? null : new SystemDetails(
+            OperatingSystem: OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsLinux() ? "Linux" : "Other",
+            OsVersion: Environment.OSVersion.Version.ToString(), Architecture: RuntimeInformation.ProcessArchitecture.ToString(),
+            scan?.Proton, scan?.ScriptsHash, CliRevision: Revision(Cli),
+            ClientRevision: Revision(typeof(ControlClient).Assembly), PluginRevision: scan?.Plugin?.Revision,
+            KeelRevision: scan?.Keel?.Revision, scan?.FreeBytes, NextSessionNumber: scan?.Next);
         var recorder = snapshot == null ? null : new Observation(new Target(snapshot.SessionId, Text(data, "session_ref"),
             null, snapshot.CaptureId, Text(data, "capture_ref"), null), snapshot.State, snapshot.Revision, snapshot.ObservedAt,
             verified ? ObservationSource.LiveResponse : ObservationSource.SessionSnapshot);
         var visible = checks.Where(x => doctor || x.Status == "WARN" || x.Status == "FAIL" && x.Check is "live" or "session" or "installation");
-        var result = new Evidence(Recorder: recorder, Requests: Requests(query)).Compose(new
-        {
-            Source = source, CliVersion, ClientVersion = ControlClient.Version, Installed = installed,
-            Running = verified ? observed : null, LastKnown = verified ? null : observed,
-            SavedEnabled = scan?.Saved, SupportedProtocol = "1.0",
-            InstalledSchemas = !known ? null : new { Read = new[] { "1.0", "1.1", "2.0" },
-                Capture = "2.0", Checkpoint = "2.0", Annotation = "1.0" },
-            Checks = visible, Details = details
-        });
+        var result = new Evidence(Recorder: recorder, Requests: Requests(query)).Compose(new DiagnosticResult(
+            Source: source, CliVersion, ClientVersion: ControlClient.Version, Installed: installed,
+            Running: verified ? observed : null, LastKnown: verified ? null : observed,
+            SavedEnabled: scan?.Saved, SupportedProtocol: "1.0",
+            InstalledSchemas: !known ? null : new SchemaSupport(Read: new[] { "1.0", "1.1", "2.0" },
+                Capture: "2.0", Checkpoint: "2.0", Annotation: "1.0"),
+            Checks: visible, Details: details));
         var text = new StringBuilder($"CLI {CliVersion} • Sounding.Client {ControlClient.Version} • protocol 1.0")
             .AppendLine().Append($"Installed Sounding {installed.Sounding ?? "unverified"} • Keel {installed.Keel ?? "unverified"}")
             .AppendLine().Append(known ? "Installed capture 2.0 • checkpoint 2.0 • annotations 1.0" : "Installed schemas unverified");

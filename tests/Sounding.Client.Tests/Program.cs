@@ -47,6 +47,8 @@ internal static class Program
         var root = Directory.CreateTempSubdirectory("sdc-");
         try
         {
+            LegacyContractFixture.Run();
+            Console.WriteLine("PASS complete historical data contract preservation");
             DiscoveryFixture.Run(root.CreateSubdirectory("discovery").FullName);
             Console.WriteLine("PASS installation discovery and path protections");
             await new ProtocolFixture(root.CreateSubdirectory("wire").FullName).RunAsync();

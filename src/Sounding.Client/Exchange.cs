@@ -23,7 +23,7 @@ public sealed class RequestInfo
     internal RequestInfo(byte[] bytes)
     {
         Bytes = bytes;
-        Payload = JsonSerializer.Deserialize<JsonElement>(bytes);
+        Payload = JsonElement.Parse(bytes);
     }
 }
 
