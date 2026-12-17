@@ -192,7 +192,11 @@ Run `sounding-cli validate --path "S0042-C0003_Baseline.zip"` before sharing a c
 
 To [record from a terminal](integrators.md#bracket-a-workload-yourself), enable External Control and run `sounding-cli start`. Wait for Armed, then use `sounding-cli mark --label "Air/Sea"`. Run `sounding-cli stop` to publish and keep the recording open for review. Check the saved file and resolve any unsaved notes before `sounding-cli finish`. Finish returns the recorder to Idle. Use the same controller throughout.
 
-**Planned package.** The table includes the five remaining CLI commands, `freeze`, `cancel`, `discard`, `export`, and `run`. Use `help` for the installed command list. Run `CLI\Windows\sounding-cli.exe` from the mod folder on Windows or `./CLI/Linux/sounding-cli` natively on Linux. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
+To review before saving, use `sounding-cli freeze`. It waits through the original two-second tail. Run `sounding-cli export` to save the Frozen recording. Check `sounding-cli validate --capture current --strict` before Finish. If a save fails, keep the recording open and follow the [retry steps](integrators.md#freeze-and-export-separately).
+
+To abandon live data, use `sounding-cli cancel` before cutoff. To abandon a Frozen recording or unsaved notes, use `sounding-cli discard`. Both default to No and preserve saved files. Check the capture shown before answering. A changed recording or draft requires a new decision. Scripts must supply `--yes` and should include the capture GUID.
+
+**Planned package.** Only `run` in the table is still planned. Use `help` for the installed command list. The combined package will provide `CLI\Windows\sounding-cli.exe` from the mod folder on Windows and `./CLI/Linux/sounding-cli` for native Linux use. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
 
 For a temporary session, add `--sounding-external-control` to the game’s launch options. For subsequent launches, set `Enabled = true` under `[ExternalControl]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. The disable flag `--sounding-no-external-control` wins if both flags are present. Remove temporary flags when done. Use `status --live` to verify the running game. Use `doctor` for startup problems and `doctor --live` when the recorder is ready.
 
@@ -216,10 +220,10 @@ For a temporary session, add `--sounding-external-control` to the game’s launc
 | [`doctor`](../design/cli.md#41--utility-command-4-of-6--doctor) | Check installation, version, storage, configuration, and optional live access. |
 | [`version`](../design/cli.md#42--utility-command-5-of-6--version) | Identify tool and component versions when reporting a problem. |
 | [`help`](../design/cli.md#43--utility-command-6-of-6--help) | Read general help or use `help start` for one command. |
-| [`run`](../design/cli.md#45--run--parameters-and-recording-mode) | Record for `--duration 300` seconds, publish, validate, and finish. Continuous only. |
+| [`run`](../design/cli.md#45--run--parameters-and-recording-mode) | Planned. Record for `--duration 300` seconds, publish, validate, and finish. Continuous only. |
 | [`export`](../design/cli.md#47--convenience-command-2-of-2--export) | Publish a Frozen recording without changing its cutoff. |
 
-For example, run `sounding-cli run --duration 120 --checkpoint-interval 30` during a mission. Read the reported location and warnings. Use `sounding-cli inspect --capture S0042-C0003` with your own reference. See [automation and recovery](integrators.md) for machine-readable results.
+For example, use `sounding-cli start --checkpoint-interval 30` during a mission and `sounding-cli stop` when the workload ends. Read the reported location and warnings. Use `sounding-cli inspect --capture S0042-C0003` with your own reference. See [automation and recovery](integrators.md) for machine-readable results.
 
 ## Troubleshooting
 

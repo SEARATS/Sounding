@@ -499,6 +499,7 @@ internal sealed class ReplayFixture : IDisposable
     {
         Reject(New(command), "invalid_parameters");
         Reject(New(command, parameters: new { confirmed = false }), "invalid_parameters");
+        Reject(New(command, parameters: new { confirm = true }), "invalid_parameters");
         Reject(New(command, parameters: new { confirmed = "true" }), "invalid_parameters");
         Reject(Confirmed(command) with { Controller = observer }, "controller_mismatch");
     }

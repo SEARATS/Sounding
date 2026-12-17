@@ -363,7 +363,7 @@ public sealed partial class ControlClient
                 }
                 return new Exchange(request, Publication.Published, outcome,
                     reply.GetProperty("reason_code").GetString(), reply.GetProperty("message").GetString()!,
-                    diagnostic, reply, replayed);
+                    diagnostic, reply, replayed) { ResponseElapsed = clock.GetElapsedTime(start) };
             }
             if (pending != null && bytes == null)
             {
