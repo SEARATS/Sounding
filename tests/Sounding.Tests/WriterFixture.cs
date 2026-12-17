@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Directory recording writer fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify that directory publication seals consistent capture data and retains it on failure.
+//
+// Responsibilities
+//   Detect stream leaks, loss of frozen data, premature queue release, and serialization drift under a different culture.
+//
+// -----------------------------------------------------------------------------
+
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -8,11 +21,13 @@ internal static class WriterFixture
     internal const string Label = "  =1+2, \"Café\"";
     internal const long Hz = 10_000_000;
 
+    /// <summary>Reports a failed fixture assertion as invalid evidence with the assertion's message.</summary>
     internal static void Check(bool condition, string message)
     {
         if (!condition) throw new InvalidDataException(message);
     }
 
+    /// <summary>Returns the expected exception for inspection and fails if the operation succeeds.</summary>
     internal static T Throws<T>(Action action) where T : Exception
     {
         try { action(); }
@@ -20,6 +35,7 @@ internal static class WriterFixture
         throw new InvalidDataException("Expected " + typeof(T).Name);
     }
 
+    /// <summary>Creates a unique directory under the ignored capture-test artifacts path.</summary>
     internal static string Scratch()
     {
         string path = Path.GetFullPath(Path.Combine("artifacts", "capture-tests", Guid.NewGuid().ToString("N")[..16]));
@@ -27,6 +43,7 @@ internal static class WriterFixture
         return path;
     }
 
+    /// <summary>Freezes a capture with mixed counter availability and optional extra frames for export tests.</summary>
     internal static CaptureSession Recording(int extra = 0)
     {
         long now = 10_000_003;
@@ -66,11 +83,13 @@ internal static class WriterFixture
         return session;
     }
 
+    /// <summary>Waits for publication of the current frozen capture, selecting frame two by default.</summary>
     internal static string Save(CaptureSession session, string root, string label = Label,
         CaptureWriter? writer = null, long? selection = 2) =>
         (writer ?? new CaptureWriter()).ExportAsync(session, session.Frozen!.LastSegment.CaptureId,
             root, label, selection).GetAwaiter().GetResult();
 
+    /// <summary>Exercises worker ownership, injected publication faults, format output, and capture completion.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -176,16 +195,19 @@ internal static class WriterFixture
         }
     }
 
+    /// <summary>Selects a publication failure and tracks the lifecycle of the writer's output streams.</summary>
     private class FaultFiles(string failure) : PublicationFiles, IDisposable
     {
         internal int Opened, Closed, Published;
         private Stream? locked;
+        /// <summary>Opens a new file and counts its closure even when the stream later reports a fault.</summary>
         internal override Stream Create(string path)
         {
             Opened++;
             return new FaultStream(path, failure, () => Closed++);
         }
 
+        /// <summary>Checks that sibling staging is closed before moving it to an unoccupied final path.</summary>
         internal override void Publish(string partial, string final)
         {
             Check(Opened == Closed && !Directory.Exists(final) && Path.GetDirectoryName(partial) == Path.GetDirectoryName(final),
@@ -194,6 +216,7 @@ internal static class WriterFixture
             base.Publish(partial, final);
         }
 
+        /// <summary>Simulates a second failure during staging cleanup when requested.</summary>
         internal override void Cleanup(string partial)
         {
             if (failure == "cleanup")
@@ -205,12 +228,15 @@ internal static class WriterFixture
             base.Cleanup(partial);
         }
 
+        /// <summary>Releases the file handle retained to test cleanup failure.</summary>
         public virtual void Dispose() => locked?.Dispose();
     }
 
+    /// <summary>Configures a file stream to fail at a selected write lifecycle stage.</summary>
     private sealed class FaultStream(string path, string failure, Action close)
         : FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)
     {
+        /// <summary>Writes a short prefix before simulating a write failure.</summary>
         public override void Write(ReadOnlySpan<byte> buffer)
         {
             if (failure is "write" or "cleanup")
@@ -221,12 +247,14 @@ internal static class WriterFixture
             base.Write(buffer);
         }
 
+        /// <summary>Injects the flush failure before forwarding to the file stream.</summary>
         public override void Flush()
         {
             if (failure == "flush") throw new IOException("full: flush");
             base.Flush();
         }
 
+        /// <summary>Closes the file and reports closure before optionally failing.</summary>
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
@@ -236,9 +264,11 @@ internal static class WriterFixture
         }
     }
 
+    /// <summary>Creates a fault-free publisher whose first file open can be held by the fixture.</summary>
     private sealed class GateFiles() : FaultFiles("")
     {
         internal readonly ManualResetEventSlim Entered = new(), Allow = new();
+        /// <summary>Signals worker entry and waits for the fixture to allow file creation.</summary>
         internal override Stream Create(string path)
         {
             Entered.Set();
@@ -246,6 +276,7 @@ internal static class WriterFixture
             return base.Create(path);
         }
 
+        /// <summary>Releases the worker coordination events and the underlying probe resources.</summary>
         public override void Dispose()
         {
             Entered.Dispose();

@@ -102,6 +102,7 @@ namespace Sounding
         [DataMember(Name = "tables")] internal TableInfo[] Tables = Array.Empty<TableInfo>();
 
 #if !SOUNDING_READER
+        /// <summary>Builds final metadata from frozen evidence and requires any selected frame to still be retained.</summary>
         internal static CaptureManifest Create(FrozenCapture data, string scenario, long? selection)
         {
             var clock = data.Timebase;
@@ -174,8 +175,8 @@ namespace Sounding
             };
         }
 
-        // Accept a short, single-line label. Never serialize a file name, environment dump, or exception.
 #endif
+        /// <summary>Filters labels to 96 UTF-16 units and a limited character set, excluding the current account and machine names.</summary>
         internal static string? Label(string? text)
         {
             if (string.IsNullOrWhiteSpace(text) || text!.Length > 96) return null;
@@ -197,6 +198,7 @@ namespace Sounding
         [DataMember(Name = "start_us")] internal long StartUs;
         [DataMember(Name = "frame_boundary")] internal string? Boundary;
         [DataMember(Name = "possible_misalignment")] internal bool Misaligned;
+        /// <summary>Stores the segment boundary in original ticks and origin-relative microseconds.</summary>
         internal SegmentInfo(CaptureSegment s, CaptureTimebase clock)
         {
             Number = s.Number;
@@ -215,6 +217,7 @@ namespace Sounding
         [DataMember(Name = "name")] internal string Name;
         [DataMember(Name = "unit")] internal string Unit;
         [DataMember(Name = "cadence")] internal string Cadence;
+        /// <summary>Records the identifier and measurement definition from the counter catalog.</summary>
         internal CounterDefinition(Metric key, CounterInfo info)
         {
             Key = key.ToString();
@@ -231,6 +234,7 @@ namespace Sounding
         [DataMember(Name = "file")] internal string File;
         [DataMember(Name = "rows")] internal int Rows;
         [DataMember(Name = "overwritten")] internal long Overwritten;
+        /// <summary>Records the exported row count and the number overwritten before export.</summary>
         internal TableInfo(string file, int rows, long overwritten)
         {
             File = file;

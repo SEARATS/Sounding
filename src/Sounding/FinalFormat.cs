@@ -19,6 +19,7 @@ namespace Sounding
     internal static class FinalFormat
     {
 #if !SOUNDING_READER
+        /// <summary>Writes retained measurement rows, shared checkpoint-format evidence, and the final capability report.</summary>
         internal static void Write(FrozenCapture capture, CaptureManifest manifest, Action<string, Action<Stream>> save)
         {
             CaptureTables.Write(capture, manifest, save);
@@ -26,6 +27,7 @@ namespace Sounding
             save("capabilities.json", output => FinalCapabilities.Write(output, capture, manifest));
         }
 
+        /// <summary>Adds final publication metadata and table counts to the shared manifest.</summary>
         internal static void Metadata(Utf8JsonWriter json, CaptureManifest m)
         {
             void Number(string key, long? value)
@@ -74,6 +76,7 @@ namespace Sounding
         }
 
 #endif
+        /// <summary>Loads shared checkpoint-format evidence and checks that final table counts agree with its coverage.</summary>
         internal static CaptureManifest Read(RecordingSource source, JsonElement root, Version version,
             out IReadOnlyList<PhaseSummary> phases)
         {
@@ -148,11 +151,13 @@ namespace Sounding
             };
         }
 
+        /// <summary>Rejects evidence when the final recording violates a format invariant.</summary>
         private static void Require(bool ok, string message)
         {
             if (!ok) throw new InvalidDataException(message);
         }
 
+        /// <summary>Restores a marker and collects manual or external bookmarks for the decoded manifest.</summary>
         internal static CaptureMarker Marker(CaptureCsv row, int index, CaptureSegment segment, long ticks,
             MarkerKind kind, List<Bookmark> bookmarks)
         {
@@ -178,6 +183,7 @@ namespace Sounding
                 row.Optional("start_ticks"), mission);
         }
 
+        /// <summary>Checks trends and provider accounting using the available frame, memory, and GPU observations.</summary>
         private static void ValidateSamples(CaptureReader capture, JsonElement root)
         {
             // Recompute complete histories. With rollover, the retained observations
@@ -274,6 +280,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Checks phases, retained-frame statistics, and cumulative claims supported by complete histories.</summary>
         internal static void Validate(CaptureReader capture, JsonElement root)
         {
             ValidateSamples(capture, root);

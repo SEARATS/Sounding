@@ -1,9 +1,16 @@
-// Sounding · Checkpoint reader
+// -----------------------------------------------------------------------------
+// Sounding
+// Checkpoint evidence reader
+// -----------------------------------------------------------------------------
 //
 // Purpose
-//   Check standalone evidence through one saved cutoff.
+//   Read evidence through a saved cutoff on the recording's own clock.
+//
 // Responsibilities
-//   Validate the schedule, cumulative accounting, and relationships among retained records.
+//   - Check checkpoint directories, schemas, and digests using bounded reads.
+//   - Validate cumulative totals and the retained phase and marker tables shared with final exports.
+//
+// -----------------------------------------------------------------------------
 
 using System;
 using System.Collections.Generic;
@@ -16,7 +23,7 @@ using System.Text.Json;
 
 namespace Sounding
 {
-    // A recovered cutoff has no live dependencies and makes no claim about a later outcome.
+    // This evidence ends at the saved cutoff. Recovery resolves any later outcome separately.
     internal sealed class CheckpointData
     {
         internal readonly Guid SessionId, CaptureId;
@@ -27,6 +34,7 @@ namespace Sounding
         internal readonly string[] MarkerRows;
         internal IReadOnlyList<PhaseSummary> Phases { get; set; } = Array.Empty<PhaseSummary>();
 
+        /// <summary>Detaches evidence from the parsing document and uses sequence zero to identify a final.</summary>
         internal CheckpointData(JsonElement root, ScenarioContext initial, ScenarioContext latest,
             string header, string[] rows)
         {
@@ -53,11 +61,16 @@ namespace Sounding
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
 
-        /// <summary>Reads one independent checkpoint and optionally verifies its inventory and numbered folder.</summary>
+        /// <summary>Reads a standalone checkpoint, with options for a transferred folder and digest verification.</summary>
         /// <param name="path">Published checkpoint directory.</param>
         /// <param name="transferred">A renamed copy can use the sequence in its manifest.</param>
         /// <param name="verify">Verify all required checksums unless performing ordinary inspection.</param>
-        /// <returns>Validated cumulative observations, phase summaries, and marker rows at the stored cutoff.</returns>
+        /// <returns>Cumulative observations, phase summaries, and marker rows at the stored cutoff.</returns>
+        /// <remarks>
+        /// This read needs no earlier sequence. Inspection can omit the checksum file and still checks
+        /// the layout and measurement relationships. A verifying read requires all three payload digests.
+        /// Neither mode can supply raw frames or measurements beyond the cutoff.
+        /// </remarks>
         internal static CheckpointData Open(string path, bool transferred = false, bool verify = true)
         {
             var folder = new DirectoryInfo(path);
@@ -99,7 +112,8 @@ namespace Sounding
 
                 return ReadEvidence(root, Verified);
 
-                // Hash precisely the bounded bytes parsed below. Never open a name supplied by the list.
+                // Hash the same bytes the parser reads. The schema supplies the
+                // filenames, so digest entries can only match those names.
                 byte[] Verified(string name, int limit)
                 {
                     byte[] bytes = Read(name, limit);
@@ -111,6 +125,7 @@ namespace Sounding
                     return bytes;
                 }
 
+                // Check both ends of the bounded read to catch truncation or growth after measuring length.
                 byte[] Read(string name, int limit)
                 {
                     using var stream = File.OpenRead(Path.Combine(folder.FullName, name));
@@ -136,8 +151,7 @@ namespace Sounding
             }
         }
 
-        // The directory reader has already verified the inventory for a final.
-        // Both kinds use the same bounded tables and cumulative accounting.
+        /// <summary>Checks shared manifest, marker, and phase evidence. The caller controls digest verification.</summary>
         internal static CheckpointData ReadEvidence(JsonElement root, Func<string, int, byte[]> read)
         {
             using var markers = new StringReader(Utf8.GetString(read("markers.csv", 8 * 1024 * 1024)));
@@ -158,11 +172,13 @@ namespace Sounding
             return data;
         }
 
+        /// <summary>Reports invalid data when checkpoint evidence violates a schema condition.</summary>
         private static void Require(bool valid, string message)
         {
             if (!valid) throw new InvalidDataException(message);
         }
 
+        /// <summary>Checks every object for duplicate properties and decodes string values during the walk.</summary>
         internal static void Unique(JsonElement value)
         {
             if (value.ValueKind == JsonValueKind.Object)
@@ -179,13 +195,16 @@ namespace Sounding
             else if (value.ValueKind == JsonValueKind.String) _ = value.GetString();
         }
 
+        /// <summary>Accepts only a positive sequence rendered with a four-digit minimum.</summary>
         private static bool Number(string digits, out long number) =>
             long.TryParse(digits, NumberStyles.None, Invariant, out number) && number > 0 &&
             number.ToString("D4", Invariant) == digits;
 
+        /// <summary>Requires a non-null string property.</summary>
         private static string Text(JsonElement item, string key) =>
             item.GetProperty(key).GetString() ?? throw new InvalidDataException("Missing " + key);
 
+        /// <summary>Requires a nonnegative integer property.</summary>
         private static long Count(JsonElement item, string key)
         {
             long number = item.GetProperty(key).GetInt64();
@@ -193,27 +212,33 @@ namespace Sounding
             return number;
         }
 
+        /// <summary>Requires each property to be present with an explicit JSON null.</summary>
         private static void Null(JsonElement item, params string[] keys)
         {
             foreach (string key in keys)
                 Require(item.GetProperty(key).ValueKind == JsonValueKind.Null, "Expected a null value for " + key);
         }
 
+        /// <summary>Rejects fields the current record kind or state omits.</summary>
         private static void Absent(JsonElement item, params string[] keys)
         {
             foreach (string key in keys)
                 Require(!item.TryGetProperty(key, out _), "Unexpected " + key);
         }
 
+        /// <summary>Allows a relative tolerance for finite serialized statistics.</summary>
         private static bool Near(double value, double expected) =>
             double.IsFinite(value) && Math.Abs(value - expected) <= Math.Abs(expected) * 1e-12;
 
+        /// <summary>Reads the scenario tokens and nullable title from a manifest context object.</summary>
         private static ScenarioContext Context(JsonElement context) => Context(Text(context, "context"),
             Text(context, "detection"), context.GetProperty("title").GetString());
 
+        /// <summary>Validates scenario context as read from stored evidence.</summary>
         internal static ScenarioContext Context(string kind, string detection, string? title) =>
             new ContextInfo(default) { Context = kind, Status = detection, Title = title }.Read();
 
+        /// <summary>Accepts missing descriptions and screens supplied text for length, controls, and path-like content.</summary>
         internal static void Description(string? value, int limit)
         {
             if (value == null) return;
@@ -222,6 +247,7 @@ namespace Sounding
                 !value.Contains(":/") && !value.Contains(" /"), "Invalid checkpoint description.");
         }
 
+        /// <summary>Validates ownership, references, and interval accounting before returning the stored timebase.</summary>
         private static CaptureTimebase IdentityAndTiming(CheckpointData data)
         {
             var root = data.Manifest;
@@ -310,9 +336,11 @@ namespace Sounding
             return clock;
         }
 
+        /// <summary>Converts the forward distance from capture start using the recorded frequency.</summary>
         private static double Elapsed(CheckpointData data, long ticks) =>
             unchecked((ulong)(ticks - data.StartTicks)) / (double)data.Frequency;
 
+        /// <summary>Checks retention capacity and reconstructs the total from retained and overwritten entries.</summary>
         private static long Ring(JsonElement root, string key, string loss, int capacity)
         {
             long retained = Count(root, key), lost = Count(root, loss);
@@ -320,6 +348,7 @@ namespace Sounding
             return checked(retained + lost);
         }
 
+        /// <summary>Checks frame coverage and cutoff state, then compares retained percentiles with cumulative totals.</summary>
         private static void Measurements(CheckpointData data)
         {
             var r = data.Manifest;
@@ -412,6 +441,8 @@ namespace Sounding
                 if (valid == 0) return;
                 Require((count > 0) == (max > threshold) && (count == valid) == (min > threshold),
                     "Frame extrema contradict threshold counts.");
+                // Whole-capture threshold counts constrain ranks only when
+                // every valid frame is retained.
                 if (!full) return;
                 long below = valid - count;
                 Require((p50 > threshold) == (50 * valid > 100 * below) &&
@@ -420,6 +451,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Checks the measurement contract and derives each provider's expected observation count.</summary>
         private static void Capabilities(CheckpointData data)
         {
             var r = data.Manifest;
@@ -460,6 +492,7 @@ namespace Sounding
             Require(seen.Count == (int)Metric.WorkingSet + 1, "Missing measurement provider.");
         }
 
+        /// <summary>Decodes a canonical missing-sample reason, with null representing a valid observation.</summary>
         private static Missing Reason(string? reason)
         {
             if (reason == null) return Missing.None;
@@ -468,6 +501,7 @@ namespace Sounding
             return value;
         }
 
+        /// <summary>Checks provider counts, change ticks, and memory endpoints against the expected coverage.</summary>
         private static void Provider(CheckpointData data, JsonElement p, Metric metric, long expected, string? gpuIssue)
         {
             long valid = Count(p, "valid"), missing = Count(p, "unavailable"), changes = Count(p, "status_changes");
@@ -520,6 +554,7 @@ namespace Sounding
             else Require(Tick("net_change") == last - first, "Invalid memory change.");
         }
 
+        /// <summary>Checks segment and marker order and reconciles retained rows with the recorded loss counts.</summary>
         private static void Timeline(CheckpointData data, CaptureTimebase clock)
         {
             var root = data.Manifest;
@@ -559,6 +594,8 @@ namespace Sounding
             int index = 0, seen = 0;
             time = data.StartTicks;
             var context = data.InitialContext;
+            // A gap in the automatic ring can hide a scenario transition.
+            // Resume continuity checks once a retained automatic event establishes the context.
             bool track = lost == 0;
             foreach (string line in data.MarkerRows)
             {
@@ -624,16 +661,18 @@ namespace Sounding
                 "Inconsistent scenario history.");
         }
 
-        // Detection may first become available, or supply a title, without a transition.
+        /// <summary>Recognizes context continuity when detection first confirms the scenario or fills in its title.</summary>
         private static bool Refines(ScenarioContext from, ScenarioContext to) =>
             from.Kind == ScenarioKind.Unknown && to.Confirmed ||
             from.Kind == to.Kind && (from.Title == null || from.Title == to.Title);
 
+        /// <summary>Rejects data in columns that must be empty for the marker kind.</summary>
         private static void Empty(CaptureCsv csv, params string[] keys)
         {
             foreach (string key in keys) Require(csv[key].Length == 0, "Unexpected marker " + key);
         }
 
+        /// <summary>Decodes a spreadsheet-protected CSV cell, returning null for an empty cell.</summary>
         internal static string? Label(string cell)
         {
             if (cell.Length == 0) return null;
@@ -646,6 +685,7 @@ namespace Sounding
             return value;
         }
 
+        /// <summary>Validates bookmark numbering, descriptions, and timestamps for manual and external origins.</summary>
         private static void Bookmark(CaptureCsv csv, MarkerKind kind, long ordinal)
         {
             string? label = Label(csv["label"]), category = Label(csv["category"]);
@@ -663,6 +703,7 @@ namespace Sounding
             bool Stamp(string name) => DateTimeOffset.TryParseExact(csv[name], "O", Invariant, DateTimeStyles.None, out _);
         }
 
+        /// <summary>Checks marker frame and mission fields, allowing achieved compression only on a hitch during play.</summary>
         private static void Mission(CaptureCsv csv, long frames, MarkerKind kind)
         {
             long? frame = csv.Optional("frame");

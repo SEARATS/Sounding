@@ -21,7 +21,7 @@ internal sealed class RecordingReport(StoredCapture capture, RecordingPart part)
     private AnnotationBook? book;
     private string stage = "publication";
 
-    /// <summary>Validates the pinned source and maps its classification independently from strict exit policy.</summary>
+    /// <summary>Inspects or validates one pinned source. Strict mode changes the exit for warnings while preserving the classification.</summary>
     internal static Report Describe(Invocation call, RecordingSelection selection, StoredCapture capture, RecordingPart part)
     {
         var report = new RecordingReport(capture, part);
@@ -111,7 +111,7 @@ internal sealed class RecordingReport(StoredCapture capture, RecordingPart part)
         }
     }
 
-    /// <summary>Detects replacement between discovery and reading without following a new selector or path.</summary>
+    /// <summary>Rechecks identity and cutoff against discovery and compares the manifest text for modern recordings.</summary>
     private void Read(RecordingPart source, bool verify)
     {
         if (source.Sequence != null)
