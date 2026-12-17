@@ -35,6 +35,7 @@ internal static class Program
             Console.WriteLine("PASS process statuses, precedence, Unicode, diagnostics, and operational evidence");
             await InterruptionFixture.RunAsync();
             await LiveFixture.RunAsync();
+            await LiveFixture.DiagnosticsAsync();
             string cli = args.Length == 1 ? Path.GetFullPath(args[0]) : Path.Combine(AppContext.BaseDirectory, "sounding-cli.dll");
             await HelpFixture.RunAsync(cli);
             Console.WriteLine("PASS offline help, suggestions, privacy, streams, and JSON discovery");

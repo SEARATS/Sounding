@@ -92,6 +92,11 @@ internal static class Program
         Report report;
         try
         {
+            if (args is ["--version"])
+            {
+                var version = new Report(Outcome.Succeeded, null, DiagnosticCommands.CliVersion);
+                return version.Write("version", false, false, new ReportStream(output), diagnostics);
+            }
             var parsed = Arguments.Parse(commands, args);
             name = parsed.Command.Name;
             token.ThrowIfCancellationRequested();
