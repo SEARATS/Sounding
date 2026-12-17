@@ -98,6 +98,12 @@ The [statistics reducer](../building.md#reduce-a-recording) reads the same order
 
 Each independent view has a stable identity and can bind its content to a native game window. Alternative Game Interface can manage a recognized window’s placement. Sea Power Pop-Out can rebuild eligible content in another host, where it reconnects to the same selection and capture. The active host manages the window, and Sounding provides in-game placement when that facility is unavailable. The host item stays the same when Pop-Out transfers it. The new presenter binds a fresh visual after the old one unloads. A refresh between presenters skips that view. If the destination still has no visual on the following refresh, Sounding retires the hosted item and reopens the view in-game. Monitor loss bypasses that wait. Measurement, export, and selection live outside the visual tree. [Placement and compatibility requirements for all views](performance-analyzer-design.md#window-placement-and-ui-mod-compatibility)
 
+## Timed recording
+
+[Run](../guides/integrators.md#one-timed-recording) uses a continuous Start with a duration. Sampling and checkpoints share the first tick after successful setup. The recorder checks the deadline on ordinary sampling updates and in LateUpdate before control polling and checkpoint scheduling. A late update seals at its actual tick. Checkpoint drain can delay Frozen without extending sampling. The timer retains ownership even when the client exits.
+
+The CLI checks the same session, capture, and controller before Export, validates the exact returned publication, and checks ownership, revisions, and edits again before Finish. A final live observation confirms Idle.
+
 ## Who owns a frozen capture
 
 **M1 writer.** The frozen capture carries the session clock’s origin, tick frequency, and UTC anchor. The writer combines that anchor with the capture start offset for the [UTC directory prefix](../building.md#publish-a-baseline-capture). A reader checks the prefix when present and can translate recorded ticks after unload without holding the live clock provider.

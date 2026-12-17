@@ -1,0 +1,203 @@
+{
+  "schema_version": "1.0",
+  "command": "run",
+  "outcome": "succeeded",
+  "exit_code": 0,
+  "reason_code": null,
+  "message": "Recording published, validated, and released. Recorder Idle.",
+  "guidance": null,
+  "recovery_required": false,
+  "warnings": [
+    {
+      "code": "measurement_limited",
+      "source": "recorder",
+      "message": "Some optional measurements are unavailable or unverified.",
+      "guidance": "Check the provider details before interpreting measurements.",
+      "details": {}
+    }
+  ],
+  "errors": [],
+  "result": {
+    "mode": "continuous",
+    "preset": "baseline",
+    "requested_duration_seconds": 35,
+    "actual_duration_seconds": 35.008997,
+    "overshoot_seconds": 0.008997,
+    "publication": "published",
+    "validation": {
+      "classification": "Valid",
+      "strict": false,
+      "session_ref": "S0001",
+      "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+      "capture_ref": "S0001-C0001",
+      "capture_guid": "8621e23b-92ad-4307-b99c-d7fc9f5af3b6",
+      "checkpoint": null,
+      "cutoff_ticks": 1763569949,
+      "schema": "2.0",
+      "source": "zip",
+      "checks": [
+        {
+          "check": "identity",
+          "status": "PASS",
+          "message": "Manifest identity and selected cutoff agree.",
+          "guidance": null
+        },
+        {
+          "check": "schema",
+          "status": "PASS",
+          "message": "Recognized recording schema 2.0.",
+          "guidance": null
+        },
+        {
+          "check": "measurements",
+          "status": "PASS",
+          "message": "Required tables, sample counts, missing values, timelines, and phase relationships agree.",
+          "guidance": null
+        },
+        {
+          "check": "checksums",
+          "status": "PASS",
+          "message": "Required SHA-256 checks passed.",
+          "guidance": null
+        },
+        {
+          "check": "statistics",
+          "status": "PASS",
+          "message": "Recomputed available retained statistics and compared applicable original observations.",
+          "guidance": null
+        },
+        {
+          "check": "coverage",
+          "status": "INFO",
+          "message": "Coverage is limited. Retained history and gaps are accounted for separately.",
+          "guidance": null
+        },
+        {
+          "check": "annotations",
+          "status": "SKIP",
+          "message": "No applicable annotation file for this selection.",
+          "guidance": null
+        }
+      ]
+    },
+    "checksums_verified": true,
+    "released": true,
+    "idle_confirmed": true,
+    "start_ticks": 1413479979,
+    "frequency_hz": 10000000,
+    "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+    "scenario": "01 Red Sea Breakout - NATO (1988)",
+    "controller_name": "default",
+    "checkpoint_interval": 30,
+    "checkpoint_limit": 1,
+    "completed_checkpoints": 1,
+    "cutoff_ticks": 1763569949,
+    "run_cutoff_reason": "scheduled",
+    "failed_checkpoints": 0,
+    "skipped_checkpoints": 0,
+    "last_checkpoint_error": null,
+    "destination": "Sounding/Captures/S0001_20261217-094824/S0001-C0001_Transit.zip",
+    "annotation_error": null,
+    "unsaved_annotations": false,
+    "total_frames": 2098,
+    "hitches": 0,
+    "format": "zip",
+    "checksums_generated": true,
+    "measurements": {
+      "observed_frames": 2098,
+      "retained_frames": 2098,
+      "fps": 59.972008508101354,
+      "average_ms": 16.67444571020019,
+      "maximum_ms": 25.263,
+      "p50_ms": 16.6672,
+      "p95_ms": 16.6914,
+      "p99_ms": 16.7816,
+      "percentile_scope": "exact",
+      "samples": 2098,
+      "hitches": 0,
+      "hitches_per_minute": 0,
+      "observed_ticks": 349829871,
+      "gap_ticks": 260099,
+      "coverage": 0.9992570509803523,
+      "discontinuities": 1,
+      "above30": 0,
+      "above60": 1157,
+      "above120": 2098,
+      "percent30": 0,
+      "percent60": 55.14775977121068,
+      "percent120": 100
+    },
+    "recording_availability": "validated",
+    "interrupted": false,
+    "target": {
+      "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+      "session_ref": "S0001",
+      "session_name": null,
+      "capture_guid": "8621e23b-92ad-4307-b99c-d7fc9f5af3b6",
+      "capture_ref": "S0001-C0001",
+      "capture_name": "Transit"
+    },
+    "recorder": {
+      "recorder_state": "idle",
+      "state_revision": 6,
+      "observed_at": "2026-12-17T09:50:38.8087922-06:00",
+      "source": "live_response",
+      "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+      "session_ref": "S0001",
+      "session_name": null,
+      "capture_guid": null,
+      "capture_ref": null,
+      "capture_name": null
+    },
+    "requests": [
+      {
+        "command": "start",
+        "request_guid": "80690da1-a893-469e-b060-5a1fbccd1be3",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 4,
+        "capture_guid": null
+      },
+      {
+        "command": "status",
+        "request_guid": "f9573c44-88e8-4d79-b75f-d5569a06c5ad",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 5,
+        "capture_guid": null
+      },
+      {
+        "command": "export",
+        "request_guid": "62a74e9e-b5fa-42fe-a768-ed5d46dc3dea",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 6,
+        "capture_guid": "8621e23b-92ad-4307-b99c-d7fc9f5af3b6"
+      },
+      {
+        "command": "status",
+        "request_guid": "468380a1-2755-43c3-a0ed-67d4fb26e2c4",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 7,
+        "capture_guid": null
+      },
+      {
+        "command": "finish",
+        "request_guid": "41458553-cd9e-473f-a70b-5c08ccc7a55c",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 8,
+        "capture_guid": "8621e23b-92ad-4307-b99c-d7fc9f5af3b6"
+      },
+      {
+        "command": "status",
+        "request_guid": "f604b0c9-b5c8-4486-a87b-f3c03936c5fb",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 9,
+        "capture_guid": null
+      }
+    ]
+  }
+}

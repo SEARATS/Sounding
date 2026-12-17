@@ -48,7 +48,7 @@ When comparing packages, use the same checkout line endings for both builds. The
 
 ## Build and test the standalone CLI
 
-Build [Sounding.Cli](../src/Sounding.Cli/Sounding.Cli.csproj) independently with the .NET 10 SDK. The CLI references Sounding.Client and needs no game assemblies. It registers `start`, `mark`, `freeze`, `stop`, `finish`, `cancel`, `discard`, `export`, `help`, `status`, `capabilities`, `wait`, `recover`, `doctor`, `version`, `sessions`, `captures`, `inspect`, and `validate`. The [fixture runner](../tests/Sounding.Cli.Tests/Program.cs) owns the controlled actions used to exercise [the shared rules](design/client-tasks.md#145--task-222c--cli-foundations-output-conventions-and-help).
+Build [Sounding.Cli](../src/Sounding.Cli/Sounding.Cli.csproj) independently with the .NET 10 SDK. The CLI references Sounding.Client and needs no game assemblies. It registers `start`, `mark`, `freeze`, `stop`, `finish`, `cancel`, `discard`, `export`, `run`, `help`, `status`, `capabilities`, `wait`, `recover`, `doctor`, `version`, `sessions`, `captures`, `inspect`, and `validate`. The [fixture runner](../tests/Sounding.Cli.Tests/Program.cs) owns the controlled actions used to exercise [the shared rules](design/client-tasks.md#145--task-222c--cli-foundations-output-conventions-and-help).
 
 ```sh
 dotnet run --project src/Sounding.Cli -c Release -- help
@@ -112,6 +112,12 @@ On each rig, enable External Control and run the [bracketed workflow](guides/int
 Run the [command fixture](../tests/Sounding.Cli.Tests/CutoffFixture.cs), [recovery fixture](../tests/Sounding.Client.Tests/RecoveryFixture.cs), and [recorder replay checks](../tests/Sounding.Tests/ReplayFixture.cs) with the suites above. Check the [state matrix](design/client-tasks.md#recorder-state-matrix). Count client writes and submitted requests on refusal. Expect zero for missing confirmation, default No, explicit No, interruption at the prompt, and a changed target. Exercise real confirmation through the command host with controlled input. Repeat standalone help and non-interactive refusals with both native executables.
 
 On each retail rig, leave the panel closed. Use [separate Freeze and Export](guides/integrators.md#freeze-and-export-separately). Check both modes, the same capture through Tail, an intervening command, and one publication across repeated requests. Compare hashes and modification times. Verify the exact saved recording before release. Repeat with Cancel after a completed checkpoint and Discard before and after publication. Check Idle, preserved files, and a fresh capture number on re-arm. Use disposable fixtures for deadline boundaries, storage faults, stale confirmations, and annotation changes.
+
+## Check timed recording
+
+For [#112](https://github.com/SEARATS/Sounding/issues/112), run the recorder, client, and CLI fixtures above. The [recorder fixture](../tests/Sounding.Tests/CheckpointFixture.cs) starts sampling after a simulated setup delay. At 60 seconds with a 30-second interval, expect one checkpoint and an owned Frozen capture. Delay the next update from 59.5 to 62 seconds. Verify two seconds of overshoot, no checkpoint at cutoff, and a three-second gap including half a second lost at the simulated clock rewind. Repeat with a sealed writer and no client requests. The [CLI integration fixture](../tests/Sounding.Cli.Tests/RunFixture.cs) drives the real offline recorder, checks both formats and all five validation outcomes, and drops acknowledgements before recovery.
+
+With the same plugin on both rigs, leave the panel closed, start a paused scenario, move focus away, and use the native client. Run `sounding-cli run --duration 35 --checkpoint-interval 30 --verbose --json`. Capture stdout and stderr separately. Compare the GUIDs, clock frequency, requested seconds, and cutoff ticks against the manifest. Verify each SHA-256 independently and verify Idle with live Status. Repeat with Ctrl+C after Armed. Expect exit 9 with a shorter saved recording. Terminate a separate client after Armed and verify the owned Frozen recording without a final. Use explicit Export, Validate, and Finish on that target. See the [Run guide](guides/integrators.md#one-timed-recording) and [acceptance cases](design/client-tasks.md#151--task-222i--timed-recording-and-automated-completion).
 
 ## Build and test the independent client
 

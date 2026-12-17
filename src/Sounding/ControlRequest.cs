@@ -34,6 +34,8 @@ namespace Sounding
         internal readonly bool Confirmed;
         internal readonly RecordingMode Mode;
         internal readonly CheckpointOptions Checkpoints;
+        internal readonly long? DurationSeconds;
+        internal readonly bool Interrupted;
         // Intake can attach a destination access failure without changing the request identity.
         internal Exception? StorageError { get; set; }
         internal readonly OriginalOperation? Original;
@@ -192,6 +194,13 @@ namespace Sounding
                         Scenario = Text("scenario", 128);
                         if (Scenario != null && !ScenarioContext.SafeTitle(Scenario)) throw new FormatException();
                         string mode = Text("mode", 32) ?? "continuous";
+                        if (Number("duration_seconds") is string duration)
+                        {
+                            if (mode != "continuous" || !long.TryParse(duration, NumberStyles.None,
+                                CultureInfo.InvariantCulture, out long seconds) || seconds < 1)
+                                throw new FormatException();
+                            DurationSeconds = seconds;
+                        }
                         string preset = Text("preset", 32) ?? "baseline";
                         Mode = mode == "continuous" ? RecordingMode.Continuous : RecordingMode.FreezeOnHitch;
                         if (mode != "continuous" && mode != "freeze-on-hitch") Invalid = "invalid_parameters";
@@ -230,7 +239,14 @@ namespace Sounding
                             parameters.GetProperty("confirmed").ValueKind == JsonValueKind.True;
                         if (!Confirmed) Invalid = "invalid_parameters";
                         break;
-                    case "freeze": case "stop": case "export": case "finish":
+                    case "stop":
+                        if (Text("reason", 32) is string reason)
+                        {
+                            if (reason != "user_interrupted") throw new FormatException();
+                            Interrupted = true;
+                        }
+                        break;
+                    case "freeze": case "export": case "finish":
                     case "status": case "capabilities": case "recover": break;
                     default: Invalid = "unknown_command"; return;
                 }

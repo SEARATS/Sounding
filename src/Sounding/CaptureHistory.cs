@@ -1,3 +1,10 @@
+// Sounding · Recording history
+//
+// Purpose
+//   Preserve cumulative measurements and bounded detail on the recorder clock.
+// Responsibilities
+//   Track sampling boundaries, scheduled cutoff, segments, markers, and retained frames.
+
 using System;
 
 namespace Sounding
@@ -153,7 +160,10 @@ namespace Sounding
         internal long TailFrameDrops { get; private set; }
         internal bool ShortPrehistory { get; private set; }
 
-        internal long StartTicks { get; }
+        internal long StartTicks { get; private set; }
+        internal long? RequestedSeconds { get; private set; }
+        internal long? Deadline { get; private set; }
+        internal string? RunCutoffReason { get; set; }
         private readonly ulong frequency;
         private readonly ulong hitchTicks;
         private CaptureSegment segment;
@@ -182,6 +192,16 @@ namespace Sounding
             lastObservation = lastFrameEnd = continuousSince = segment.StartTicks;
         }
 
+        /// <summary>Excludes reservation, buffer allocation, and sampler attachment from a timed recording.</summary>
+        internal void Schedule(CaptureSegment first, long seconds)
+        {
+            StartTicks = lastObservation = lastFrameEnd = continuousSince = first.StartTicks;
+            RequestedSeconds = seconds;
+            Deadline = checked(StartTicks + seconds * (long)frequency);
+            SetInitialBoundary(first);
+        }
+
+        /// <summary>Replaces the provisional segment before the first observed interval.</summary>
         internal void SetInitialBoundary(CaptureSegment first)
         {
             segment = first;

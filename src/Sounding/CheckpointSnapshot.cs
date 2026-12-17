@@ -156,6 +156,8 @@ namespace Sounding
         private readonly bool? frameTiming;
         private readonly ScenarioContext initial, latest;
         private readonly long transitions, sequence, start, scheduled, cutoff, interval, skipped, failed;
+        private readonly long? requestedSeconds;
+        private readonly string? runReason;
         private readonly int limit, completed;
         private readonly long totalFrames, valid, hitches, above30, above60, above120, discontinuities;
         private readonly ulong observed, minimum, worst;
@@ -222,6 +224,8 @@ namespace Sounding
             captureName = history.CaptureName;
             mode = history.Mode;
             start = history.StartTicks;
+            requestedSeconds = history.RequestedSeconds;
+            runReason = history.RunCutoffReason;
             trigger = history.Trigger;
             triggerTicks = history.TriggerTicks;
             tailEnd = history.TailEndTicks;
@@ -361,6 +365,15 @@ namespace Sounding
             json.WriteNumber("start_ticks", start);
             json.WriteNumber("cutoff_ticks", cutoff);
             json.WriteNumber("elapsed_seconds", Elapsed(cutoff));
+            if (requestedSeconds is long seconds)
+            {
+                json.WriteNumber("requested_duration_seconds", seconds);
+                if (final != null)
+                {
+                    json.WriteString("run_cutoff_reason", runReason);
+                    json.WriteNumber("overshoot_seconds", Math.Max(0, cutoff - start - seconds * clock.Frequency) / (double)clock.Frequency);
+                }
+            }
             json.WriteString("trigger", trigger?.ToString());
             Optional(json, "trigger_ticks", triggerTicks);
             Optional(json, "tail_end_ticks", tailEnd);
