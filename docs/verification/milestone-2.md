@@ -380,3 +380,21 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | Sounding.dll | `0ec0b2db05ae3e7dda292eea896c985c0869d93d1c10deb0faf45ba621732836` |
 | Windows x64 CLI | `de70b01b0024ed13c3dfa18283dbe0f1b572640859a6a7b571b812f0e8beb0e2` |
 | Linux x64 CLI | `124ba492df5f1f9e6a20fe220024f56ea04f7b6a6efe3f6cd3c5fe0a257101f9` |
+
+## 2.3a · Repeatable unattended recording
+
+[#33](https://github.com/SEARATS/Sounding/issues/33) · [PR #170](https://github.com/SEARATS/Sounding/pull/170) · [c59de0f](https://github.com/SEARATS/Sounding/commit/c59de0fc10c72c069033827ec1c1ed926abadf89) against [9b7e04e](https://github.com/SEARATS/Sounding/commit/9b7e04ea3ad47933dcdd482011c33ca3b908acf6) · **0.2.28.1**
+
+- One Sea Power launch each on Windows 11 Pro 26300 and Ubuntu 26.04.1 with GE-Proton11-16-x86_64. Both used the Windows x64 player 0.9.3-261116, Unity 6000.0.85f2, BepInEx 5.4.23.2, HarmonyX 2.9.0.0, and Keel 0.9.0. Game scripts SHA-256 `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`.
+- Intro 01 was paused at ×0, Steam had focus, and the Sounding panel stayed closed. Continuous baseline recording used 100 ms control polling, compressed output, and checkpoints off. Transit and Survey contained 980 and 675 samples on Windows, and 258 and 154 on Proton. An independent observer matched all 2,067 eligible frame intervals after the seed. The remaining gaps were at the capture boundaries.
+- Each guest reported 35 successful CLI exits and 27 consecutive live request sequences in one session. The same action controller used independent marks and phases for each recording, validated each output before Finish, and returned the recorder to unowned Idle. Both ZIPs on each guest retained their hashes. All 18 walkthrough commands matched both sets of recorded arguments.
+- SDK 10.0.402 and runtime 10.0.13 produced zero warnings or errors and six XML documents. Windows passed 49 recorder checks. Windows and Ubuntu under WSL both passed nine client groups. The shared-runtime, packaged, and copied CLI suites each passed 12 Windows and 13 Ubuntu groups. Ubuntu covered the directory-link check skipped on Windows. The [reviewed head](https://github.com/SEARATS/Sounding/commit/9cb93687cf47d628e388d5430658d6a5767c9165) added the walkthrough and reproduced all five package hashes.
+- The existing Unity log writer error, limited optional measurements, and unverified Wine D3D12 GPU clock persisted. The run established successful unattended operation. [#34](https://github.com/SEARATS/Sounding/issues/34) owns acknowledgement loss and matched pacing.
+
+| Package file | SHA-256 |
+|---|---|
+| Sounding.dll | `6e82b3f3a80e0d1c75288b9249a136f08e8198728adfa6aae079296f7a25c659` |
+| CLI/Windows/sounding-cli.exe | `1c899f270f836cb3e08467428d7e66a58137edb2eef3a6a4f88cd87014bb77af` |
+| CLI/Linux/sounding-cli | `655bd726ffc77b86bc80c08b15acd5867886335a55bc35b68975329015747066` |
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |

@@ -99,8 +99,10 @@ internal static class HousekeepingFixture
         string slot = Path.Combine(folder, "request.json");
         File.WriteAllText(slot, "{");
         for (int i = 1; i < 900; i++) Tick(i);
-        Check(File.Exists(orphan) && logs.Count == 1 && control.Notice!.Contains("request.json"),
-            "Early cleanup or repeated warnings for a blocked slot.");
+        Check(File.Exists(orphan), "The aged temporary disappeared before the 15-minute pass.");
+        Check(logs.Count == 1, $"Expected one blocked-slot warning before the maintenance pass, got {logs.Count}: {string.Join(" | ", logs)}");
+        Check(control.Notice?.Contains("request.json", StringComparison.Ordinal) == true,
+            $"Expected the blocked-slot notice to identify request.json, got {control.Notice ?? "no notice"}.");
         Tick(900);
         Check(!File.Exists(orphan) && File.ReadAllText(slot) == "{" && control.Attempts == 1,
             "The 15-minute pass missed an orphan, moved a protected file, or rewrote the snapshot.");
