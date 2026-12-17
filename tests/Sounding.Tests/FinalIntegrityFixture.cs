@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Final recording checksum fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify that publication hashes each final payload and streams the checksum inventory.
+//
+// Responsibilities
+//   Detect unexpected inventory entries, accepted payload damage, rereads, and unbounded writes.
+//
+// -----------------------------------------------------------------------------
+
 using System.Security.Cryptography;
 using System.Text;
 using Sounding;
@@ -11,6 +24,7 @@ internal static class FinalIntegrityFixture
         "frames.csv", "memory.csv", "trends.csv", "gpu.csv", "markers.csv", "phases.csv", "manifest.json", Report
     ];
 
+    /// <summary>Verifies independently computed digests and confirms that inventory creation failure preserves the frozen recording.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -44,11 +58,13 @@ internal static class FinalIntegrityFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Formats the independently calculated SHA-256 digest for one payload.</summary>
     private static string Line(string name, byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes)) + "  " + name;
 
     private sealed class RejectInventory : PublicationFiles
     {
         internal bool Reached;
+        /// <summary>Injects a failure when the writer creates the checksum inventory.</summary>
         internal override Stream Create(string path)
         {
             if (Path.GetFileName(path) != Inventory) return base.Create(path);
@@ -57,6 +73,7 @@ internal static class FinalIntegrityFixture
         }
     }
 
+    /// <summary>Checks how damage to required and supplementary files affects verification.</summary>
     private static void CorruptCopies(string root, Dictionary<string, byte[]> originals, string inventory)
     {
         string copy = Path.Combine(root, "copy");
@@ -121,6 +138,7 @@ internal static class FinalIntegrityFixture
         }
     }
 
+    /// <summary>Checks incremental hashing and bounded writes with outputs that have no backing files.</summary>
     private static void Streaming(string root)
     {
         // The originals have no backing files. A reread would fail, and buffering instead
@@ -167,6 +185,7 @@ internal static class FinalIntegrityFixture
     {
         internal readonly MemoryStream InventoryBytes = new();
         internal Counter? Sink;
+        /// <summary>Captures the inventory in memory and checks that the preceding payload sink is closed.</summary>
         internal override Stream Create(string path)
         {
             Check(Sink == null || Sink.Closed, "Opened the next file before closing the prior output.");
@@ -179,21 +198,28 @@ internal static class FinalIntegrityFixture
     {
         internal int Count, Largest;
         internal bool Closed;
+        /// <summary>Counts output bytes and records the largest payload write.</summary>
         public override void Write(ReadOnlySpan<byte> bytes)
         {
             Count += bytes.Length;
             Largest = Math.Max(bytes.Length, Largest);
         }
+        /// <summary>Routes array writes through the same byte and chunk accounting.</summary>
         public override void Write(byte[] bytes, int offset, int count) => Write(bytes.AsSpan(offset, count));
+        /// <summary>Marks the sink closed so the next output can be checked.</summary>
         protected override void Dispose(bool disposing) => Closed = true;
+        /// <summary>Accepts flush calls against the in-memory byte counter.</summary>
         public override void Flush() { }
         public override bool CanWrite => !Closed;
         public override bool CanRead => false;
         public override bool CanSeek => false;
         public override long Length => throw new NotSupportedException();
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <summary>Rejects reads of emitted payload data.</summary>
         public override int Read(byte[] bytes, int offset, int count) => throw new NotSupportedException();
+        /// <summary>Rejects repositioning of the sequential output.</summary>
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        /// <summary>Rejects resizing of the sequential output.</summary>
         public override void SetLength(long length) => throw new NotSupportedException();
     }
 }

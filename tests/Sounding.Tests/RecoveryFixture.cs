@@ -1,3 +1,10 @@
+// Sounding · Recording recovery tests
+//
+// Purpose
+//   Determine which measurements and terminal facts survive a failed or interrupted publication.
+// Responsibilities
+//   Check cutoff precedence, unchanged inputs, explicit retries, and discovery after a child process exits.
+
 using System.Diagnostics;
 using System.Reflection;
 using System.Security.AccessControl;
@@ -13,6 +20,7 @@ internal static class RecoveryFixture
     private static readonly DateTimeOffset Epoch = DateTimeOffset.UnixEpoch;
     private const string Reference = "S0021-C0001";
 
+    /// <summary>Isolates each terminal state, publication refusal, and interruption in its own directory.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -29,10 +37,12 @@ internal static class RecoveryFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Creates a numbered session on a controllable millisecond clock with uncompressed output.</summary>
     private static CaptureSession Session(string root, Func<long> time, Action<string>? warn = null) =>
         new(new SessionClock(time, 1000, Epoch), reserve: () => new SessionAllocation(21, null),
             warn: warn, detect: () => new ScenarioContext(ScenarioKind.MainMenu)) { InstallationRoot = root, Format = CaptureFormat.Uncompressed };
 
+    /// <summary>Polls until pending checkpoint and outcome work settles or the ten-second deadline expires.</summary>
     private static void Drain(CaptureSession session)
     {
         Check(SpinWait.SpinUntil(() =>
@@ -43,10 +53,12 @@ internal static class RecoveryFixture
         session.PollCheckpoints();
     }
 
+    /// <summary>Fingerprints every file so a recovery read that changes the evidence fails the test.</summary>
     private static Dictionary<string, string> Hashes(string root) =>
         Directory.GetFiles(root, "*", SearchOption.AllDirectories).ToDictionary(file => file,
             file => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))));
 
+    /// <summary>Checks when an end time becomes known and how a final, Discard, and confirmed interruption affect recovery.</summary>
     private static void Endings(string root)
     {
         long now = 0;
@@ -111,6 +123,7 @@ internal static class RecoveryFixture
         Console.WriteLine("  Freeze at 1200 s, checkpoint at 1080 s, 120 s missing, then final, Discard, and confirmed interruption.");
     }
 
+    /// <summary>Denies directory creation on Windows and verifies that a retry can publish the same frozen capture.</summary>
     [SupportedOSPlatform("windows")]
     private static void Denial(string root)
     {
@@ -158,6 +171,8 @@ internal static class RecoveryFixture
     private sealed class FailingFiles : PublicationFiles
     {
         internal int Attempts;
+
+        /// <summary>Injects disk exhaustion on the first attempt and permits a later retry.</summary>
         internal override Stream Create(string path)
         {
             if (++Attempts == 1) throw new IOException("Injected disk full", unchecked((int)0x80070070));
@@ -165,6 +180,7 @@ internal static class RecoveryFixture
         }
     }
 
+    /// <summary>Checks primary results and replay when outcome publication fails, including explicit recovery after a failed Stop.</summary>
     private static void Commands(string root, string action)
     {
         long now = 0;
@@ -268,11 +284,13 @@ internal static class RecoveryFixture
 
     private sealed class ExitFiles(string moment) : PublicationFiles
     {
+        /// <summary>Simulates an abrupt exit during staging before the marker table opens.</summary>
         internal override Stream Create(string path)
         {
             if (moment == "stage" && Path.GetFileName(path) == "markers.csv") Environment.Exit(86);
             return base.Create(path);
         }
+        /// <summary>Exits immediately before or after the checkpoint directory becomes visible.</summary>
         internal override void Publish(string partial, string final)
         {
             if (moment == "before") Environment.Exit(86);
@@ -281,6 +299,7 @@ internal static class RecoveryFixture
         }
     }
 
+    /// <summary>Exits the child at a chosen boundary, deliberately leaving sequence 2 absent from published checkpoints.</summary>
     internal static void Interrupt(string root, string moment)
     {
         long now = 0;
@@ -304,6 +323,7 @@ internal static class RecoveryFixture
         throw new InvalidDataException("Interrupt point missed.");
     }
 
+    /// <summary>Requires exit 86 and checks that only a published snapshot contributes measurements, with an unknown tail.</summary>
     private static void InterruptAndReopen(string root, string moment)
     {
         var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };

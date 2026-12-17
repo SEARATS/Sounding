@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Final capability report fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify that final reports preserve historical provider observations through frame rollover.
+//
+// Responsibilities
+//   Detect contradictory or oversized reports, leaked private values, and sampling allocations.
+//
+// -----------------------------------------------------------------------------
+
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -6,6 +19,7 @@ using static WriterFixture;
 
 internal static class FinalCapabilitiesFixture
 {
+    /// <summary>Checks allocation-free provider transitions and unverified providers in empty recordings.</summary>
     internal static void Run()
     {
         var totals = new CheckpointMeasurements();
@@ -34,6 +48,7 @@ internal static class FinalCapabilitiesFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Writes and validates the report against its manifest while checking that the publisher still owns the stream.</summary>
     private static (CaptureManifest Manifest, JsonElement Root, JsonElement Report) Export(string path, FrozenCapture capture)
     {
         var manifest = CaptureManifest.Create(capture, "", null);
@@ -55,9 +70,11 @@ internal static class FinalCapabilitiesFixture
         return (manifest, json.RootElement.Clone(), report!.Value);
     }
 
+    /// <summary>Returns the unique provider with the requested identifier.</summary>
     private static JsonElement Provider(JsonElement report, string id) => report.GetProperty("providers")
         .EnumerateArray().Single(item => item.GetProperty("id").GetString() == id);
 
+    /// <summary>Checks bounded transition history, privacy filtering, and offline rejection of contradictory observations.</summary>
     private static int Rollover(string path)
     {
         int reads = 0, failed = 0, gpu = 0;

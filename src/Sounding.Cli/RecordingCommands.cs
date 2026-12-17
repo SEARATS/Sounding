@@ -117,6 +117,8 @@ internal sealed class RecordingCommands(Func<Installation> discover)
                 token.ThrowIfCancellationRequested();
                 result = RecordingReport.Describe(call, selector, capture, source);
             }
+            // Discovery warnings describe the library. Only findings about the selected
+            // recording enter its validation classification and strict exit decision.
             return result with { Warnings = [.. result.Warnings, .. index.Warnings.Distinct().Select(Warning)] };
         }
         catch (SelectionFailure failure)

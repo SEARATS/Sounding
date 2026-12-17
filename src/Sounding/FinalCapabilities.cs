@@ -22,6 +22,7 @@ namespace Sounding
         internal const int MaximumBytes = 128 * 1024;
 
 #if !SOUNDING_READER
+        /// <summary>Writes the recording’s environment, coverage, and bounded provider histories.</summary>
         internal static void Write(Stream stream, FrozenCapture capture, CaptureManifest manifest)
         {
             var json = new Utf8JsonWriter(stream);
@@ -54,12 +55,14 @@ namespace Sounding
             json.Dispose();
         }
 
+        /// <summary>Writes the named integer or an explicit JSON null.</summary>
         private static void Optional(Utf8JsonWriter json, string key, long? value)
         {
             if (value.HasValue) json.WriteNumber(key, value.Value);
             else json.WriteNull(key);
         }
 
+        /// <summary>Writes the recorded environment and reports how many plugin IDs exceeded the report limit.</summary>
         private static void EnvironmentInfo(Utf8JsonWriter json, CaptureManifest m)
         {
             // CaptureManifest.Create already applied the recording host's privacy filter.
@@ -96,6 +99,7 @@ namespace Sounding
             json.WriteEndObject();
         }
 
+        /// <summary>Describes the recording’s measurement limits, observed time, and losses alongside retained counts.</summary>
         private static void Coverage(Utf8JsonWriter json, FrozenCapture capture)
         {
             json.WriteStartObject("coverage");
@@ -140,14 +144,17 @@ namespace Sounding
         }
 
 #endif
+        /// <summary>Maps a missing reason or known limitation to the report’s provider state.</summary>
         private static string State(Missing reason, string? limitation) =>
             reason == Missing.None ? limitation == null ? "available" : "limited" :
             reason == Missing.Unavailable || reason == Missing.NoSample ? "unverified" : "unavailable";
 
+        /// <summary>Uses the failure reason for an absent reading and any known limitation for an available reading.</summary>
         private static string? Reason(Missing reason, string? limitation) =>
             reason == Missing.None ? limitation : reason.ToString();
 
 #if !SOUNDING_READER
+        /// <summary>Writes cumulative provider counts, the retained transition suffix, and failure totals by reason.</summary>
         private static void Provider(Utf8JsonWriter json, Metric key, CheckpointMeasurements measurements, string? limitation)
         {
             var definition = CounterCatalog.Describe(key);
@@ -199,11 +206,11 @@ namespace Sounding
         }
 #endif
 
+        /// <summary>Reports whether the capability file can be reconciled with its original manifest.</summary>
         internal static bool Validate(string path, CaptureManifest manifest, JsonElement root) =>
             Read(path, manifest, root).HasValue;
 
-        // Called only after the report digest passed. No live catalog, loader, or host
-        // information participates in interpreting historical observations.
+        /// <summary>Reads capability evidence from the directory containing the supplied file path.</summary>
         internal static JsonElement? Read(string path, CaptureManifest manifest, JsonElement root)
         {
             try
@@ -215,6 +222,11 @@ namespace Sounding
                 error is UnauthorizedAccessException) { return null; }
         }
 
+        /// <summary>Returns a detached report if its schema, identity, and recorded evidence agree.</summary>
+        /// <remarks>
+        /// Interpret the report against the stored manifest without consulting the current host or loader.
+        /// Missing, incompatible, or damaged reports return null. The caller controls digest verification.
+        /// </remarks>
         internal static JsonElement? Read(RecordingSource source, CaptureManifest manifest, JsonElement root)
         {
             try
@@ -232,11 +244,13 @@ namespace Sounding
                 error is ArgumentException) { return null; }
         }
 
+        /// <summary>Rejects evidence that conflicts with the manifest or violates the report format.</summary>
         private static void Require(bool valid)
         {
             if (!valid) throw new InvalidDataException("Inconsistent supplementary capability evidence.");
         }
 
+        /// <summary>Checks shared JSON fields for equal scalar values and kinds.</summary>
         private static void Same(JsonElement detail, JsonElement summary, params string[] keys)
         {
             foreach (var key in keys)
@@ -251,6 +265,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Reconciles the environment, coverage, and provider detail with the compact manifest evidence.</summary>
         private static void ValidateReport(JsonElement report, CaptureManifest m, JsonElement root)
         {
             string? schema = report.GetProperty("schema_version").GetString();
@@ -303,6 +318,7 @@ namespace Sounding
             Require(expected.Count == 0);
         }
 
+        /// <summary>Maps a null or the stated limitation to an available reading and checks any missing reason.</summary>
         private static Missing Parse(string? value, string? limitation = null)
         {
             if (value == null || value == limitation) return Missing.None;
@@ -311,6 +327,7 @@ namespace Sounding
             return result;
         }
 
+        /// <summary>Checks the retained transition suffix and failure totals against the provider’s observation range.</summary>
         private static void ValidateHistory(JsonElement detail, JsonElement summary, int capacity, string? limitation)
         {
             long valid = detail.GetProperty("valid").GetInt64(), missing = detail.GetProperty("unavailable").GetInt64();

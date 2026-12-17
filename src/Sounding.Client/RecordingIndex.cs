@@ -41,6 +41,8 @@ internal sealed class StoredCapture
     {
         Parts = group.OrderBy(p => p.Sequence.HasValue).ThenByDescending(p => p.Sequence)
             .ThenByDescending(p => p.Zip).ThenBy(p => p.Path, StringComparer.Ordinal).ToArray();
+        // Readable metadata can identify a damaged preferred final. Keep the selected path
+        // separate so the caller must explicitly request recovery from a checkpoint.
         Identity = Parts.FirstOrDefault(p => p.Problem == null) ?? Preferred;
         var data = Identity;
         Conflict = Parts.Where(p => p.Problem == null).GroupBy(p => p.Sequence).Any(copies =>
@@ -99,11 +101,11 @@ internal sealed class RecordingIndex
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return false; }
     }
 
-    /// <summary>Recognizes publication stages without treating a suffix in an ordinary description as a stage.</summary>
+    /// <summary>Skips dot-prefixed names and names ending in .partial, .tmp, or .partial.zip.</summary>
     private static bool Stage(string name) => name.StartsWith('.') || name.EndsWith(".partial", StringComparison.OrdinalIgnoreCase) ||
         name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".partial.zip", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Indexes one library or the default and historical roots. Never follows links or recurses beyond known layouts.</summary>
+    /// <summary>Indexes an explicit path or scans the requested or known libraries, skipping linked entries during enumeration.</summary>
     internal static RecordingIndex Read(Installation? game, string? root, string? path, CancellationToken token)
     {
         var index = new RecordingIndex();

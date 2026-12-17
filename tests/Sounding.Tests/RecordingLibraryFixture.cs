@@ -1,3 +1,10 @@
+// Sounding · Final recording discovery tests
+//
+// Purpose
+//   Check how a single session listing groups ZIPs and extracted copies.
+// Responsibilities
+//   Detect silent substitution, ambiguous short references, and measurement reads during browsing.
+
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,6 +16,7 @@ internal static class RecordingLibraryFixture
 {
     private const string Reference = "S0071-C0001";
 
+    /// <summary>Exercises mixed historical and current recordings in an isolated library.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -17,6 +25,7 @@ internal static class RecordingLibraryFixture
         Console.WriteLine("PASS mixed recording discovery, ambiguous identities, divergent copies, and explicit directory recovery");
     }
 
+    /// <summary>Compares listing and full recovery as copies diverge, become unreadable, or share a reference.</summary>
     private static void Mixed(string root)
     {
         long now = 0;
@@ -118,6 +127,7 @@ internal static class RecordingLibraryFixture
             "A GUID selection drifted or unrelated outcome evidence applied to an imported recording.");
     }
 
+    /// <summary>Builds an uncompressed 1.x final with empty sample tables and one summary row.</summary>
     internal static string Legacy(string parent, Guid session, int minor = 1)
     {
         string name = Guid.NewGuid().ToString("N");

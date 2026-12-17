@@ -33,6 +33,7 @@ namespace Sounding
         internal FrameRecord? Selected { get; }
         internal CaptureReducer.Pacing Statistics { get; }
 
+        /// <summary>Yields the library’s preferred published copy of each recording in a session.</summary>
         internal static IEnumerable<string> Published(string sessionDirectory)
         {
             if (!Directory.Exists(sessionDirectory)) yield break;
@@ -40,7 +41,7 @@ namespace Sounding
                 if (entry.PreferredPath != null) yield return entry.PreferredPath;
         }
 
-        // Strictness affects acceptance, never the evidence classification.
+        /// <summary>Classifies the original recording and includes warnings from supplementary evidence.</summary>
         internal static RecordingValidity Validate(string path)
         {
             try
@@ -59,8 +60,8 @@ namespace Sounding
             }
         }
 
-        /// <summary>Supplementary data is optional. Resolve it only on explicit review
-        /// or validation, after the original has passed its own independent checks.</summary>
+        /// <summary>Loads a matching annotation book after the original has passed its checks.</summary>
+        /// <remarks>An unusable book produces a warning and leaves the original available for review.</remarks>
         internal AnnotationBook? ReadAnnotations(string path, out string? warning)
         {
             warning = null;
@@ -81,12 +82,17 @@ namespace Sounding
             }
         }
 
-        /// <summary>Reads original observations, optionally checking all digests or accepting a transferred name.</summary>
-        /// <param name="path">Published directory or ZIP.</param>
-        /// <param name="distinguishSchema">Report an unsupported major version separately from damage.</param>
-        /// <param name="transferred">Use manifest identity even if the outer file or folder was renamed.</param>
-        /// <param name="verify">Require the checksum inventory for a modern recording. Disable only for inspection.</param>
-        /// <returns>A self-contained view of the decoded recording.</returns>
+        /// <summary>Decodes the observations from a published recording.</summary>
+        /// <param name="path">The published directory or ZIP. Historical schema 1 requires a directory.</param>
+        /// <param name="distinguishSchema">Report an unsupported major version as <see cref="NotSupportedException"/>.</param>
+        /// <param name="transferred">Allow a renamed copy and take its recording identity from the manifest.</param>
+        /// <param name="verify">Verify the modern checksum inventory and original-file digests. Disable only for inspection.</param>
+        /// <returns>A decoded view that owns its data after the source closes.</returns>
+        /// <remarks>
+        /// Inspection still checks table structure, accounting, and phase relationships. Only a verifying read
+        /// compares modern payloads with the SHA-256 inventory. Historical directories predate that inventory.
+        /// Check <see cref="CapabilityWarning"/> before using the supplementary report.
+        /// </remarks>
         internal static CaptureReader Open(string path, bool distinguishSchema = false, bool transferred = false, bool verify = true)
         {
             try
@@ -125,6 +131,7 @@ namespace Sounding
                     if (version!.Major != 2) Unsupported(version.Major);
                     Require(!root.TryGetProperty("schema_major", out _) && root.GetProperty("kind").GetString() == "final",
                         "Conflicting schema or recording kind.");
+                    // A bad supplementary digest leaves the core evidence readable.
                     bool report = !verify || FinalIntegrity.Verify(source);
                     Manifest = FinalFormat.Read(source, root, version, out var phases);
                     Phases = phases;
@@ -157,6 +164,7 @@ namespace Sounding
             Require(m.Frequency > 0 && m.Origin <= m.Start && m.Start <= m.End, "Invalid clock range.");
             Require(DateTimeOffset.TryParseExact(m.Anchor, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var anchor)
                 && anchor.Offset == TimeSpan.Zero, "Invalid UTC anchor.");
+            // Reconstruct time from the recording’s origin, frequency, and UTC anchor.
             Timebase = new CaptureTimebase(m.Origin, m.Frequency, anchor);
             Require(Timebase.ToMicroseconds(m.Start) == m.StartUs && Timebase.ToMicroseconds(m.End) == m.EndUs,
                 "Inconsistent capture interval.");
@@ -247,6 +255,7 @@ namespace Sounding
             else Read(source, "summary.csv", CaptureTables.Summary, 1, CheckSummary);
         }
 
+        /// <summary>Checks observation order and, for rows with a segment, its inclusive tick limits.</summary>
         private void CheckOrder<T>(IHistoryView<T> rows, Func<T, long> time, Func<T, CaptureSegment?> owner) where T : struct
         {
             long previous = Manifest.Start;
@@ -261,11 +270,13 @@ namespace Sounding
             }
         }
 
+        /// <summary>Rejects an original that violates a recording invariant.</summary>
         private static void Require(bool ok, string message)
         {
             if (!ok) throw new InvalidDataException(message);
         }
 
+        /// <summary>Decodes a bounded table and checks that its rows match the declared count.</summary>
         private IHistoryView<T> Read<T>(RecordingSource source, string name, string header, int capacity, Func<CaptureCsv, T> decode) where T : struct
         {
             // File names and limits come from the reader, never a manifest path.
@@ -288,10 +299,12 @@ namespace Sounding
             return rows;
         }
 
+        /// <summary>Resolves the row’s segment against the validated manifest.</summary>
         private CaptureSegment Segment(CaptureCsv row) =>
             segments.TryGetValue(row.Long("segment"), out var segment) ? segment :
                 throw new InvalidDataException("Unknown segment.");
 
+        /// <summary>Returns original ticks after checking the interval and the derived origin-relative microseconds.</summary>
         private long Ticks(CaptureCsv row, string ticks, string us)
         {
             long time = row.Long(ticks);
@@ -300,6 +313,7 @@ namespace Sounding
             return time;
         }
 
+        /// <summary>Restores a frame and checks its segment bounds and derived hitch flag.</summary>
         private FrameRecord Frame(CaptureCsv row)
         {
             var segment = Segment(row);
@@ -317,6 +331,7 @@ namespace Sounding
             return new FrameRecord(segment, row.Long("frame_id"), start, end, hitch, mission, counters);
         }
 
+        /// <summary>Restores a timestamped memory observation and its per-counter availability.</summary>
         private MemorySample Sample(CaptureCsv row) =>
             new MemorySample(Segment(row), Ticks(row, "ticks", "time_us"), new MemoryCounters(
                 row.Counter("gc_used", "gc_used_reason"), row.Counter("gc_reserved", "gc_reserved_reason"),
@@ -325,6 +340,7 @@ namespace Sounding
                 row.Counter("collections", "collections_reason"), row.Counter("private_bytes", "private_reason"),
                 row.Counter("working_set", "working_set_reason")));
 
+        /// <summary>Restores a segment-relative minute bucket and checks its displayed times and aggregate bounds.</summary>
         private TrendBucket Trend(CaptureCsv row)
         {
             var trend = new TrendBucket
@@ -345,6 +361,7 @@ namespace Sounding
             return trend;
         }
 
+        /// <summary>Checks the historical summary against statistics recomputed from retained frames.</summary>
         private bool CheckSummary(CaptureCsv row)
         {
             ulong? Rank(string field) => row[field].Length == 0 ? (ulong?)null : row.Unsigned(field);

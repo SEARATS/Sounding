@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Final recording format fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify that final exports preserve identity and cumulative measurements across checkpoint publication.
+//
+// Responsibilities
+//   Detect classification errors, lost Unicode or coverage evidence, and file changes during verification.
+//
+// -----------------------------------------------------------------------------
+
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Sounding;
@@ -5,6 +18,7 @@ using static WriterFixture;
 
 internal static class FinalFormatFixture
 {
+    /// <summary>Exercises checkpoint-to-final consistency and validation against damaged directory copies.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -19,6 +33,7 @@ internal static class FinalFormatFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Checks shared metadata, final coverage, and recovery's estimate of the span after the last checkpoint.</summary>
     private static void Shared(string root)
     {
         long now = 0;
@@ -86,6 +101,7 @@ internal static class FinalFormatFixture
             saved.Outcome == "completed", "Final did not establish the known end.");
     }
 
+    /// <summary>Verifies validity classifications and confirms that validation preserves each copy and the source.</summary>
     private static void Damage(string root, string path)
     {
         var originals = Directory.GetFiles(path).ToDictionary(p => Path.GetFileName(p)!, File.ReadAllBytes);

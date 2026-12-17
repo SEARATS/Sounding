@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Checkpoint snapshot fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify that a sealed snapshot owns its evidence through recorder mutation, release, and reuse.
+//
+// Responsibilities
+//   Detect changes to deferred serialization, lost cumulative measurements, and misordered retained markers.
+//
+// -----------------------------------------------------------------------------
+
 using System.Text;
 using System.Text.Json;
 using Sounding;
@@ -7,6 +20,7 @@ internal static class CheckpointSnapshotFixture
 {
     private const long Start = 1_000;
 
+    /// <summary>Seals and writes snapshots across history rollover and a protected tail, then compares repeated serialization.</summary>
     internal static void Run()
     {
         long now = 100;
@@ -127,6 +141,7 @@ internal static class CheckpointSnapshotFixture
         Console.WriteLine("PASS immutable checkpoint cutoffs, rollover, overrides, cumulative statistics, and protected Tail");
     }
 
+    /// <summary>Collects the three snapshot files in memory and checks that serialization leaves publisher streams open.</summary>
     private static Dictionary<string, byte[]> Write(CheckpointSnapshot snapshot)
     {
         var files = new Dictionary<string, byte[]>();
@@ -142,9 +157,11 @@ internal static class CheckpointSnapshotFixture
         return files;
     }
 
+    /// <summary>Decodes the named payload as UTF-8 and returns its nonempty CRLF-delimited lines.</summary>
     private static string[] Lines(Dictionary<string, byte[]> files, string name) =>
         new UTF8Encoding(false, true).GetString(files[name]).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
 
+    /// <summary>Checks that an unobserved snapshot emits headers and empty measurement fields.</summary>
     private static void Empty(Dictionary<string, byte[]> files)
     {
         using var doc = JsonDocument.Parse(files["manifest.json"]);
@@ -157,6 +174,7 @@ internal static class CheckpointSnapshotFixture
             "An empty snapshot claimed measurements or included a later heartbeat.");
     }
 
+    /// <summary>Checks the earlier snapshot's identity and coverage after the original recorder has been replaced.</summary>
     private static void Earlier(Dictionary<string, byte[]> files, Guid owner, Guid target)
     {
         using var doc = JsonDocument.Parse(files["manifest.json"]);
@@ -188,6 +206,7 @@ internal static class CheckpointSnapshotFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Checks bounded retained rows, lifetime counters, capability evidence, and ordering at an equal tick.</summary>
     private static void Rollover(Dictionary<string, byte[]> files, Bookmark bookmark, Guid owner)
     {
         using var doc = JsonDocument.Parse(files["manifest.json"]);

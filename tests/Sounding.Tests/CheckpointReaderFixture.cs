@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Checkpoint reopen fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify that an isolated published checkpoint can be recovered without access to the live recorder or related files.
+//
+// Responsibilities
+//   Detect damaged inventories, inconsistent rows or metadata, and changes to the original evidence during recovery.
+//
+// -----------------------------------------------------------------------------
+
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,6 +22,7 @@ internal static class CheckpointReaderFixture
 {
     private static readonly string[] Payload = { "manifest.json", "markers.csv", "phases.csv" };
 
+    /// <summary>Exercises offline checkpoint recovery in a disposable directory.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -17,6 +31,7 @@ internal static class CheckpointReaderFixture
         Console.WriteLine("PASS isolated checkpoint recovery, rollover, compatible additions, and corruption checks");
     }
 
+    /// <summary>Reopens empty, populated, and wrapped snapshots from independent directories after releasing the live recorder.</summary>
     private static void Recover(string root)
     {
         long now = -2_500;
@@ -109,6 +124,7 @@ internal static class CheckpointReaderFixture
         }
     }
 
+    /// <summary>Writes an independent SHA-256 inventory so validation can exercise deliberate structural changes.</summary>
     private static void Digests(string folder)
     {
         var list = new StringBuilder();
@@ -120,6 +136,7 @@ internal static class CheckpointReaderFixture
         File.WriteAllText(Path.Combine(folder, "checksums.sha256"), list.ToString());
     }
 
+    /// <summary>Exercises required-file loss, digest mismatch, structural inconsistencies, and compatible additions.</summary>
     private static void Damage(string folder)
     {
         string sha = Path.Combine(folder, "checksums.sha256");

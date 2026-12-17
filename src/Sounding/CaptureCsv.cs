@@ -1,3 +1,10 @@
+// Sounding · CSV capture decoding
+//
+// Purpose
+//   Decode the one-record-per-line CSV used by stored observations.
+// Responsibilities
+//   Resolve compatible headers and enforce the field encodings used by the capture reader.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -6,8 +13,6 @@ using System.Text;
 
 namespace Sounding
 {
-    // Schema 1 writes one physical line per record and disallows line breaks in labels.
-    // Resolve by name so later minor versions can add or reorder columns.
     internal sealed class CaptureCsv
     {
         private readonly Dictionary<string, int> columns = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -15,6 +20,7 @@ namespace Sounding
         private readonly StringBuilder quoted = new StringBuilder();
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
+        /// <summary>Requires the known columns and indexes all names so compatible versions can reorder or add fields.</summary>
         internal CaptureCsv(string? header, string required)
         {
             Split(header ?? throw new InvalidDataException("Missing CSV header."));
@@ -25,12 +31,14 @@ namespace Sounding
                 if (!columns.ContainsKey(name)) throw new InvalidDataException("Missing column " + name);
         }
 
+        /// <summary>Loads one record and requires the same field count as the header.</summary>
         internal void Read(string line)
         {
             Split(line);
             if (cells.Count != columns.Count) throw new InvalidDataException("Wrong number of fields.");
         }
 
+        /// <summary>Decodes one physical line, including empty fields and doubled quotes.</summary>
         private void Split(string line)
         {
             cells.Clear();
@@ -64,10 +72,14 @@ namespace Sounding
         }
 
         internal string this[string name] => cells[columns[name]];
+        /// <summary>Parses an invariant signed integer with no surrounding whitespace.</summary>
         internal long Long(string name) => long.Parse(this[name], NumberStyles.AllowLeadingSign, Invariant);
+        /// <summary>Parses an invariant unsigned integer with no surrounding whitespace.</summary>
         internal ulong Unsigned(string name) => ulong.Parse(this[name], NumberStyles.None, Invariant);
+        /// <summary>Reads a signed integer or treats an empty field as missing.</summary>
         internal long? Optional(string name) => this[name].Length == 0 ? (long?)null : Long(name);
 
+        /// <summary>Reads a finite invariant number or treats an empty field as missing.</summary>
         internal double? Real(string name)
         {
             if (this[name].Length == 0) return null;
@@ -76,10 +88,12 @@ namespace Sounding
             return d;
         }
 
+        /// <summary>Requires an exact declared enum name, including case.</summary>
         internal T Token<T>(string name) where T : struct, Enum =>
             Enum.TryParse<T>(this[name], out var value) && Enum.IsDefined(typeof(T), value) && value.ToString() == this[name]
                 ? value : throw new InvalidDataException("Unknown " + name);
 
+        /// <summary>Requires either a nonnegative reading or an explicit reason for a missing value.</summary>
         internal CounterValue Counter(string name, string reason)
         {
             long? value = Optional(name);
