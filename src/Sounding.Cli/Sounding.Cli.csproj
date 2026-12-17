@@ -1,0 +1,22 @@
+<!--
+  Sounding · Standalone command line
+
+  Purpose
+    Run against Sounding.Client on Windows and native Linux without game assemblies.
+  Responsibilities
+    Name the executable, share the product version, and expose internals only to the fixtures.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>sounding-cli</AssemblyName>
+    <RootNamespace>Sounding.Cli</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sounding.Client/Sounding.Client.csproj" />
+    <InternalsVisibleTo Include="Sounding.Cli.Tests" />
+  </ItemGroup>
+</Project>

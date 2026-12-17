@@ -2,7 +2,7 @@
   Sounding · Development solution
 
   Purpose
-    Build the plugin, independent client, and offline checks together.
+    Build the plugin, independent client, CLI, and offline checks together.
   Responsibilities
     Group product projects under src and fixture runners under tests.
 -->
@@ -10,9 +10,11 @@
   <Folder Name="/src/">
     <Project Path="src/Sounding/Sounding.csproj" />
     <Project Path="src/Sounding.Client/Sounding.Client.csproj" />
+    <Project Path="src/Sounding.Cli/Sounding.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Sounding.Tests/Sounding.Tests.csproj" />
     <Project Path="tests/Sounding.Client.Tests/Sounding.Client.Tests.csproj" />
+    <Project Path="tests/Sounding.Cli.Tests/Sounding.Cli.Tests.csproj" />
   </Folder>
 </Solution>
