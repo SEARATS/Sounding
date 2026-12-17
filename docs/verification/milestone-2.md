@@ -216,3 +216,16 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 - **Checks.** Windows SDK 10.0.402 built both revisions without warnings or errors. Four XML outputs parsed. All 49 recorder checks and eight client groups passed. Ubuntu under WSL repeated the eight groups and covered link creation skipped on Windows. Documentation alone added no runtime work. No retail run was needed.
 - **Artifacts.** The three Workshop files matched the baseline byte for byte. Sounding.dll SHA-256 was `7a8dc4d8069a8391f76ae56ef9fa680ef87e0f0468d3635475315da41cc465ae`. Sounding.Client.dll SHA-256 was `f3302dc6b182d57ff3a94d99399302814434f107526f4956d2ef872727cd24d2` at the tested path. Client assembly bytes varied by build directory. Method bodies matched.
 - **Follow-up.** The [register](planned-tests.md#recording-and-integration) assigns three reproduced baseline findings to [#107](https://github.com/SEARATS/Sounding/issues/107) for Cancel replay, [#108](https://github.com/SEARATS/Sounding/issues/108) for stale handshakes, and [#110](https://github.com/SEARATS/Sounding/issues/110) for backticks in paths.
+
+## CLI foundations and offline discovery
+
+[Task #106](https://github.com/SEARATS/Sounding/issues/106) · [PR #158 and evidence](https://github.com/SEARATS/Sounding/pull/158) · [81a2e0f](https://github.com/SEARATS/Sounding/commit/81a2e0fe3b212d5f3c16f585d3586575d36713de) · Build `0.2.20.2`
+
+- Windows 11 Pro and native Ubuntu 26.04.1 passed the copied standalone Help checks with the game stopped. Windows and Ubuntu under WSL also passed the framework-dependent and standalone suites. The corrected candidate preserved SIGINT (2) and SIGQUIT (3), returned 16 on failed Help output, and preserved established outcomes on failed reports. Controlled commands covered confirmation, interruption, diagnostics, JSON, and precedence.
+- Windows SDK 10.0.402 built six projects with no warnings or errors. All 49 recorder checks and eight client groups passed. WSL covered directory links skipped on Windows. The committed rebuild matched the deployed executables and three Workshop files. Live observation follows in [#107](https://github.com/SEARATS/Sounding/issues/107).
+
+| Artifact | SHA-256 |
+|---|---|
+| Windows x64 CLI | `ffdecb2454936dbf127871f191711743ad34828b837a452446a6773bc46b8e42` |
+| Linux x64 CLI | `9cebafdbab8113a192aaaf33b06a61e4a9a43d7a4c23d9f85bf86886347c2b67` |
+| Sounding.dll | `237015f89c187f0b0deb3ec40a108e8ca571be086222f6cce57cdd7d7d4459e6` |

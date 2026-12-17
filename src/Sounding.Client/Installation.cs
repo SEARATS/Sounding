@@ -26,6 +26,32 @@ public sealed class Installation
     public long BytesRead => Interlocked.Read(ref readBytes);
     public long BytesWritten => Interlocked.Read(ref writtenBytes);
 
+    /// <summary>Reads the assembly identity of the local StreamingAssets package without loading the plugin.</summary>
+    /// <returns>The Sounding assembly version, or null when this installation has no identifiable local package.
+    /// This cannot establish which mod is enabled or running.</returns>
+    /// <exception cref="ClientException">The package path is unsafe or the metadata cannot be read.</exception>
+    public Version? LocalPackageVersion()
+    {
+        try
+        {
+            var path = GameDirectory;
+            foreach (var folder in new[] { "Sea Power_Data", "StreamingAssets", "Sounding" })
+            {
+                path = Path.Combine(path, folder);
+                if (!Paths.Check(path, directory: true)) return null;
+            }
+            path = Path.Combine(path, "Sounding.dll");
+            if (!Paths.Check(path)) return null;
+            var name = System.Reflection.AssemblyName.GetAssemblyName(path);
+            return name.Name == "Sounding" ? name.Version : null;
+        }
+        catch (BadImageFormatException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw ClientException.FromFile(e);
+        }
+    }
+
     /// <summary>Accounts for client file reads separately from Steam discovery and directory enumeration.</summary>
     internal void RecordRead(int count) => Interlocked.Add(ref readBytes, count);
 

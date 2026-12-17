@@ -74,7 +74,7 @@ internal static class Wire
         Require(temporary ? session == "TMP-" + snapshot.SessionId.ToString("N")[..12].ToUpperInvariant() :
             session == null || session.StartsWith('S') && Number(session[1..]));
         bool idle = snapshot.State == "idle";
-        Require(data.GetProperty("can_arm").GetBoolean() == idle &&
+        Require((!data.GetProperty("can_arm").GetBoolean() || idle) &&
             data.GetProperty("recording").GetBoolean() == (snapshot.State is "armed" or "tail"));
         if (idle)
             Require(snapshot.CaptureId == null && capture == null && snapshot.Owner == null && snapshot.ControllerId == null);
