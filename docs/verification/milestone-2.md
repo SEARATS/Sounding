@@ -366,3 +366,17 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | Sounding.dll | `64d81e8affe3f142cf3387dec5fbbd2ba2a5df483cfa5493c5bf5c91cf4f7a12` |
 | Windows x64 CLI | `de70b01b0024ed13c3dfa18283dbe0f1b572640859a6a7b571b812f0e8beb0e2` |
 | Linux x64 CLI | `124ba492df5f1f9e6a20fe220024f56ea04f7b6a6efe3f6cd3c5fe0a257101f9` |
+
+## Recorder and UI documentation
+
+[#152](https://github.com/SEARATS/Sounding/issues/152) · [PR #169](https://github.com/SEARATS/Sounding/pull/169) · [1cebdb6](https://github.com/SEARATS/Sounding/commit/1cebdb6e81fd2a949b7be02ea18c881bed87dfe0) against [172e4a7](https://github.com/SEARATS/Sounding/commit/172e4a7fd2a690daea0bf2c796d29f789bab672b) · **0.2.27.11**
+
+- All 10,551 compiled method bodies and 271 shared plugin and client XML entries matched. Comment headers in six embedded XAML views changed the plugin hash. Restoring the original views reproduced the baseline hash. Both executables, the metadata, and the license were byte-identical to the [preceding build](#run-snapshot-loss-after-start).
+- Offline verification with SDK 10.0.402 and .NET 10.0.13 produced zero warnings or errors. Six XML files parsed, and 1,110 relative links and 116 issue targets passed. Windows passed 49 recorder checks. Windows and Ubuntu under WSL each passed nine client groups. Ubuntu covered directory links skipped on Windows.
+- The packaged and copied executables passed 12 Windows and 13 Ubuntu CLI groups each. The shared-runtime suite passed 13 groups on Ubuntu. Its first Windows run stopped on a sharing violation opening `request.json` in the simulated peer. An isolated rerun of the same assembly passed all 12 groups. Contention can recur. This pass did not retest retail behavior.
+
+| Artifact | SHA-256 |
+|---|---|
+| Sounding.dll | `0ec0b2db05ae3e7dda292eea896c985c0869d93d1c10deb0faf45ba621732836` |
+| Windows x64 CLI | `de70b01b0024ed13c3dfa18283dbe0f1b572640859a6a7b571b812f0e8beb0e2` |
+| Linux x64 CLI | `124ba492df5f1f9e6a20fe220024f56ea04f7b6a6efe3f6cd3c5fe0a257101f9` |
