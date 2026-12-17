@@ -84,7 +84,7 @@ Keep any matching `.outcome.json` beside the recording. It can explain a cancell
 
 ### Publish recorder state
 
-**Controlled verification only.** Enabling this setting allows tools with access to the installation to send recorder commands. Leave it off for ordinary play. [Recovery](integrators.md#recover-a-mutation) is available to protocol testers. The [.NET client](integrators.md#read-a-session-from-net) supports queries and recovery. The standalone CLI currently provides offline help. External Control defaults to off. To enable it, close Sea Power and set the following in `BepInEx/config/dev.sewerlabs.sounding.cfg` before the next launch.
+**Controlled verification only.** Enabling this setting allows tools with access to the installation to send recorder commands. Leave it off for ordinary play. [Recovery](integrators.md#recover-a-mutation) is available to protocol testers. The [.NET client](integrators.md#read-a-session-from-net) supports queries and recovery. The [standalone CLI](#cli-reference) also supports inspection, waits, and recovery. External Control defaults to off. To enable it, close Sea Power and set the following in `BepInEx/config/dev.sewerlabs.sounding.cfg` before the next launch.
 
 ```ini
 [ExternalControl]
@@ -172,11 +172,21 @@ Review the text for private details before sharing. Keep the optional file, such
 
 ## CLI reference
 
-Manual recording needs no CLI. The [development executable](../building.md#build-and-test-the-standalone-cli) works offline. Run `sounding-cli` to see what is installed, `sounding-cli help help` to learn the syntax, or `sounding-cli help --json` for machine-readable discovery. Only Help is available so far.
+Manual recording needs no CLI. The [development executable](../building.md#build-and-test-the-standalone-cli) works offline. Run `sounding-cli` to see what is installed, `sounding-cli help help` to learn the syntax, or `sounding-cli help --json` for machine-readable discovery. For controlled tests, use the following commands with the same installation. They leave ownership with the in-game user or the controller that started the recording.
 
-**Planned for M2.** The package layout, live commands, and recording examples below describe the complete CLI. Run `CLI\Windows\sounding-cli.exe` from the mod folder on Windows or `./CLI/Linux/sounding-cli` natively on Linux. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
+| Command | What to expect |
+|---|---|
+| `sounding-cli status` | The last published observation, its time, and its age. An old observation can be normal while the state stays the same. Add `--live` to check that the recorder responds. |
+| `sounding-cli capabilities --verbose` | The evidence available for this build and its measurements. Use `--live` during a recording for current provider details. Without a snapshot, this command can still identify a local plugin or describe the client alone. |
+| `sounding-cli wait` | Check for readiness immediately, then wait up to 30 seconds. Select `--for ready`, `idle`, `startable`, `recording`, `frozen`, `exported`, or `checkpoint`. A matching condition needs a live reply. |
+| `sounding-cli wait --for frozen --capture S42-C3 --timeout 900` | Wait up to 15 minutes for that capture. You can also use `--session S42 --capture C3` or full GUIDs. Restart, cancellation, or replacement ends the wait for the original target. Ctrl+C stops waiting and leaves the recording alone. |
+| `sounding-cli recover` | Check the default controller’s one pending operation. Choose a named workflow with `--controller benchmark`. If several requests remain, select one listed GUID with `--request`. Use `--timeout` to bound recovery in seconds. |
 
-For a temporary session, add `--sounding-external-control` to the game’s launch options. For subsequent launches, set `Enabled = true` under `[ExternalControl]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. The disable flag `--sounding-no-external-control` wins if both flags are present. Remove temporary flags when done. Use `doctor`, then `status --live` to verify the running game.
+Add `--verbose` for identifiers and diagnostics or `--json` for [structured results](integrators.md#verify-a-running-session). If Recover reports work in progress or an unknown outcome, keep the pending record and try recovery again. Repeating the action may duplicate work.
+
+**Planned for M2.** The following package layout and command table describe the complete CLI. Recording commands, diagnostics, and historical inspection are still planned. Run `CLI\Windows\sounding-cli.exe` from the mod folder on Windows or `./CLI/Linux/sounding-cli` natively on Linux. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
+
+For a temporary session, add `--sounding-external-control` to the game’s launch options. For subsequent launches, set `Enabled = true` under `[ExternalControl]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. The disable flag `--sounding-no-external-control` wins if both flags are present. Remove temporary flags when done. Use `status --live` to verify the running game. The planned `doctor` command will help diagnose startup problems.
 
 | After `sounding-cli` | Use it to… |
 |---|---|

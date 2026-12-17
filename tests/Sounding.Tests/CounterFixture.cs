@@ -1,7 +1,18 @@
+// Sounding · Counter and inspection fixture
+//
+// Purpose
+//   Check provider evidence through sampling, observation, and cutoff.
+// Responsibilities
+//   Preserve zero values and failure reasons, count reads, and measure warmed allocations.
+// Design references
+//   Sections 30 and 146 of the development specification.
+
+using System.Text.Json;
 using Sounding;
 
 internal static class CounterFixture
 {
+    /// <summary>Counts samples, disabled sources, failed reads, and observer work on one capture.</summary>
     internal static void Run()
     {
         static void Require(bool condition, string message)
@@ -26,10 +37,10 @@ internal static class CounterFixture
 
         RecorderFixture.Run();
         long now = 0;
-        int draws = 0, privateReads = 0, memory = 0, graphics = 0;
+        int draws = 0, batches = 0, privateReads = 0, memory = 0, graphics = 0, starts = 0;
         var set = new CounterSet();
         set.Bind(Metric.DrawCalls, () => ++draws > 1 ? throw new IOException() : new CounterValue(3));
-        set.Bind(Metric.Batches, () => new CounterValue(0L));
+        set.Bind(Metric.Batches, () => { batches++; return new CounterValue(0L); });
         set.Bind(Metric.Gpu, () => new CounterValue(now <= 20 ? 0L : 1500000L));
         set.Bind(Metric.GcUsed, () => new CounterValue(++memory));
         set.Bind(Metric.Graphics, () => ++graphics > 1 ? throw new InvalidOperationException() : new CounterValue(123));
@@ -39,6 +50,7 @@ internal static class CounterFixture
         CaptureSampling? source = null;
         using var session = new CaptureSession(new SessionClock(() => now, 1000, DateTimeOffset.UnixEpoch), s =>
         {
+            starts++;
             source = s;
             s.Counters = set;
         });
@@ -70,6 +82,21 @@ internal static class CounterFixture
             history.Memory[1].Counters.WorkingSet.Reason == Missing.UnverifiedPlatform &&
             history.Memory[1].Counters.Graphics.Reason == Missing.ReadFailed && history.Memory[2].ManagedUsedBytes == 3,
             "1 Hz counter errors suppressed healthy data or appeared as zero.");
+        var readings = (draws, batches, privateReads, memory, graphics);
+        var id = session.CaptureId;
+        for (int i = 0; i < 10; i++)
+        {
+            var observation = new ControlSnapshot(session, 1);
+            using var doc = JsonDocument.Parse(observation.Encode(new ControlSettings(true, []), "0.9.0", "game", "engine"));
+            var providers = doc.RootElement.GetProperty("capabilities").GetProperty("providers");
+            Require(providers[(int)Metric.Batches].GetProperty("state").GetString() == "available" &&
+                providers[(int)Metric.DrawCalls].GetProperty("reason").GetString() == "ReadFailed" &&
+                providers[(int)Metric.WorkingSet].GetProperty("state").GetString() == "unverified",
+                "Snapshot lost zero, failed, or unverified readings.");
+        }
+        Require(readings == (draws, batches, privateReads, memory, graphics) && session.CaptureId == id && starts == 1,
+            "Inspection changed sampling or capture identity.");
+        Console.WriteLine("  Ten inspections preserved one capture, valid zero, and failed counters with zero extra reads.");
         long bytes = MeasurePulseAllocations();
         session.Stop();
         for (int i = 0; i < 10000; i++) Pulse();

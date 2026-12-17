@@ -44,6 +44,26 @@ public sealed partial class ControlClient
     public static ControlClient Open(Installation installation, string controllerName = "default") =>
         Open(installation, controllerName, TimeProvider.System, Task.Delay);
 
+    /// <summary>Looks for an existing workflow without creating or replacing its identity.</summary>
+    /// <param name="installation">Installation shared with the player.</param>
+    /// <param name="controllerName">The exact portable name used by <see cref="Open(Installation,string)"/>.</param>
+    /// <returns>The stored controller, or null when its directory is absent.</returns>
+    /// <exception cref="ClientException">The identity is missing from an existing directory, unsafe, or unreadable.</exception>
+    public static ControlClient? OpenExisting(Installation installation, string controllerName = "default")
+    {
+        ArgumentNullException.ThrowIfNull(installation);
+        try
+        {
+            return new ControlClient(new ControllerStore(installation, controllerName, create: false),
+                TimeProvider.System, Task.Delay);
+        }
+        catch (DirectoryNotFoundException) { return null; }
+        catch (Exception e) when (Malformed(e) || e is IOException or UnauthorizedAccessException)
+        {
+            throw ControllerStore.Failure(e);
+        }
+    }
+
     /// <summary>Runs the persistent path against a controlled clock and peer in offline fixtures.</summary>
     internal static ControlClient Open(Installation installation, string controllerName, TimeProvider clock,
         Func<TimeSpan, CancellationToken, Task> delay)
@@ -102,6 +122,27 @@ public sealed partial class ControlClient
     /// <exception cref="OperationCanceledException">The caller cancelled the read.</exception>
     public Task<SessionSnapshot> ReadSnapshotAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(clock.GetTimestamp(), SlotWait, cancellationToken);
+
+    /// <summary>Reads a single snapshot generation without waiting for startup or publishing a request.</summary>
+    /// <returns>The validated, possibly stale observation, or null if no snapshot exists.</returns>
+    /// <remarks>For callers that already own a polling deadline. No sharing retries or controller writes.</remarks>
+    /// <exception cref="ClientException">The file is inaccessible, malformed, or incompatible.</exception>
+    public SessionSnapshot? ReadSnapshotOnce()
+    {
+        try
+        {
+            var bytes = files.Read(files.SessionPath);
+            return bytes == null ? null : Wire.Session(Wire.Parse(bytes));
+        }
+        catch (Exception e) when (Malformed(e))
+        {
+            throw new ClientException("invalid_session_data", "Invalid session snapshot.", e);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw ClientException.FromFile(e);
+        }
+    }
 
     /// <summary>Requests a current observation from the selected session without changing recorder ownership.</summary>
     /// <param name="target">The snapshot selecting the session. A restart never redirects this request.</param>

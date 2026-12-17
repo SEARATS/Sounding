@@ -43,6 +43,10 @@ public sealed class Exchange
     /// <summary>The validated response, including diagnostics and command data, or null without a match.</summary>
     public JsonElement? Response { get; }
     public bool Verified => Response.HasValue;
+    /// <summary>One validated live observation for a successful Status or Capabilities exchange.</summary>
+    public SessionSnapshot? Observation => Outcome == "succeeded" && Response is JsonElement reply &&
+        Request.Payload.GetProperty("command").GetString() is "status" or "capabilities"
+        ? new SessionSnapshot(reply.GetProperty("result")) : null;
     public ClientException? LocalDiagnostic { get; }
 
     /// <summary>Keeps local errors separate from any confirmed recorder outcome.</summary>

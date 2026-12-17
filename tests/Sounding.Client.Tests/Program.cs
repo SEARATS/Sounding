@@ -23,6 +23,11 @@ internal static class Program
     /// <summary>Dispatches opt-in process and retail checks separately from the default offline suite.</summary>
     private static async Task RunAsync(string[] args)
     {
+        if (args is ["--verify-inspection", var rootPath, var playerPath, var cli])
+        {
+            await RetailInspectionFixture.RunAsync(rootPath, playerPath, cli);
+            return;
+        }
         if (args is ["--verify-recovery" or "--verify-restart", var steamRoot, var activeGame])
         {
             await RetailRecoveryFixture.RunAsync(steamRoot, activeGame, args[0] == "--verify-restart");

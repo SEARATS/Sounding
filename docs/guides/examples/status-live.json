@@ -1,0 +1,279 @@
+{
+  "schema_version": "1.0",
+  "command": "status",
+  "outcome": "succeeded",
+  "exit_code": 0,
+  "reason_code": null,
+  "message": "Live response",
+  "guidance": null,
+  "recovery_required": false,
+  "warnings": [],
+  "errors": [],
+  "result": {
+    "availability": "responsive",
+    "client_version": "0.2.21.3",
+    "sounding_version": "0.2.21.3",
+    "protocol_version": "1.0",
+    "observation_age_seconds": 0.053,
+    "ready": true,
+    "external_control_enabled": true,
+    "configuration": {
+      "saved_enabled": true,
+      "launch_override": null,
+      "poll_interval_ms": 100,
+      "readiness_reason": null,
+      "temporary_numbering": false,
+      "can_arm": true,
+      "recording": false,
+      "mode": null,
+      "preset": null
+    },
+    "recorder": {
+      "recorder_state": "idle",
+      "state_revision": 1,
+      "observed_at": "2026-12-16T19:34:00.1337624-06:00",
+      "source": "live_response",
+      "session_guid": "88384faf-9817-4e50-acf7-d362f6c3212a",
+      "session_ref": null,
+      "session_name": null,
+      "capture_guid": null,
+      "capture_ref": null,
+      "capture_name": null
+    },
+    "requests": [
+      {
+        "command": "status",
+        "request_guid": "78be9763-4466-47d0-be37-1ad5ab24d02f",
+        "session_guid": "88384faf-9817-4e50-acf7-d362f6c3212a",
+        "controller_guid": "2104db17-89b4-4b35-a4e8-030d84c00da2",
+        "sequence": 1,
+        "capture_guid": null
+      }
+    ],
+    "capabilities": {
+      "keel_version": "0.9.0",
+      "game_version": "0.9.3-261116",
+      "unity_version": "6000.0.85f2",
+      "capture_schema": "2.0",
+      "checkpoint_schema": "2.0",
+      "annotation_schema": "1.0",
+      "manual_control": true,
+      "manual_mode": "freeze_on_hitch",
+      "graphics_api": null,
+      "compatibility": null,
+      "scripts_sha256": null,
+      "preset": "baseline",
+      "external_mode": "continuous",
+      "controlled_verification_only": true,
+      "measurement_state": "unverified",
+      "measurement_reason": "no_frame_observed",
+      "measurement": "frame_interval",
+      "phase_capacity": 256,
+      "phase_depth_limit": 8,
+      "frame_capacity": 4096,
+      "bookmark_capacity": 512,
+      "automatic_event_capacity": 512,
+      "checkpoint_min_seconds": 30,
+      "checkpoint_max_count": 480,
+      "commands": [
+        "start",
+        "mark",
+        "freeze",
+        "stop",
+        "finish",
+        "cancel",
+        "discard",
+        "export",
+        "status",
+        "capabilities",
+        "recover"
+      ],
+      "providers": [
+        {
+          "id": "MainThread",
+          "source": "Unity ProfilerRecorder",
+          "name": "CPU Main Thread Frame Time",
+          "unit": "ns",
+          "cadence": "frame",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "RenderThread",
+          "source": "Unity ProfilerRecorder",
+          "name": "CPU Render Thread Frame Time",
+          "unit": "ns",
+          "cadence": "frame",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "Gpu",
+          "source": "Unity ProfilerRecorder",
+          "name": "GPU Frame Time",
+          "unit": "ns",
+          "cadence": "frame",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "DrawCalls",
+          "source": "Unity ProfilerRecorder",
+          "name": "Draw Calls Count",
+          "unit": "count",
+          "cadence": "frame",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "Batches",
+          "source": "Unity ProfilerRecorder",
+          "name": "Batches Count",
+          "unit": "count",
+          "cadence": "frame",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "Triangles",
+          "source": "Unity ProfilerRecorder",
+          "name": "Triangles Count",
+          "unit": "count",
+          "cadence": "frame",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "GcUsed",
+          "source": "Unity ProfilerRecorder",
+          "name": "GC Used Memory",
+          "unit": "bytes",
+          "cadence": "1 Hz",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "GcReserved",
+          "source": "Unity ProfilerRecorder",
+          "name": "GC Reserved Memory",
+          "unit": "bytes",
+          "cadence": "1 Hz",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "TotalUsed",
+          "source": "Unity ProfilerRecorder",
+          "name": "Total Used Memory",
+          "unit": "bytes",
+          "cadence": "1 Hz",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "TotalReserved",
+          "source": "Unity ProfilerRecorder",
+          "name": "Total Reserved Memory",
+          "unit": "bytes",
+          "cadence": "1 Hz",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "Graphics",
+          "source": "Unity ProfilerRecorder",
+          "name": "Gfx Used Memory",
+          "unit": "bytes",
+          "cadence": "1 Hz",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "Audio",
+          "source": "Unity ProfilerRecorder",
+          "name": "Audio Used Memory",
+          "unit": "bytes",
+          "cadence": "1 Hz",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "Collections",
+          "source": "System.GC",
+          "name": "CollectionCount(0)",
+          "unit": "count",
+          "cadence": "1 Hz",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "PrivateBytes",
+          "source": "Windows GetProcessMemoryInfo",
+          "name": "PrivateUsage",
+          "unit": "bytes",
+          "cadence": "1 Hz",
+          "state": "unverified",
+          "reason": "Unavailable"
+        },
+        {
+          "id": "WorkingSet",
+          "source": "Windows GetProcessMemoryInfo",
+          "name": "WorkingSetSize",
+          "unit": "bytes",
+          "cadence": "1 Hz",
+          "state": "unverified",
+          "reason": "Unavailable"
+        }
+      ],
+      "recording_modes": [
+        "continuous",
+        "freeze-on-hitch"
+      ]
+    },
+    "owner_actions": [
+      "start"
+    ],
+    "recording": {
+      "session_started_at": "2026-12-16T19:33:52.7963125-06:00",
+      "capture_started_at": null,
+      "session_name_locked": false,
+      "capture_name_locked": false,
+      "scenario": null,
+      "scenario_override": null,
+      "scenario_transitions": 0,
+      "mode": null,
+      "preset": null,
+      "owner": null,
+      "controller_guid": null,
+      "controller_name": null,
+      "elapsed_seconds": 0,
+      "segment": 0,
+      "frames": 0,
+      "total_frames": 0,
+      "frames_overwritten": 0,
+      "automatic_events_overwritten": 0,
+      "bookmarks_overwritten": 0,
+      "hitches": 0,
+      "bookmarks": 0,
+      "checkpoint_interval": null,
+      "checkpoint_limit": null,
+      "checkpoint_limit_reached": false,
+      "checkpoint_in_progress": false,
+      "checkpoint_directory": null,
+      "completed_checkpoints": 0,
+      "skipped_checkpoints": 0,
+      "failed_checkpoints": 0,
+      "last_checkpoint_error": null,
+      "next_checkpoint_ticks": null,
+      "completion": null,
+      "destination": null,
+      "export_error": null,
+      "unsaved_annotations": false,
+      "annotation_error": null,
+      "active_phases": []
+    },
+    "next_sequence": 2,
+    "pending_operation": null,
+    "last_completion": null
+  }
+}

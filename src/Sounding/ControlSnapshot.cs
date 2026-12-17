@@ -63,6 +63,7 @@ namespace Sounding
         private readonly int? annotationNative;
         private readonly PhaseStart[] activePhases;
         private readonly CheckpointOptions checkpoints;
+        private readonly string? checkpointDirectory;
         private readonly bool checkpointWriting, sessionLocked, captureLocked;
         private readonly long? nextCheckpoint;
         private long skippedCheckpoints, failedCheckpoints;
@@ -102,6 +103,9 @@ namespace Sounding
             if (session.Checkpoints is CheckpointSchedule schedule)
             {
                 checkpoints = schedule.Options;
+                if (checkpoints.Enabled && session.Destination is { } locked)
+                    checkpointDirectory = "Sounding/Captures/" + Path.GetFileName(locked.SessionDirectory) +
+                        "/" + Path.GetFileName(locked.DirectoryPath);
                 checkpointVersion = schedule.Version;
                 checkpointWriting = schedule.Busy;
                 if (session.IsSampling) nextCheckpoint = schedule.NextTicks;
@@ -273,6 +277,7 @@ namespace Sounding
                 json.WriteNull("checkpoint_limit");
             }
             json.WriteBoolean("checkpoint_in_progress", checkpointWriting);
+            json.WriteString("checkpoint_directory", checkpointDirectory);
             json.WriteBoolean("checkpoint_limit_reached", checkpoints.Enabled && completedCheckpoints == checkpoints.Limit);
             json.WriteNumber("completed_checkpoints", completedCheckpoints);
             json.WriteNumber("skipped_checkpoints", skippedCheckpoints);
@@ -382,7 +387,7 @@ namespace Sounding
             json.WriteString("keel_version", keel);
             json.WriteString("game_version", game);
             json.WriteString("unity_version", unity);
-            json.WriteString("capture_schema", "1.1");
+            json.WriteString("capture_schema", "2.0");
             json.WriteString("checkpoint_schema", "2.0");
             json.WriteString("annotation_schema", "1.0");
             json.WriteBoolean("manual_control", true);
@@ -397,6 +402,8 @@ namespace Sounding
             json.WriteStringValue("freeze-on-hitch");
             json.WriteEndArray();
             json.WriteBoolean("controlled_verification_only", true);
+            json.WriteNumber("checkpoint_min_seconds", 30);
+            json.WriteNumber("checkpoint_max_count", 480);
             json.WriteStartArray("commands");
             foreach (string command in new[] { "start", "mark", "freeze", "stop", "finish", "cancel", "discard", "export",
                 "status", "capabilities", "recover" })
@@ -405,27 +412,33 @@ namespace Sounding
             json.WriteString("measurement_state", frames > 0 ? "available" : "unverified");
             json.WriteString("measurement_reason", frames > 0 ? null : "no_frame_observed");
             json.WriteString("measurement", "frame_interval");
-            if (detailed)
+            // A transition stores the observed states. Only live queries need the full definitions.
+            json.WriteNumber("phase_capacity", PhaseHistory.Capacity);
+            json.WriteNumber("phase_depth_limit", PhaseHistory.DepthLimit);
+            json.WriteNumber("frame_capacity", CaptureHistory.FrameCapacity);
+            json.WriteNumber("bookmark_capacity", MarkerHistory.Capacity);
+            json.WriteNumber("automatic_event_capacity", MarkerHistory.Capacity);
+            if (detailed || samples != null)
             {
-                json.WriteNumber("phase_capacity", PhaseHistory.Capacity);
-                json.WriteNumber("phase_depth_limit", PhaseHistory.DepthLimit);
-                json.WriteNumber("frame_capacity", CaptureHistory.FrameCapacity);
-                json.WriteNumber("bookmark_capacity", MarkerHistory.Capacity);
-                json.WriteNumber("automatic_event_capacity", MarkerHistory.Capacity);
                 json.WriteStartArray("providers");
                 for (Metric key = 0; key <= Metric.WorkingSet; key++)
                 {
-                    var definition = CounterCatalog.Describe(key);
                     var sample = samples?[(int)key] ?? default;
                     bool limited = key == Metric.Gpu && sample.Value.HasValue && limitation != null;
                     json.WriteStartObject();
                     json.WriteString("id", key.ToString());
-                    json.WriteString("source", definition.Source);
-                    json.WriteString("name", definition.Name);
-                    json.WriteString("unit", definition.Unit);
-                    json.WriteString("cadence", definition.Cadence);
+                    if (detailed)
+                    {
+                        var definition = CounterCatalog.Describe(key);
+                        json.WriteString("source", definition.Source);
+                        json.WriteString("name", definition.Name);
+                        json.WriteString("unit", definition.Unit);
+                        json.WriteString("cadence", definition.Cadence);
+                    }
                     json.WriteString("state", limited ? "limited" : sample.Value.HasValue ? "available" :
-                        sample.Reason == Missing.Unavailable || sample.Reason == Missing.NoSample ? "unverified" : "unavailable");
+                        sample.Reason == Missing.Unavailable || sample.Reason == Missing.NoSample ||
+                        sample.Reason == Missing.UnverifiedPlatform
+                            ? "unverified" : "unavailable");
                     json.WriteString("reason", limited ? limitation : sample.Value.HasValue ? null : sample.Reason.ToString());
                     json.WriteEndObject();
                 }

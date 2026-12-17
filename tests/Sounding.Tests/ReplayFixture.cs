@@ -9,6 +9,8 @@
 // Design references
 //   §§09, 13, 52–56, and 64–66 of the development specification.
 
+using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using Sounding;
 using static WriterFixture;
@@ -91,9 +93,58 @@ internal sealed class ReplayFixture : IDisposable
                 exports.ExplicitExport();
             using (var continuous = new ReplayFixture(Directory.CreateDirectory(Path.Combine(root, "live")).FullName))
                 continuous.ContinuousCommands();
+            CancelAtPathBudget(root);
             Console.WriteLine("PASS deterministic replay, sequencing, recovery, and lost acknowledgements");
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>Creates an isolated installation whose longest C9999 path fits in exactly 240 UTF-16 units.</summary>
+    private static void CancelAtPathBudget(string scratch)
+    {
+        const int pathBudget = 240;
+        const string captureRef = "S0001-C9999";
+        string sessionFolder = "S0001_" + Epoch.ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string checkpoint = Path.Combine("Sounding", "Captures", sessionFolder, captureRef + ".checkpoints",
+            "9223372036854775807", "checksums.sha256");
+        string name = "sounding-" + Guid.NewGuid().ToString("N")[..16];
+        int padding = pathBudget - Path.Combine(scratch, name, checkpoint).Length;
+        if (padding < 0)
+        {
+            scratch = Path.GetFullPath(Path.GetTempPath());
+            padding = pathBudget - Path.Combine(scratch, name, checkpoint).Length;
+        }
+        Check(padding >= 0, "The replay fixture needs a shorter checkout or temporary path.");
+        string sandbox = Directory.CreateDirectory(Path.Combine(scratch, name + new string('x', padding))).FullName;
+        try
+        {
+            Check(Path.Combine(sandbox, checkpoint).Length == pathBudget, "The replay fixture missed the 240-unit boundary.");
+            using var fixture = new ReplayFixture(sandbox);
+            fixture.CancelAfterRejectedStart(captureRef);
+        }
+        finally { Directory.Delete(sandbox, true); }
+    }
+
+    /// <summary>Recovers and exactly replays a successful Cancel after a Start rejected at the next capture number.</summary>
+    private void CancelAfterRejectedStart(string captureRef)
+    {
+        // Seed the ordinal so the wire drives the first arm without 9,998 setup captures.
+        var number = typeof(CaptureSession).GetField("captureNumber", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        number.SetValue(session, 9998L);
+        Tick();
+        Exchange(New("start"));
+        Check(session.State == CaptureState.Armed && session.CaptureRef == captureRef && session.Controller == owner,
+            "Expected a controlled start at C9999.");
+
+        var cancel = Confirmed("cancel");
+        var released = Exchange(cancel);
+        Check(released.Body.GetProperty("result").GetProperty("ownership_released").GetBoolean() && releases == 1,
+            "Cancel did not release C9999.");
+        Reject(New("start"), "path_budget_exceeded");
+        Replay(cancel, released);
+        Check(session.State == CaptureState.Idle && session.Controller == null && starts == 1 && releases == 1 && writes == 0,
+            "Expected one capture start, one release, and no writes.");
+        Console.WriteLine("  Cancel C9999 recovered and replayed after the C10000 path rejection.");
     }
 
     /// <summary>Runs any held writer callback before shutting down the control session and recorder.</summary>
