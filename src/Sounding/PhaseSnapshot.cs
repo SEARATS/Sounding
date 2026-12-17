@@ -1,3 +1,10 @@
+// Sounding · Phase coverage and snapshots
+//
+// Purpose
+//   Separate elapsed coverage from whole-frame attribution at a recording cutoff.
+// Responsibilities
+//   Resolve boundary ties, retain exact ranks when possible, and reduce nested scopes from private copies.
+
 using System;
 using System.Collections.Generic;
 
@@ -18,6 +25,7 @@ namespace Sounding
         private readonly ulong observed;
         private readonly NextInterval next;
 
+        /// <summary>Pairs cumulative observed ticks at a boundary with the next interval that may straddle it.</summary>
         internal CoverageEdge(long ticks, ulong observed, NextInterval next)
         {
             this.ticks = ticks;
@@ -27,6 +35,7 @@ namespace Sounding
 
         internal ulong Covered => observed + (next.End.HasValue && next.Start < ticks
             ? unchecked((ulong)(ticks - next.Start)) : 0);
+        /// <summary>Returns the duration of a later submission ending exactly here if its owner belongs to the scope.</summary>
         internal ulong? TiedFrame(int first, int last) => next.End == ticks && next.Owner >= first && next.Owner <= last
             ? unchecked((ulong)(ticks - next.Start)) : (ulong?)null;
     }
@@ -40,6 +49,7 @@ namespace Sounding
         {
             private readonly ulong value, below, above;
 
+            /// <summary>Saves the current nearest rank and the neighbours needed for one possible insertion.</summary>
             internal Rank(ulong[] sorted, int count, int percent)
             {
                 value = sorted[(count * percent - 1) / 100];
@@ -48,6 +58,7 @@ namespace Sounding
                 above = index == count ? ulong.MaxValue : sorted[index];
             }
 
+            /// <summary>Returns the rank after accounting for an optional tied interval.</summary>
             internal ulong With(ulong? extra) => extra.HasValue ?
                 Math.Max(below, Math.Min(above, extra.Value)) : value;
         }
@@ -55,6 +66,7 @@ namespace Sounding
         private readonly Rank median, p95, p99;
         private readonly int count;
 
+        /// <summary>Caches the three exact ranks and insertion neighbours without retaining the sorted array.</summary>
         private CompletedRanks(ulong[] sorted, int count)
         {
             this.count = count;
@@ -63,6 +75,7 @@ namespace Sounding
             p99 = new Rank(sorted, count, 99);
         }
 
+        /// <summary>Sorts positive retained durations for the specified owner range ending after the opening tick.</summary>
         internal static CompletedRanks Read(IHistoryView<FrameRecord> frames, ulong[] work,
             int first, int last, long after)
         {
@@ -79,6 +92,7 @@ namespace Sounding
             return new CompletedRanks(work, count);
         }
 
+        /// <summary>Includes a missing tied frame when supplied and labels completeness against the cumulative count.</summary>
         internal FramePercentiles Result(long expected, ulong? extra = null)
         {
             if (expected == count) extra = null;
@@ -98,10 +112,12 @@ namespace Sounding
         internal readonly CaptureCompletion? Cutoff;
         internal readonly ScopeStatistics Inclusive, Exclusive;
 
+        /// <summary>Projects a live phase through the selected cutoff with both reduced scopes.</summary>
         internal PhaseSummary(InvestigationPhase phase, long through, long segment,
             ScopeStatistics inclusive, ScopeStatistics exclusive)
             : this(phase.Start, phase.End, phase.State, phase.Cutoff, through, segment, inclusive, exclusive) { }
 
+        /// <summary>Pairs recorded boundaries and completion status with their independently measured scopes.</summary>
         internal PhaseSummary(PhaseStart start, Bookmark? end, PhaseState state, CaptureCompletion? cutoff,
             long through, long segment, ScopeStatistics inclusive, ScopeStatistics exclusive)
         {
@@ -132,6 +148,7 @@ namespace Sounding
             private long cursorTicks, cursorSegment, countedThrough;
             internal long OwnSegments, Retained, OwnRetained;
 
+            /// <summary>Measures elapsed ticks and uncovered time from the opening edge through closure or cutoff.</summary>
             internal Window(InvestigationPhase phase, long through, long segment, ulong observed, PhaseTotals totals)
             {
                 this = default;
@@ -145,6 +162,7 @@ namespace Sounding
                 Gaps = Elapsed - (covered - phase.Opening.Covered);
             }
 
+            /// <summary>Excludes a direct child's time and gaps while advancing the exclusive segment cursor.</summary>
             internal void Skip(PhaseStart child, in Window window)
             {
                 CountThrough(child.Marker.Ticks, child.Marker.Segment);
@@ -154,6 +172,7 @@ namespace Sounding
                 ChildGaps += window.Gaps;
             }
 
+            /// <summary>Counts distinct segments touched by a positive span of the parent's own time.</summary>
             internal void CountThrough(long ticks, long segment)
             {
                 if (ticks <= cursorTicks) return;
@@ -165,6 +184,7 @@ namespace Sounding
 
         // Review reduces just the displayed scope. Work buffers belong to the panel,
         // never to a sealed export or a checkpoint being written on another thread.
+        /// <summary>Reduces just the selected scope into caller-owned scratch, with zero selecting the whole capture.</summary>
         internal static ScopeStatistics Review(CaptureHistory history, ulong frequency, long cutoff, long segment,
             int number, bool exclusive, PhaseTotals totals, ulong[] work, long retained)
         {
@@ -201,12 +221,15 @@ namespace Sounding
                     ranks = saved.Result(totals.Frames.Valid, phase.Closing.TiedFrame(number, last));
                 }
             }
+            // A complete cached result can survive rollover. Otherwise recompute from
+            // the rows still available for this selection.
             if (!ranks.Complete)
                 ranks = retained == 0 ? default : CompletedRanks.Read(history.Frames, work, number, last, after)
                     .Result(totals.Frames.Valid);
             return new ScopeStatistics(totals, frequency, elapsed, gaps, segment, ranks, retained);
         }
 
+        /// <summary>Copies capture totals and reduces phase subtrees at one cutoff without changing live accumulators.</summary>
         internal PhaseSnapshot(CaptureHistory history, ulong frequency, long cutoff, long segment)
         {
             CutoffTicks = cutoff;

@@ -1,7 +1,15 @@
+// Sounding · History retention tests
+//
+// Purpose
+//   Detect loss of protected frames and misleading counts after wraparound.
+// Responsibilities
+//   Exercise prehistory, tail capacity, segment boundaries, long-run sampling, and allocation.
+
 using Sounding;
 
 internal static class CaptureHistoryFixture
 {
+    /// <summary>Runs bounded history checks on controlled tick sequences.</summary>
     internal static void Run()
     {
         CheckWindow();
@@ -10,6 +18,7 @@ internal static class CaptureHistoryFixture
         CheckLongRun();
     }
 
+    /// <summary>Seeds a recording at a chosen tick rate and origin.</summary>
     private static CaptureHistory Arm(long frequency, long origin = 0)
     {
         var session = new CaptureSession(new SessionClock(() => origin, frequency, DateTimeOffset.UnixEpoch));
@@ -17,6 +26,7 @@ internal static class CaptureHistoryFixture
         return session.History!;
     }
 
+    /// <summary>Checks the ten-second window and trigger coverage against retained intervals.</summary>
     private static void CheckWindow()
     {
         const long origin = 67_890;
@@ -45,6 +55,7 @@ internal static class CaptureHistoryFixture
             "Tail extended after another hitch or lost the exact deadline sample.");
     }
 
+    /// <summary>Fills the protected tail and distinguishes dropped frames from overwritten history.</summary>
     private static void CheckFullTail()
     {
         CaptureHistory history = Arm(1000);
@@ -66,6 +77,7 @@ internal static class CaptureHistoryFixture
             history.TailFrameDrops == 0, "Earlier rolling overwrites incorrectly marked a complete trigger window short.");
     }
 
+    /// <summary>Checks segment-local timing and minute buckets against the shared memory cadence.</summary>
     private static void CheckSegmentsAndCadence()
     {
         const long frequency = 1001;
@@ -112,6 +124,7 @@ internal static class CaptureHistoryFixture
             history.Memory.Count == 3, "Re-arm reused or cleared the previous capture's data.");
     }
 
+    /// <summary>Wraps the histories and checks loss accounting and allocation during ingestion.</summary>
     private static void CheckLongRun()
     {
         const int seconds = 7263;
@@ -144,6 +157,7 @@ internal static class CaptureHistoryFixture
             $"10 s prehistory, 2 s tail, distinct loss counts, and {allocated} managed bytes during ingestion");
     }
 
+    /// <summary>Reports the violated retention condition.</summary>
     private static void Check(bool condition, string message)
     {
         if (!condition)

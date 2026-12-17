@@ -23,6 +23,7 @@ namespace Sounding
         private readonly Func<float>? compression;
         private readonly Func<bool>? paused;
 
+        /// <summary>Carries identification evidence even when the game accessors could not be bound.</summary>
         private MissionBinding(string? hash, Func<double>? seconds = null, Func<float>? compression = null, Func<bool>? paused = null)
         {
             Hash = hash;
@@ -31,6 +32,7 @@ namespace Sounding
             this.paused = paused;
         }
 
+        /// <summary>Hashes the loaded scripts file and returns an unbound result if identification fails.</summary>
         internal static MissionBinding Identify(Assembly scripts)
         {
             try
@@ -43,6 +45,7 @@ namespace Sounding
             catch (Exception) { return new MissionBinding(null); }
         }
 
+        /// <summary>Binds all three static getters only for the qualified hash and expected signatures.</summary>
         internal static MissionBinding Bind(string hash, Type? gameTime)
         {
             if (hash != QualifiedHash || gameTime == null) return new MissionBinding(hash);
@@ -61,6 +64,7 @@ namespace Sounding
             catch (Exception) { return new MissionBinding(hash); }
         }
 
+        /// <summary>Reads mission seconds and requested compression or reports why they are unavailable.</summary>
         internal MissionReading Read(bool inMission)
         {
             if (seconds == null)
@@ -91,6 +95,7 @@ namespace Sounding
         private double baseline;
         private bool playing;
 
+        /// <summary>Subscribes this capture to scene changes while script identification may still be running.</summary>
         internal MissionClock(CaptureSampling sampling, Task<MissionBinding> binding)
         {
             this.binding = binding;
@@ -101,10 +106,14 @@ namespace Sounding
             inMission = SceneManager.GetSceneByName("mission").isLoaded;
         }
 
+        /// <summary>Marks a load for the next observed boundary.</summary>
         private void Loaded(Scene scene, LoadSceneMode mode) => SceneChanged();
+        /// <summary>Invalidates continuity after a scene unload.</summary>
         private void Unloaded(Scene scene) => SceneChanged();
+        /// <summary>Invalidates continuity when the active scene changes.</summary>
         private void ActiveChanged(Scene previousScene, Scene next) => SceneChanged();
 
+        /// <summary>Coalesces scene notifications and waits for evidence of the new mission clock.</summary>
         private void SceneChanged()
         {
             sceneChanged = true;
@@ -114,6 +123,7 @@ namespace Sounding
 
         internal string? Hash => binding.Status == TaskStatus.RanToCompletion ? binding.Result.Hash : null;
 
+        /// <summary>Reads without blocking and estimates mission seconds per real second over uninterrupted play.</summary>
         internal MissionReading Observe(long now, long frequency, bool gap, out MarkerKind? change)
         {
             var reading = binding.Status == TaskStatus.RanToCompletion ? binding.Result.Read(inMission) :
@@ -151,10 +161,13 @@ namespace Sounding
                 playing = true;
                 return reading;
             }
+            // Keep the first playing edge as the baseline until continuity breaks.
+            // A single frame delta would amplify quantization of the game clock.
             double? achieved = now > start ? (reading.Seconds - baseline) * frequency / (now - start) : null;
             return new MissionReading(reading.Status, reading.Seconds, reading.Requested, achieved);
         }
 
+        /// <summary>Removes all three scene subscriptions at capture teardown.</summary>
         public void Dispose()
         {
             SceneManager.sceneLoaded -= Loaded;

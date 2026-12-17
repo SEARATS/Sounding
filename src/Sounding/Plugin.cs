@@ -1,3 +1,12 @@
+// Sounding · BepInEx entry point
+//
+// Purpose
+//   Coordinate Keel startup, Unity callbacks, and the lifetime of one enabled session.
+// Responsibilities
+//   Gate input, attach capture providers, dispatch controls, and refresh independent windows.
+// Threading and performance
+//   Unity owns the session. Script identification runs separately from game-state reads.
+
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -10,6 +19,8 @@ using UnityEngine.InputSystem;
 
 namespace Sounding
 {
+    /// <summary>Hosts Sounding in the Windows player, including under Proton.</summary>
+    /// <remarks>Unity drives the callbacks on its main thread. Keel must expose readable startup and report state.</remarks>
     [BepInPlugin("dev.sewerlabs.sounding", "Sounding", ProductVersion.Value)]
     public sealed class Plugin : BaseUnityPlugin
     {
@@ -33,6 +44,7 @@ namespace Sounding
         private FrameHeartbeat? heartbeat;
         private ShortcutGate shortcuts = new ShortcutGate();
 
+        /// <summary>Starts a fresh session identity and defers Keel lookup until the first late update.</summary>
         private void OnEnable()
         {
             ReleaseSession();
@@ -47,6 +59,7 @@ namespace Sounding
 
         private string? loaderVersion;
 
+        /// <summary>Binds Keel once per enable, reads control settings, and defers discovery until startup permits it.</summary>
         private void Initialize()
         {
             bindKeel = false;
@@ -136,6 +149,7 @@ namespace Sounding
         private int PanelKey => panelFunctionKey!.Value != armFunctionKey!.Value
             ? panelFunctionKey.Value : armFunctionKey.Value == 9 ? 10 : 9;
 
+        /// <summary>Logs the compatibility failure and leaves input and sampling inactive until re-enabled.</summary>
         private void Incompatible(string reason)
         {
             Logger.LogWarning($"Sounding inactive. {reason}. Install or enable Keel {KeelUiProbe.Minimum} " +
@@ -143,6 +157,7 @@ namespace Sounding
             ReleaseSession();
         }
 
+        /// <summary>Connects capture-owned timing and counter providers and snapshots metadata for offline publication.</summary>
         private void Attach(CaptureSampling sampling)
         {
             if (mission != null) sampling.Mission = new MissionClock(sampling, mission);
@@ -165,8 +180,10 @@ namespace Sounding
             heartbeat = new FrameHeartbeat(sampling);
         }
 
+        /// <summary>Gives the heartbeat its fallback edge if the player loop missed this frame.</summary>
         private void Update() => heartbeat?.Update();
 
+        /// <summary>Checks a single focused chord and suppresses repeats, conflicts, and input during editing.</summary>
         private bool ReadShortcut(out ViewCommand command)
         {
             var keyboard = Keyboard.current;
@@ -194,6 +211,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Applies cutoffs, edits, and controls before checkpoint scheduling and window refresh.</summary>
         private void LateUpdate()
         {
             if (bindKeel) Initialize();
@@ -219,6 +237,7 @@ namespace Sounding
             RefreshWindows();
         }
 
+        /// <summary>Retains the first pending action with the capture and any phase or review target shown at click time.</summary>
         private void Queue(ViewCommand action, Guid target)
         {
             if (pending != ViewCommand.None) return;
@@ -228,6 +247,7 @@ namespace Sounding
                 action >= ViewCommand.Branch1 && action <= ViewCommand.JumpBookmark ? windows?.ReviewTarget(action) : null;
         }
 
+        /// <summary>Paints only due views and isolates a failed refresh until the panel shortcut retries it.</summary>
         private void RefreshWindows()
         {
             if (uiFailed || session == null) return;
@@ -261,6 +281,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Unlinks the current host before disposal so failed cleanup cannot leave it selected for painting.</summary>
         private void ReleaseWindows()
         {
             var current = windows;
@@ -269,6 +290,7 @@ namespace Sounding
             catch (Exception error) { Logger.LogWarning("View cleanup failed. " + error); }
         }
 
+        /// <summary>Gives shortcut edges priority over queued clicks and checks Keel ownership before dispatch.</summary>
         private void HandleInput()
         {
             if (session == null || readKeel == null) return;
@@ -349,10 +371,13 @@ namespace Sounding
             }
         }
 
+        /// <summary>Ends the enabled session and relinquishes its registrations.</summary>
         private void OnDisable() => ReleaseSession();
 
+        /// <summary>Repeats cleanup safely if Unity already disabled the plugin.</summary>
         private void OnDestroy() => ReleaseSession();
 
+        /// <summary>Avoids touching secondary view objects during player shutdown.</summary>
         private void OnApplicationQuit()
         {
             // Other mods may already have dismantled a second Noesis view.
@@ -360,6 +385,7 @@ namespace Sounding
             ReleaseSession();
         }
 
+        /// <summary>Retires views and recorder state and attempts control cleanup even if the recorder fails to detach.</summary>
         private void ReleaseSession()
         {
             bindKeel = false;

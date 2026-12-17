@@ -13,6 +13,7 @@ namespace Sounding
 
     internal readonly struct FrameRecord
     {
+        /// <summary>Stores one observed interval in session ticks with its segment and innermost phase number.</summary>
         internal FrameRecord(CaptureSegment segment, long number, long start, long end, bool hitch, MissionReading mission, FrameCounters counters, int phase = 0)
         {
             Segment = segment;
@@ -37,6 +38,7 @@ namespace Sounding
 
     internal readonly struct MemorySample
     {
+        /// <summary>Associates the readings with their observation tick and segment.</summary>
         internal MemorySample(CaptureSegment segment, long ticks, MemoryCounters counters)
         {
             Segment = segment;
@@ -68,6 +70,7 @@ namespace Sounding
         internal long Hitches => Measurements.Totals.Frames.Hitches;
         internal readonly PhaseHistory Phases;
 
+        /// <summary>Snapshots statistics at or after the latest observation without ending the capture.</summary>
         internal PhaseSnapshot Statistics(long cutoffTicks)
         {
             if (cutoffTicks < lastObservation) throw new ArgumentOutOfRangeException(nameof(cutoffTicks));
@@ -75,6 +78,7 @@ namespace Sounding
         }
         internal readonly HistoryRing<Bookmark> Bookmarks = new HistoryRing<Bookmark>(512);
 
+        /// <summary>Numbers a bookmark across rollover and borrows frame context only from the current segment.</summary>
         internal Bookmark Bookmark(long now, long frequency, string? label = null, string? category = null,
             string? note = null, DateTimeOffset? requested = null, DateTimeOffset? received = null)
         {
@@ -117,6 +121,7 @@ namespace Sounding
         internal long AboveBudget => Measurements.Totals.Frames.Above60;
         internal long TrimmedFrames { get; private set; }
 
+        /// <summary>Refines incomplete context in place and records transitions between confirmed scenarios.</summary>
         internal void ObserveContext(long ticks, ScenarioContext next)
         {
             if (sealedForWrites || !next.Confirmed) return;
@@ -137,6 +142,7 @@ namespace Sounding
 
         internal IHistoryView<CaptureMarker> Markers => markers;
 
+        /// <summary>Appends an ordered event with the latest scenario context while history is writable.</summary>
         internal void Mark(long ticks, MarkerKind kind)
         {
             if (sealedForWrites) return;
@@ -175,8 +181,10 @@ namespace Sounding
         private bool sealedForWrites;
         private bool awaitingTriggerFrame;
 
+        /// <summary>Blocks further sampling while the session detaches its providers.</summary>
         internal void Seal() => sealedForWrites = true;
 
+        /// <summary>Initializes segment timing and derives the first tick that qualifies as a 50 ms hitch.</summary>
         internal CaptureHistory(CaptureSegment segment, long frequency,
             RecordingMode mode = RecordingMode.FreezeOnHitch, ScenarioContext context = default)
         {
@@ -208,6 +216,7 @@ namespace Sounding
             Measurements.Segment(first);
         }
 
+        /// <summary>Breaks frame continuity at the new segment while retaining earlier observations.</summary>
         internal void StartSegment(CaptureSegment next)
         {
             if (sealedForWrites)
@@ -219,6 +228,7 @@ namespace Sounding
         }
 
         // Report hitches even when their raw records cannot fit in the protected tail.
+        /// <summary>Accounts for an ordered interval through the tail endpoint and reports whether it qualifies as a hitch.</summary>
         internal bool RecordFrame(long start, long end, MissionReading mission = default, CounterSet? counters = null)
         {
             if (sealedForWrites)
@@ -243,6 +253,8 @@ namespace Sounding
                 continuousSince = start;
             }
             int owner = 0;
+            // Equal clock readings can still produce a raw row. Only positive intervals
+            // contribute to cumulative pacing and phase attribution.
             if (duration > 0)
             {
                 Measurements.Totals.Frames.Add(duration, frequency, hitch);
@@ -266,6 +278,8 @@ namespace Sounding
             bool firstHitch = hitch && Mode == RecordingMode.FreezeOnHitch && !TriggerTicks.HasValue;
             if (firstHitch)
                 TrimPrehistory(end);
+            // Update timing and hitch totals before testing capacity. Once triggered,
+            // protect the retained window even when another raw frame will not fit.
             if (TriggerTicks.HasValue && frames.Full)
             {
                 TailFrameDrops++;
@@ -284,6 +298,7 @@ namespace Sounding
             return hitch;
         }
 
+        /// <summary>Trims the retained window and starts a manual tail only once.</summary>
         internal void BeginTail(long ticks)
         {
             if (sealedForWrites || TriggerTicks.HasValue)
@@ -294,6 +309,7 @@ namespace Sounding
             SetTrigger(ticks, CaptureTrigger.Manual);
         }
 
+        /// <summary>Sets the two-second endpoint, saturating at the last representable tick.</summary>
         private void SetTrigger(long ticks, CaptureTrigger trigger)
         {
             Trigger = trigger;
@@ -305,6 +321,7 @@ namespace Sounding
             ShortPrehistory = awaitingTriggerFrame || HasShortPrehistory(ticks);
         }
 
+        /// <summary>Checks for ten seconds of uninterrupted retained coverage before the trigger.</summary>
         private bool HasShortPrehistory(long trigger)
         {
             if (frames.Count == 0)
@@ -313,6 +330,7 @@ namespace Sounding
             return oldest > trigger || Distance(oldest, trigger) / 10 < frequency;
         }
 
+        /// <summary>Drops frames ending at or before the start of the ten-second prehistory window.</summary>
         private void TrimPrehistory(long trigger)
         {
             // Ends are ordered. Find the first interval overlapping the window without scanning it on a hitch.
@@ -330,13 +348,16 @@ namespace Sounding
             frames.DiscardOldest(low);
         }
 
+        /// <summary>Allows the first eligible sample and then at most one per elapsed second across segments.</summary>
         internal bool MemorySampleDue(long ticks) =>
             !sealedForWrites && ticks >= lastObservation && !PastTail(ticks) &&
             (!lastMemoryTick.HasValue || Distance(lastMemoryTick.Value, ticks) >= frequency);
 
+        /// <summary>Records a managed byte count with all other fields unavailable.</summary>
         internal void RecordMemory(long ticks, long? managedUsedBytes) =>
             RecordCounters(ticks, new MemoryCounters(managedUsedBytes.HasValue ? new CounterValue(managedUsedBytes.Value) : default));
 
+        /// <summary>Updates cumulative, phase, and retained memory evidence only at eligible ticks.</summary>
         internal void RecordCounters(long ticks, MemoryCounters counters)
         {
             if (sealedForWrites)
@@ -358,6 +379,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Reuses or opens the segment-relative minute containing the observation.</summary>
         private ref TrendBucket BucketAt(long ticks)
         {
             ulong minute = Distance(segment.StartTicks, ticks) / frequency / 60;
@@ -370,14 +392,17 @@ namespace Sounding
             return ref trends.Append(new TrendBucket { Segment = segment, Minute = minute });
         }
 
+        /// <summary>Excludes observations strictly beyond the protected endpoint.</summary>
         private bool PastTail(long ticks) => ticks > TailEndTicks;
 
+        /// <summary>Rejects observations that move backward on the shared timeline.</summary>
         private void CheckTime(long ticks)
         {
             if (ticks < lastObservation)
                 throw new ArgumentOutOfRangeException(nameof(ticks), "Observations must arrive in monotonic order.");
         }
 
+        /// <summary>Computes the full unsigned span between ordered signed tick values.</summary>
         private static ulong Distance(long start, long end) => unchecked((ulong)(end - start));
     }
 }

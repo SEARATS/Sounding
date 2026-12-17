@@ -1,3 +1,10 @@
+// Sounding · Keel UI compatibility
+//
+// Purpose
+//   Read startup and input ownership without a compile-time Keel reference.
+// Responsibilities
+//   Check the minimum version and public snapshot shape before exposing a deferred state reader.
+
 using System;
 using System.Reflection;
 
@@ -7,8 +14,22 @@ namespace Sounding
     {
         internal static readonly Version Minimum = new Version(0, 9, 0);
 
+        /// <summary>Binds the public state reader when the caller needs only a compatibility diagnostic.</summary>
+        /// <param name="keel">Loaded Keel entry type, or null if absent.</param>
+        /// <param name="reason">Empty on success, otherwise the failed compatibility check.</param>
+        /// <returns>A deferred reader, or null for a missing or incompatible API.</returns>
+        /// <remarks>Reflection and invocation errors propagate. Treat a failed read as unavailable input.</remarks>
         internal static Func<StartupGate>? Bind(Type? keel, out string reason) => Bind(keel, out reason, out _);
 
+        /// <summary>Validates Keel metadata and prepares a reader for the current enable cycle.</summary>
+        /// <param name="keel">Loaded Keel entry type, or null if absent.</param>
+        /// <param name="reason">Empty on success, otherwise the failed compatibility check.</param>
+        /// <param name="versionText">Loaded version on success, otherwise an empty string.</param>
+        /// <returns>A delegate that checks report ownership before readiness, or null on incompatibility.</returns>
+        /// <remarks>
+        /// Read on the main thread after Keel updates. A null snapshot yields Unreadable.
+        /// Reflection and invocation errors propagate to the plugin, which deactivates the session.
+        /// </remarks>
         internal static Func<StartupGate>? Bind(Type? keel, out string reason, out string versionText)
         {
             versionText = "";
@@ -42,6 +63,7 @@ namespace Sounding
             };
         }
 
+        /// <summary>Requires a public, readable, non-indexed Boolean property on the snapshot.</summary>
         private static PropertyInfo? Flag(Type type, string name)
         {
             var flag = type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance);

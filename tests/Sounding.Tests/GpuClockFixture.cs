@@ -1,3 +1,10 @@
+// Sounding · GPU clock replay tests
+//
+// Purpose
+//   Prevent suspect GPU readings from distorting other graphs or disappearing from exports.
+// Responsibilities
+//   Replay coarse timings and compare warnings, display scales, frozen data, and a Wine control.
+
 using Sounding;
 using static WriterFixture;
 
@@ -7,6 +14,7 @@ internal static class GpuClockFixture
     private const string Adapter = "D3D12 (fixture adapter)";
     private const string Issue = "unverified_wine_d3d12_clock";
 
+    /// <summary>Checks that the affected clock is flagged while raw evidence and independent timing scales survive.</summary>
     internal static void Run()
     {
         // D3D11 query pair from the Windows control. Rounding the timestamps individually

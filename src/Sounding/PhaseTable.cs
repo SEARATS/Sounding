@@ -3,7 +3,7 @@
 // Purpose
 //   Preserve the recorded hierarchy through a saved cutoff.
 // Responsibilities
-//   Encode and verify phase boundaries, scope statistics, and completion.
+//   Define the shared column order and write boundaries, scope statistics, and completion in the recorder.
 
 using System;
 using System.Globalization;
@@ -17,6 +17,7 @@ namespace Sounding
             "graphics", "audio", "collections", "private_bytes", "working_set" };
         internal static readonly string Header = BuildHeader();
 
+        /// <summary>Constructs the shared column order for boundaries, both scopes, and every memory metric.</summary>
         private static string BuildHeader()
         {
             var header = new StringBuilder("phase_id,parent_id,depth,label,category,note,start_ticks,end_ticks,state," +
@@ -42,6 +43,7 @@ namespace Sounding
         }
 
 #if !SOUNDING_READER
+        /// <summary>Writes phases in Begin order, leaving the end of an active checkpoint phase open.</summary>
         internal static void Write(CaptureTables.Row row, PhaseSnapshot snapshot, long frequency)
         {
             long captureStart = unchecked(snapshot.CutoffTicks - (long)snapshot.Capture.ElapsedTicks);
@@ -77,6 +79,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Escapes user labels while preserving a leading apostrophe across a round trip.</summary>
         internal static void Label(CaptureTables.Row row, string? value)
         {
             // Preserve literal apostrophes when the reader strips one formula protection prefix.
@@ -84,9 +87,11 @@ namespace Sounding
             else row.Label(value.StartsWith("'", StringComparison.Ordinal) ? "'" + value : value);
         }
 
+        /// <summary>Writes an invariant round-trip number or an empty field for a missing value.</summary>
         private static void Real(CaptureTables.Row row, double? value) =>
             row.Field(value?.ToString("R", CultureInfo.InvariantCulture));
 
+        /// <summary>Emits bookmark context or the same number of empty fields for an absent endpoint.</summary>
         private static void Boundary(CaptureTables.Row row, Bookmark? mark)
         {
             row.Field(mark?.Origin);
@@ -99,6 +104,7 @@ namespace Sounding
             row.Field(mark?.Compression?.ToString("R", CultureInfo.InvariantCulture));
         }
 
+        /// <summary>Writes timing, coverage, rank provenance, and memory fields in the shared header order.</summary>
         private static void Scope(CaptureTables.Row row, in ScopeStatistics scope)
         {
             row.Number(scope.ElapsedTicks);

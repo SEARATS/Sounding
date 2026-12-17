@@ -1,9 +1,17 @@
+// Sounding · View model tests
+//
+// Purpose
+//   Detect repeated sampling work, misrepresented plot values, and retained histories after release.
+// Responsibilities
+//   Drive timed refreshes and compare graph reductions, selection, and export across re-arming.
+
 using System.Runtime.CompilerServices;
 using Sounding;
 using static WriterFixture;
 
 internal static class CaptureViewsFixture
 {
+    /// <summary>Checks shared refresh timing, segment changes, frozen selection, and independent plot values.</summary>
     internal static void Run()
     {
         long now = 0;
@@ -68,6 +76,7 @@ internal static class CaptureViewsFixture
         Console.WriteLine("PASS capture views: 4 shared refreshes, zero warmed bytes, five-second medians, 60 ms peak, 80 FPS, fallback gap, 50 FPS, frozen selection, and released histories");
     }
 
+    /// <summary>Compares the five-second median with raw observations even when several share a column.</summary>
     private static void CheckMedianWindow()
     {
         long now = 0;
@@ -95,6 +104,7 @@ internal static class CaptureViewsFixture
         Check(views.Plot.Medians.FrameMs == 10, "The frozen median drifted.");
     }
 
+    /// <summary>Counts warmed content updates and checks for managed allocations between them.</summary>
     private static void CheckRefreshCost()
     {
         long now = 0;
@@ -123,6 +133,7 @@ internal static class CaptureViewsFixture
         Check(updates == 39 && bytes == 0, $"Expected 39 content updates with zero bytes, got {updates} and {bytes}.");
     }
 
+    /// <summary>Verifies that a surviving view model cannot keep released histories alive.</summary>
     private static void CheckLifetime()
     {
         var views = new CaptureViews(120) { PanelVisible = true };
@@ -137,6 +148,7 @@ internal static class CaptureViewsFixture
         GC.KeepAlive(session);
     }
 
+    /// <summary>Exports the selected frame and re-arms outside the caller's garbage collection scope.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference[] ExportAndRearm(CaptureSession session, CaptureViews views)
     {

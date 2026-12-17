@@ -1,3 +1,13 @@
+<!--
+  Sounding · Timing overlay
+
+  Purpose
+    Show current-segment pacing and the optional innermost phase in a compact view.
+  Responsibilities
+    Keep one-second FPS separate from five-second graphs, medians, and peaks.
+  Design considerations
+    Each lane has its own scale. GPU observations use receipt time and can be unavailable.
+-->
 <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="282" Padding="13,9,13,11" Background="#EE0D1B24">

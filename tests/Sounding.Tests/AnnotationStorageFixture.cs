@@ -1,3 +1,10 @@
+// Sounding · Annotation storage tests
+//
+// Purpose
+//   Detect divergent drafts, overwritten edits, and accidental changes to recorded evidence.
+// Responsibilities
+//   Exercise shared siblings, interrupted writes, competing editors, schema limits, and path limits.
+
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -16,6 +23,7 @@ internal sealed class AnnotationStorageFixture
     private readonly string root, zip, directory, path;
     private readonly Guid session, capture;
 
+    /// <summary>Tracks both recording representations and the identity expected in their shared annotations.</summary>
     private AnnotationStorageFixture(string root, string published, Guid session, Guid capture)
     {
         this.root = root;
@@ -30,6 +38,7 @@ internal sealed class AnnotationStorageFixture
         path = Path.Combine(parent, AnnotationName);
     }
 
+    /// <summary>Builds isolated recording copies and exercises publication, conflicts, and malformed evidence.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -74,8 +83,10 @@ internal sealed class AnnotationStorageFixture
         Console.WriteLine("PASS annotation storage, shared identity, recovery, concurrent revisions, compatibility, and path budget");
     }
 
+    /// <summary>Opens the draft with the fixture's expected GUIDs and recording reference.</summary>
     private AnnotationBook Load(string final) => AnnotationBook.Load(final, session, capture, Reference);
 
+    /// <summary>Checks shared edits, individual restoration, and timestamps through ZIP and directory reads.</summary>
     private void RoundTrip(AnnotationBook draft)
     {
         var empty = Load(zip);
@@ -110,6 +121,7 @@ internal sealed class AnnotationStorageFixture
             "Replacing the annotations changed creation time or moved modification time backward.");
     }
 
+    /// <summary>Preserves an interrupted stage and verifies that the unchanged draft can later be retried.</summary>
     private void SaveAfterInterruption(string final, AnnotationBook draft, byte[]? committed, string? committedLabel)
     {
         string stage = Path.Combine(Path.GetDirectoryName(path)!, Reference + ".notes.tmp");
@@ -126,6 +138,7 @@ internal sealed class AnnotationStorageFixture
         File.Delete(stage + ".recovered");
     }
 
+    /// <summary>Requires a stale editor to preserve both the newer revision and its own changes.</summary>
     private void CompetingRevisions()
     {
         var first = Load(zip);
@@ -146,6 +159,7 @@ internal sealed class AnnotationStorageFixture
             "Reloading and reapplying the draft lost the winning edit.");
     }
 
+    /// <summary>Checks that competing first publications cannot silently replace each other.</summary>
     private void FirstSaveRace()
     {
         string final = CopyZip(Path.Combine(root, "race"));
@@ -171,6 +185,7 @@ internal sealed class AnnotationStorageFixture
             Load(final).Get(Phase, "label") == "Writer " + winner, "The first-save race lost a draft or changed the winner.");
     }
 
+    /// <summary>Checks rejection of damaged data and preservation of newer annotation fields.</summary>
     private void UnreadableAndFutureFiles()
     {
         byte[] original = File.ReadAllBytes(path);
@@ -210,6 +225,7 @@ internal sealed class AnnotationStorageFixture
         File.WriteAllBytes(path, original);
     }
 
+    /// <summary>Requires a single unambiguous recording identity and annotation source.</summary>
     private void AmbiguousSources()
     {
         string parent = Path.GetDirectoryName(path)!;
@@ -253,6 +269,7 @@ internal sealed class AnnotationStorageFixture
         Check(draft.Dirty && committed.SequenceEqual(File.ReadAllBytes(path)), "Conflict handling changed pending edits or saved evidence.");
     }
 
+    /// <summary>Exercises the publication path limit for the final and temporary names.</summary>
     private void PathBudget()
     {
         int padding = 240 - Path.Combine(root, "x", AnnotationName).Length;
@@ -275,6 +292,7 @@ internal sealed class AnnotationStorageFixture
 
     // Fill the independent bookmark budget, then charge only the bytes written
     // by the first save. Editing, a no-op save, and reopening must add none.
+    /// <summary>Checks the independent limit on retrospective additions.</summary>
     private void BookmarkLimit()
     {
         var final = CopyZip(Path.Combine(root, "capacity"));
@@ -297,6 +315,7 @@ internal sealed class AnnotationStorageFixture
         Console.WriteLine($"  512 retrospective bookmarks, {size} paced bytes, one save, and zero repeat bytes.");
     }
 
+    /// <summary>Copies the ZIP to an isolated parent for a storage test.</summary>
     private string CopyZip(string parent)
     {
         Directory.CreateDirectory(parent);
@@ -305,9 +324,11 @@ internal sealed class AnnotationStorageFixture
         return final;
     }
 
+    /// <summary>Recognizes the expected classes of storage refusal.</summary>
     private static bool StorageFailure(Exception error) => error is IOException or InvalidDataException or
         NotSupportedException or UnauthorizedAccessException or JsonException;
 
+    /// <summary>Fails when a storage operation succeeds despite a required refusal.</summary>
     private static void Rejected(Action operation, string message)
     {
         try { operation(); }

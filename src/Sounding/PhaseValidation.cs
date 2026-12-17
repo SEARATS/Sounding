@@ -1,3 +1,10 @@
+// Sounding · Phase evidence validation
+//
+// Purpose
+//   Reject inconsistent phase summaries even when raw observations have rolled over.
+// Responsibilities
+//   Cross-check additive totals, retained rows, and the relationship between checkpoints and finals.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -7,11 +14,13 @@ namespace Sounding
 {
     internal static class PhaseValidation
     {
+        /// <summary>Identifies the inconsistent part of the recorded phase evidence.</summary>
         private static void Require(bool valid, string subject)
         {
             if (!valid) throw new InvalidDataException("Inconsistent phase " + subject + ".");
         }
 
+        /// <summary>Checks frame bounds, threshold counts, and the constraints supported by the recorded ranks.</summary>
         internal static void FrameCounts(in ScopeStatistics scope, long frequency)
         {
             long n = scope.Frames;
@@ -44,12 +53,14 @@ namespace Sounding
 
         // Only direct children are additive. Never add a grandchild twice, or
         // combine rates, nearest ranks, or deltas as though they were counters.
+        /// <summary>Enumerates direct children in Begin order up to the next sibling or ancestor.</summary>
         private static IEnumerable<PhaseSummary> Children(IReadOnlyList<PhaseSummary> rows, PhaseSummary phase)
         {
             for (int i = phase.Start.Number; i < rows.Count && rows[i].Start.Depth > phase.Start.Depth; i++)
                 if (rows[i].Start.Depth == phase.Start.Depth + 1) yield return rows[i];
         }
 
+        /// <summary>Reconciles exclusive scopes and children with inclusive totals and bounds root phases by the capture.</summary>
         internal static void Account(CheckpointData data, PhaseSummary[] rows)
         {
             if (rows.Length == 0) return;
@@ -169,16 +180,19 @@ namespace Sounding
             }
         }
 
+        /// <summary>Compares additive frame evidence and extrema with the recorded scope.</summary>
         private static bool Same(FrameTotals f, ScopeStatistics s) =>
             f.Valid == s.Frames && f.Ticks == s.ObservedTicks && f.Hitches == s.Hitches &&
             f.Above30 == s.Above30 && f.Above60 == s.Above60 && f.Above120 == s.Above120 &&
             f.Minimum == (s.Minimum ?? 0) && f.Maximum == (s.Maximum ?? 0);
 
+        /// <summary>Compares memory counts, values, and observation ticks across reductions.</summary>
         private static bool Same(MemoryStatistics a, MemoryStatistics b) =>
             a.Valid == b.Valid && a.Unavailable == b.Unavailable && a.First == b.First && a.Last == b.Last &&
             a.Minimum == b.Minimum && a.Maximum == b.Maximum && a.FirstAt == b.FirstAt && a.LastAt == b.LastAt &&
             a.MinimumAt == b.MinimumAt && a.MaximumAt == b.MaximumAt;
 
+        /// <summary>Checks whether the final phase sequence can extend the earlier checkpoint.</summary>
         internal static void Compare(CheckpointData cp, CaptureReader final)
         {
             Require(cp.Phases.Count <= final.Phases.Count, "history length");
@@ -197,6 +211,7 @@ namespace Sounding
 
         // Walk retained observations by time. Frame ownership depends on End,
         // but coverage uses the overlap of the actual interval with the phase.
+        /// <summary>Replays retained observations for both scopes and checks only what surviving rows can prove.</summary>
         internal static void Recalculate(CaptureReader capture)
         {
             if (capture.Phases.Count == 0) return;

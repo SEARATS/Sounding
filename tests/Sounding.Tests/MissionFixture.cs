@@ -1,3 +1,10 @@
+// Sounding · Mission timing tests
+//
+// Purpose
+//   Detect incorrect build binding and rates that bridge a pause, rewind, or failed read.
+// Responsibilities
+//   Supply controlled game time and compare live, exported, and reopened readings.
+
 using Sounding;
 using UnityEngine.SceneManagement;
 
@@ -17,8 +24,10 @@ internal static class MissionFixture
         }
     }
     public static float TimeCompression => speed;
+    /// <summary>Reports a pause when the synthetic time scale is zero.</summary>
     public static bool IsPaused() => speed == 0;
 
+    /// <summary>Checks qualification, requested and achieved rates, recovery, scene re-entry, and allocation.</summary>
     internal static void Run()
     {
         static void Require(bool value, string problem)
