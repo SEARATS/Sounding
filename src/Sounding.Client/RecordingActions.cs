@@ -9,7 +9,6 @@
 //   Sections 15–18, 23–27, 47, 53, 59, 149, and 150.
 
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Sounding.Client;
 
@@ -89,12 +88,6 @@ public sealed record MarkOptions(string? Label = null, string? Category = null, 
 
 public sealed partial class ControlClient
 {
-    private static readonly JsonSerializerOptions ActionJson = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
-
     /// <summary>Requests a new recording, awaiting completed initialization and assigned identities.</summary>
     /// <param name="target">Snapshot selecting the session and expected state revision.</param>
     /// <param name="options">Settings for this recording, or null for continuous baseline recording without checkpoints.</param>
@@ -111,13 +104,11 @@ public sealed partial class ControlClient
         options.Validate();
         CheckTarget(target, start: true);
         var name = Persistent.Name;
-        var parameters = JsonSerializer.SerializeToElement(new
-        {
+        var parameters = JsonSerializer.SerializeToElement(new StartParameters(
             options.SessionName, options.Name, options.Scenario, options.Mode, options.Preset,
             options.CheckpointInterval, options.CheckpointLimit, options.DurationSeconds,
             // A portable directory name is not necessarily safe to share with the recorder.
-            ControllerName = RecordingText.Valid(name, 64, false) ? name : null
-        }, ActionJson);
+            RecordingText.Valid(name, 64, false) ? name : null), ClientJson.Default.StartParameters);
         return SendAsync(target, "start", parameters, responseTimeout, cancellationToken);
     }
 
@@ -138,12 +129,9 @@ public sealed partial class ControlClient
         CheckTarget(target);
         if (target.State is not ("armed" or "tail"))
             throw new ClientException("invalid_recorder_state", "Mark requires an Armed or Tail recording.");
-        var parameters = JsonSerializer.SerializeToElement(new
-        {
+        var parameters = JsonSerializer.SerializeToElement(new MarkParameters(
             options.Label, options.Category, options.Note,
-            Begin = options.Begin ? true : (bool?)null, End = options.End ? true : (bool?)null,
-            PhaseId = options.Pin(target)
-        }, ActionJson);
+            options.Begin ? true : null, options.End ? true : null, options.Pin(target)), ClientJson.Default.MarkParameters);
         return SendAsync(target, "mark", parameters, responseTimeout, cancellationToken);
     }
 
@@ -166,7 +154,7 @@ public sealed partial class ControlClient
     internal Task<Exchange> InterruptAsync(SessionSnapshot target, TimeSpan? timeout)
     {
         CheckTarget(target);
-        return SendAsync(target, "stop", JsonSerializer.SerializeToElement(new { reason = "user_interrupted" }), timeout);
+        return SendAsync(target, "stop", JsonElement.Parse("{\"reason\":\"user_interrupted\"}"), timeout);
     }
 
     /// <summary>Releases the selected published recording after annotation edits have been resolved.</summary>
@@ -275,7 +263,8 @@ public sealed partial class ControlClient
         if (current.Revision != target.Revision || current.State != target.State ||
             command == "discard" && HasEdits(current) != HasEdits(target))
             throw new ClientException("state_revision_mismatch", "The recording or its edits changed. Confirm again.");
-        return await SendAsync(target, command, JsonSerializer.SerializeToElement(new { confirmed }), timeout, token)
+        var parameters = JsonSerializer.SerializeToElement(new Confirmation(confirmed), ClientJson.Default.Confirmation);
+        return await SendAsync(target, command, parameters, timeout, token)
             .ConfigureAwait(false);
     }
 

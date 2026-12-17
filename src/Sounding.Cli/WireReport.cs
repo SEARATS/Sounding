@@ -143,7 +143,7 @@ internal static class WireReport
             RecoveryRequired = recovery.Outcome is "unconfirmed" or "in_progress"
         };
         if (request == null)
-            return report with { Result = new { RequestGuid = recovery.RequestId, RecoverySource = recovery.Source } };
+            return report with { Result = new RecoveryReference(recovery.RequestId, recovery.Source) };
 
         var identity = request.Payload;
         var original = new OriginalRequest(request.RequestId, request.Sequence, Text(identity, "command")!,

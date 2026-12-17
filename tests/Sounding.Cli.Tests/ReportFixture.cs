@@ -8,6 +8,7 @@
 
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using static Sounding.Cli.Tests.ProcessFixture;
 
 namespace Sounding.Cli.Tests;
@@ -30,7 +31,7 @@ internal static class ReportFixture
             {
                 Text = result.Outcome == Outcome.Succeeded ? "Prêt 航海" : null,
                 VerboseText = "Elapsed  25 ms",
-                Result = new { Name = "Prêt 航海", ElapsedMs = 25, Partial = scenario.StartsWith("partial") }
+                Result = new JsonObject { ["name"] = "Prêt 航海", ["elapsed_ms"] = 25, ["partial"] = scenario.StartsWith("partial") }
             });
         });
 
@@ -201,7 +202,7 @@ internal static class ReportFixture
         var status = new RequestIdentity("status", Guid.NewGuid(), session, owner, 2, capture);
         var finish = new RequestIdentity("finish", Guid.NewGuid(), session, owner, 3, capture);
         var idle = new Observation(new(session, "S1", "航海", null, null, null), "Idle", 9, time, ObservationSource.LiveResponse);
-        var run = new Evidence(target, idle, [start, start, status, finish]).Compose(new { DurationMs = 800 });
+        var run = new Evidence(target, idle, [start, start, status, finish]).Compose(new JsonObject { ["duration_ms"] = 800 });
         Check(run["duration_ms"]!.GetValue<int>() == 800 && run["target"]!.AsObject().Count == 6 &&
             run["target"]!["capture_guid"]!.GetValue<Guid>() == capture && run["recorder"]!["capture_guid"] == null &&
             run["recorder"]!["source"]!.GetValue<string>() == "live_response", "Lost target after release.");

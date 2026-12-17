@@ -32,7 +32,7 @@ internal static class Inspection
         failure with
         {
             Result = new Evidence(Recorder: ObservationOf(snapshot, false), Requests: Requests(query))
-                .Compose(new { Responsive = (bool?)null }),
+                .Compose(new ProbeResult(Responsive: (bool?)null)),
             Text = $"Last known • {snapshot.State} at {snapshot.ObservedAt:O} • live state unverified",
             Guidance = failure.Guidance ?? "Check for a running session and retry the live query."
         };
@@ -45,16 +45,14 @@ internal static class Inspection
         string summary = installed == null ? "Client only • no plugin identified" :
             $"Local plugin {installed} • runtime unverified";
         var commands = call.Commands.Select(c => c.Name).ToArray();
-        var fields = new
-        {
-            Source = installed == null ? "client_only" : "installed_package",
-            ClientVersion = ControlClient.Version, InstalledVersion = installed, CliCommands = commands,
-            Protocol = "1.0", CaptureSchema = known ? "2.0" : null,
-            ReadSchemas = known ? new[] { "1.0", "1.1", "2.0" } : null,
-            RecordingModes = known ? new[] { "continuous", "freeze-on-hitch" } : null,
-            Presets = known ? new[] { "baseline" } : null,
-            MeasurementState = "unverified", MeasurementReason = "no_observation"
-        };
+        var fields = new OfflineCapabilities(
+            Source: installed == null ? "client_only" : "installed_package",
+            ClientVersion: ControlClient.Version, InstalledVersion: installed, CliCommands: commands,
+            Protocol: "1.0", CaptureSchema: known ? "2.0" : null,
+            ReadSchemas: known ? new[] { "1.0", "1.1", "2.0" } : null,
+            RecordingModes: known ? new[] { "continuous", "freeze-on-hitch" } : null,
+            Presets: known ? new[] { "baseline" } : null,
+            MeasurementState: "unverified", MeasurementReason: "no_observation");
         return new Report(Outcome.Succeeded, null, summary)
         {
             Result = fields,
@@ -87,7 +85,7 @@ internal static class Inspection
             var phases = new JsonArray();
             foreach (var phase in active.EnumerateArray())
                 if (phase.ValueKind == JsonValueKind.Object)
-                    phases.Add(Fields(phase, "phase_id", "parent_phase_id", "depth", "label", "category",
+                    phases.Add((JsonNode)Fields(phase, "phase_id", "parent_phase_id", "depth", "label", "category",
                         "start_marker_ref", "start_segment", "start_elapsed_seconds"));
             fields["active_phases"] = phases;
         }
@@ -131,7 +129,7 @@ internal static class Inspection
                     row["state"] = "unverified";
                     row["reason"] = "unknown_provider_state";
                 }
-                values.Add(row);
+                values.Add((JsonNode)row);
             }
         }
         return values;
@@ -151,36 +149,34 @@ internal static class Inspection
         var age = (DateTimeOffset.UtcNow - snapshot.ObservedAt).TotalSeconds;
         string availability = !snapshot.Enabled ? "disabled" : !snapshot.Ready ? "initializing" :
             live ? "responsive" : "unverified";
-        var result = new Evidence(Recorder: current, Requests: Requests(query)).Compose(new
-        {
-            Availability = availability, ClientVersion = ControlClient.Version,
-            SoundingVersion = Text(data, "sounding_version"), ProtocolVersion = Text(data, "schema_version"),
-            ObservationAgeSeconds = Math.Round(age, 3), snapshot.Ready, ExternalControlEnabled = snapshot.Enabled,
-            Configuration = Fields(data, "saved_enabled", "launch_override", "poll_interval_ms", "readiness_reason",
-                "temporary_numbering", "can_arm", "recording", "mode", "preset")
-        });
+        var result = new Evidence(Recorder: current, Requests: Requests(query)).Compose(new SnapshotResult(
+            Availability: availability, ClientVersion: ControlClient.Version,
+            SoundingVersion: Text(data, "sounding_version"), ProtocolVersion: Text(data, "schema_version"),
+            ObservationAgeSeconds: Math.Round(age, 3), snapshot.Ready, ExternalControlEnabled: snapshot.Enabled,
+            Configuration: Fields(data, "saved_enabled", "launch_override", "poll_interval_ms", "readiness_reason",
+                "temporary_numbering", "can_arm", "recording", "mode", "preset")));
         var description = Fields(caps, "keel_version", "game_version", "unity_version", "capture_schema",
             "checkpoint_schema", "annotation_schema", "manual_control", "manual_mode", "graphics_api",
             "compatibility", "scripts_sha256", "preset", "external_mode", "controlled_verification_only",
             "measurement_state", "measurement_reason", "measurement", "phase_capacity", "phase_depth_limit",
             "frame_capacity", "bookmark_capacity", "automatic_event_capacity", "checkpoint_min_seconds",
             "checkpoint_max_count", "scheduled_cutoff");
-        description["commands"] = JsonSerializer.SerializeToNode(commands);
+        description["commands"] = JsonSerializer.SerializeToNode(commands, Report.Json.StringArray);
         description["providers"] = Providers(caps);
         if (caps.TryGetProperty("recording_modes", out var modes) && modes.ValueKind == JsonValueKind.Array)
             description["recording_modes"] = JsonSerializer.SerializeToNode(modes.EnumerateArray()
                 .Where(m => m.ValueKind == JsonValueKind.String && m.GetString() is "continuous" or "freeze-on-hitch")
-                .Select(m => m.GetString()));
+                .Select(m => m.GetString()!).ToArray(), Report.Json.StringArray);
         result["capabilities"] = description;
         var text = new StringBuilder().Append($"{source} • {snapshot.ObservedAt:O} • {age:F1} s old")
             .AppendLine().Append($"External Control {availability} • recorder {snapshot.State}");
         if (capabilities)
         {
-            result["cli_commands"] = JsonSerializer.SerializeToNode(call.Commands.Select(c => c.Name));
+            result["cli_commands"] = JsonSerializer.SerializeToNode(call.Commands.Select(c => c.Name).ToArray(), Report.Json.StringArray);
             result["client_platform"] = OperatingSystem.IsWindows() ? "windows" :
                 OperatingSystem.IsLinux() ? "linux" : "other";
             result["cli_parameters"] = JsonSerializer.SerializeToNode(call.Commands.ToDictionary(
-                c => c.Name, c => c.Options().Select(o => o.Name)));
+                c => c.Name, c => c.Options().Select(o => o.Name).ToArray()), Report.Json.CommandOptions);
             if (Text(data, "sounding_version") == ControlClient.Version)
                 description["read_schemas"] = new JsonArray("1.0", "1.1", "2.0");
             text.AppendLine().Append($"Sounding {result["sounding_version"]} • Keel {description["keel_version"]} • " +
@@ -198,7 +194,7 @@ internal static class Inspection
         else
         {
             var actions = Actions(snapshot, commands);
-            result["owner_actions"] = JsonSerializer.SerializeToNode(actions);
+            result["owner_actions"] = JsonSerializer.SerializeToNode(actions, Report.Json.StringArray);
             result["recording"] = Recording(data);
             result["next_sequence"] = snapshot.NextSequence;
             foreach (string field in new[] { "pending_operation", "last_completion" })

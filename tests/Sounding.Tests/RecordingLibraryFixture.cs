@@ -143,7 +143,8 @@ internal static class RecordingLibraryFixture
         {
             schema_major = 1, schema_minor = minor, session_id = session.ToString("N"), capture_id = name, generation = 3,
             kind = "final", mode = "baseline", scenario = "Legacy", completion = "Stopped",
-            origin_ticks = 0, frequency_hz = 1000, utc_anchor = DateTimeOffset.UnixEpoch.ToString("O"),
+            origin_ticks = 0, start_ticks = 0, end_ticks = 0, frequency_hz = 1000,
+            utc_anchor = DateTimeOffset.UnixEpoch.ToString("O"),
             segments = new[] { new { segment = 1, start_ticks = 0, start_us = 0 } }, counters = Array.Empty<object>(),
             tables = files.Keys.Select(file => new { file, rows = file == "summary.csv" ? 1 : 0, overwritten = 0 })
         }));

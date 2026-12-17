@@ -27,23 +27,17 @@ internal static class Help
     {
         Command? topic = call.Arguments.Topic;
         var commands = topic == null ? call.Commands : [topic];
-        var result = JsonSerializer.SerializeToNode(new
-        {
-            Version = ControlClient.Version,
-            Topic = topic?.Name,
-            Commands = commands.Select(c => new
-            {
-                c.Name, c.Group, c.Summary, Usage = Usage(c),
-                Parameters = c.Options().Select(p => new
-                {
+        var result = JsonSerializer.SerializeToNode(new HelpResult(
+            Version: ControlClient.Version,
+            Topic: topic?.Name,
+            Commands: commands.Select(c => new CommandHelp(
+                c.Name, c.Group, c.Summary, Usage: Usage(c),
+                Parameters: c.Options().Select(p => new ParameterHelp(
                     p.Name, p.Description, p.Positional, p.Required, p.Value, p.Default, p.Unit, p.Limits,
-                    Choices = p.Choices ?? [], p.ConflictsWith,
-                    Aliases = p.Name == "--help" ? new[] { "-h" } : []
-                }),
+                    Choices: p.Choices ?? [], p.ConflictsWith,
+                    Aliases: p.Name == "--help" ? new[] { "-h" } : [])),
                 c.States, c.Ownership, c.Examples, c.Warnings,
-                RelatedCommands = Related(c, call.Commands)
-            })
-        }, Report.Json)!.AsObject();
+                RelatedCommands: Related(c, call.Commands)))), Report.Json.HelpResult)!.AsObject();
         const string notation = "Angle brackets mark values. Square brackets mark optional arguments.";
         if (call.Verbose) result.Add("usage_notation", notation);
         return new Report(Outcome.Succeeded, null, topic == null ? "Available commands." : topic.Summary)

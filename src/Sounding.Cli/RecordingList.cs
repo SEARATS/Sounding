@@ -47,25 +47,23 @@ internal sealed class RecordingList(Invocation call)
     }
 
     /// <summary>Builds one summary from stored counts, with no measurement or annotation file reads.</summary>
-    internal static object Summary(StoredCapture capture, string outcome)
+    internal static CaptureSummary Summary(StoredCapture capture, string outcome)
     {
         var item = capture.Identity;
         long? bookmarks = item.Field("bookmarks") is { ValueKind: JsonValueKind.Array } list ?
             list.GetArrayLength() : item.Count("bookmarks");
-        return new
-        {
-            SessionRef = capture.Session, SessionGuid = item.SessionId, SessionName = item.Text("session_name"),
-            CaptureRef = capture.Reference, CaptureGuid = item.CaptureId, Name = item.Text("capture_name"),
-            capture.Start, RecordedOffsetKnown = capture.Terminal != null || item.LocalKnown, DurationSeconds = capture.Duration,
-            capture.Partial, Outcome = outcome, capture.Availability, capture.Ambiguous, capture.Conflict,
-            Scenario = item.Text("scenario"), Completion = item.Text("completion") ?? capture.Terminal?.Reason,
-            Mode = item.Text("mode"), Preset = item.Text("preset"), ObservedFrames = item.Count("total_frames"),
-            RetainedFrames = item.Count("frames"), Hitches = item.Count("hitches"), Bookmarks = bookmarks,
-            Phases = item.Count("phase_count"), capture.Checkpoints, capture.Annotated, ObservedTicks = item.Count("observed_ticks"),
-            GapTicks = item.Count("unobserved_ticks"), LostFrames = item.Count("frames_overwritten"),
-            Version = item.Text("sounding_version"), Platform = item.Text("host_os") ?? item.Text("player_os"),
-            item.Schema, item.Location, Copies = capture.Parts.Count(p => p.Sequence == item.Sequence)
-        };
+        return new CaptureSummary(
+            SessionRef: capture.Session, SessionGuid: item.SessionId, SessionName: item.Text("session_name"),
+            CaptureRef: capture.Reference, CaptureGuid: item.CaptureId, Name: item.Text("capture_name"),
+            capture.Start, RecordedOffsetKnown: capture.Terminal != null || item.LocalKnown, DurationSeconds: capture.Duration,
+            capture.Partial, Outcome: outcome, capture.Availability, capture.Ambiguous, capture.Conflict,
+            Scenario: item.Text("scenario"), Completion: item.Text("completion") ?? capture.Terminal?.Reason,
+            Mode: item.Text("mode"), Preset: item.Text("preset"), ObservedFrames: item.Count("total_frames"),
+            RetainedFrames: item.Count("frames"), Hitches: item.Count("hitches"), Bookmarks: bookmarks,
+            Phases: item.Count("phase_count"), capture.Checkpoints, capture.Annotated, ObservedTicks: item.Count("observed_ticks"),
+            GapTicks: item.Count("unobserved_ticks"), LostFrames: item.Count("frames_overwritten"),
+            Version: item.Text("sounding_version"), Platform: item.Text("host_os") ?? item.Text("player_os"),
+            item.Schema, item.Location, Copies: capture.Parts.Count(p => p.Sequence == item.Sequence));
     }
 
     /// <summary>Formats optional metadata using an explicit unavailable label.</summary>
@@ -101,17 +99,15 @@ internal sealed class RecordingList(Invocation call)
                 finals += complete;
                 partial += checkpointOnly;
                 if (total++ >= limit) continue;
-                var row = new
-                {
-                    SessionRef = c.Session, SessionGuid = group.Key, Name = c.Identity.Text("session_name"), Start = c.SessionStart,
-                    RecordedOffsetKnown = c.Identity.LocalKnown || c.Terminal != null, Finals = complete, CheckpointOnly = checkpointOnly,
-                    FirstCapture = group.Min(x => x.Start), LatestCapture = group.Max(x => x.Start),
-                    Checkpoints = group.Sum(x => x.Checkpoints), Annotated = group.Count(x => x.Annotated),
-                    KnownSeconds = group.Sum(x => x.Duration ?? 0), Ambiguous = group.Any(x => x.Ambiguous),
-                    Versions = group.Select(x => x.Identity.Text("sounding_version")).OfType<string>().Distinct().ToArray(),
-                    Platforms = group.Select(x => x.Identity.Text("host_os") ?? x.Identity.Text("player_os")).OfType<string>().Distinct().ToArray(),
-                    Locations = group.SelectMany(x => x.Parts).Select(p => p.Location).Distinct().ToArray()
-                };
+                var row = new SessionSummary(
+                    SessionRef: c.Session, SessionGuid: group.Key, Name: c.Identity.Text("session_name"), Start: c.SessionStart,
+                    RecordedOffsetKnown: c.Identity.LocalKnown || c.Terminal != null, Finals: complete, CheckpointOnly: checkpointOnly,
+                    FirstCapture: group.Min(x => x.Start), LatestCapture: group.Max(x => x.Start),
+                    Checkpoints: group.Sum(x => x.Checkpoints), Annotated: group.Count(x => x.Annotated),
+                    KnownSeconds: group.Sum(x => x.Duration ?? 0), Ambiguous: group.Any(x => x.Ambiguous),
+                    Versions: group.Select(x => x.Identity.Text("sounding_version")).OfType<string>().Distinct().ToArray(),
+                    Platforms: group.Select(x => x.Identity.Text("host_os") ?? x.Identity.Text("player_os")).OfType<string>().Distinct().ToArray(),
+                    Locations: group.SelectMany(x => x.Parts).Select(p => p.Location).Distinct().ToArray());
                 rows.Add(row);
                 text.AppendLine($"{c.Session} • {Display(row.Start)} • {row.Name ?? "(unnamed)"} • {complete} final • {checkpointOnly} checkpoint-only");
                 if (call.Verbose || row.Ambiguous) text.AppendLine($"  {group.Key} • {Display(row.FirstCapture)} to {Display(row.LatestCapture)}" +
@@ -139,8 +135,8 @@ internal sealed class RecordingList(Invocation call)
         return new Report(Outcome.Succeeded, null, summary)
         {
             Text = text.ToString(),
-            Result = new { index.Complete, Total = total, Returned = rows.Count, Finals = finals, CheckpointOnly = partial,
-                Sessions = sessions ? rows : null, Captures = sessions ? null : rows }
+            Result = new ListResult(index.Complete, Total: total, Returned: rows.Count, Finals: finals, CheckpointOnly: partial,
+                Sessions: sessions ? rows : null, Captures: sessions ? null : rows)
         };
     }
 
@@ -168,7 +164,7 @@ internal sealed class RecordingList(Invocation call)
             };
             result.Append("  ").AppendLine(text);
         }
-        foreach (var item in JsonSerializer.SerializeToElement(values, Report.Json).EnumerateObject())
+        foreach (var item in JsonSerializer.SerializeToElement(values, Report.Json.Object).EnumerateObject())
             Write(item.Value, 1, item.Name);
         return result.ToString().TrimEnd();
     }

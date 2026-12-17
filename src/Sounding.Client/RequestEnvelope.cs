@@ -31,7 +31,7 @@ internal sealed class RequestEnvelope
         this.created = created;
         this.original = original;
         observer = command is "status" or "capabilities" or "recover";
-        this.parameters = parameters?.Clone() ?? JsonSerializer.SerializeToElement(new { });
+        this.parameters = parameters?.Clone() ?? JsonElement.Parse("{}");
         if (!observer && command is not ("start" or "stop" or "mark" or "freeze" or "export" or "finish" or "cancel" or "discard"))
             throw new ArgumentException("Unknown wire command.", nameof(command));
         if (!observer && command != "start" && target.CaptureId == null)

@@ -171,15 +171,13 @@ internal sealed class RecordingReport(StoredCapture capture, RecordingPart part)
         return report with
         {
             Warnings = warnings.ToArray(), Text = text.ToString(),
-            Result = new
-            {
-                Classification = classification, Strict = call.Arguments.Values.ContainsKey("--strict"),
-                SessionRef = capture.Session, SessionGuid = capture.Identity.SessionId,
-                CaptureRef = capture.Reference, CaptureGuid = capture.Identity.CaptureId,
-                Checkpoint = part.Sequence, CutoffTicks = part.Cutoff, part.Schema,
-                Source = part.Zip ? "zip" : part.Sequence.HasValue ? "checkpoint" : "directory",
-                Checks = checks
-            }
+            Result = new ValidationResult(
+                Classification: classification, Strict: call.Arguments.Values.ContainsKey("--strict"),
+                SessionRef: capture.Session, SessionGuid: capture.Identity.SessionId,
+                CaptureRef: capture.Reference, CaptureGuid: capture.Identity.CaptureId,
+                Checkpoint: part.Sequence, CutoffTicks: part.Cutoff, part.Schema,
+                Source: part.Zip ? "zip" : part.Sequence.HasValue ? "checkpoint" : "directory",
+                Checks: checks)
         };
     }
 }

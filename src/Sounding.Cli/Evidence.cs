@@ -59,15 +59,15 @@ internal sealed record Evidence(Target? Target = null, Observation? Recorder = n
     /// <summary>Preserves submission order. Callers select explanatory requests and omit routine polling.</summary>
     internal JsonObject Compose(object? fields = null)
     {
-        var result = fields == null ? new JsonObject() : JsonSerializer.SerializeToNode(fields, Report.Json)!.AsObject();
-        if (Target != null) result.Add("target", JsonSerializer.SerializeToNode(Target, Report.Json));
-        if (Recorder != null) result.Add("recorder", JsonSerializer.SerializeToNode(Recorder, Report.Json));
+        var result = fields == null ? new JsonObject() : JsonSerializer.SerializeToNode(fields, Report.Json.Object)!.AsObject();
+        if (Target != null) result.Add("target", JsonSerializer.SerializeToNode(Target, Report.Json.Target));
+        if (Recorder != null) result.Add("recorder", JsonSerializer.SerializeToNode(Recorder, Report.Json.Observation));
         if (Requests != null)
         {
             var unique = Requests.DistinctBy(request => request.RequestGuid).ToArray();
-            if (unique.Length > 0) result.Add("requests", JsonSerializer.SerializeToNode(unique, Report.Json));
+            if (unique.Length > 0) result.Add("requests", JsonSerializer.SerializeToNode(unique, Report.Json.RequestIdentityArray));
         }
-        if (Recovery != null) result.Add("recovery", JsonSerializer.SerializeToNode(Recovery, Report.Json));
+        if (Recovery != null) result.Add("recovery", JsonSerializer.SerializeToNode(Recovery, Report.Json.Recovery));
         return result;
     }
 }
