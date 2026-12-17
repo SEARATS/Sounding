@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Checkpoint destination and publication fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify path planning, staged publication, and write pacing for checkpoint files.
+//
+// Responsibilities
+//   Detect filesystem side effects during planning, visible partial checkpoints, and traffic above the write budgets.
+//
+// -----------------------------------------------------------------------------
+
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,6 +23,7 @@ internal static class CheckpointFilesFixture
     private const string Session = "S0042", Capture = Session + "-C0003", Prefix = Session + "_20261214-143000";
     private static readonly DateTimeOffset Started = new(2026, 12, 14, 14, 30, 0, TimeSpan.FromHours(-6));
 
+    /// <summary>Exercises path planning, atomic publication with injected faults, and aggregate pacing.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -23,10 +37,12 @@ internal static class CheckpointFilesFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Builds a checkpoint destination with stable session and capture references for path comparisons.</summary>
     private static CheckpointDestination Plan(string root, string? session = null, string? capture = null,
         string? locked = null, string id = Capture) =>
         CheckpointDestination.Create(root, Session, Started, session, id, capture, locked);
 
+    /// <summary>Checks path limits in UTF-16 units, safe shortening, and checkpoint name recognition without touching storage.</summary>
     private static void Paths(string root)
     {
         string drive = Path.GetPathRoot(root)!;
@@ -73,6 +89,7 @@ internal static class CheckpointFilesFixture
         Console.WriteLine("  Path lengths 239, 240, and 241, locked names, whole text elements, and UTF-8 component limits.");
     }
 
+    /// <summary>Emits the fixture payload used to compare published checksums independently.</summary>
     private static void Write(Action<string, Action<Stream>> save)
     {
         save("manifest.json", stream => stream.Write("{\"kind\":\"checkpoint\"}"u8));
@@ -84,6 +101,7 @@ internal static class CheckpointFilesFixture
         save("phases.csv", stream => stream.Write("phase_ref\r\n"u8));
     }
 
+    /// <summary>Checks immutable numbered directories, correct digests, and staging cleanup when publication fails.</summary>
     private static void Publication(string root)
     {
         var plan = Plan(root, "Test", "Baseline");
@@ -140,10 +158,12 @@ internal static class CheckpointFilesFixture
         Console.WriteLine("  Four streams closed before each rename, independent checksums, gaps, expanded IDs, and seven failure cases.");
     }
 
+    /// <summary>Selects a publication fault and counts file and staging operations.</summary>
     private sealed class Files(string failure = "") : PublicationFiles
     {
         internal int Opened, Closed, Published, Cleanups;
 
+        /// <summary>Checks the staging path budget and opens an exclusive file unless creation is set to fail.</summary>
         internal override Stream Create(string path)
         {
             if (failure == "create") throw new IOException(failure);
@@ -152,6 +172,7 @@ internal static class CheckpointFilesFixture
             return new Probe(path, failure, () => Closed++);
         }
 
+        /// <summary>Checks that all four files are closed before rename and optionally injects a fault or a competing destination.</summary>
         internal override void Publish(string partial, string final)
         {
             Check(Opened == 4 && Closed == 4 && !Directory.Exists(final) &&
@@ -166,6 +187,7 @@ internal static class CheckpointFilesFixture
             Published++;
         }
 
+        /// <summary>Counts cleanup attempts and can leave staging behind to simulate a cleanup failure.</summary>
         internal override void Cleanup(string partial)
         {
             Cleanups++;
@@ -174,9 +196,11 @@ internal static class CheckpointFilesFixture
         }
     }
 
+    /// <summary>Configures checkpoint output to fail during a write, flush, or close.</summary>
     private sealed class Probe(string path, string failure, Action closed)
         : FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)
     {
+        /// <summary>Leaves one byte in staging before reporting an injected write failure.</summary>
         public override void Write(ReadOnlySpan<byte> bytes)
         {
             if (failure is "write" or "cleanup")
@@ -187,12 +211,14 @@ internal static class CheckpointFilesFixture
             base.Write(bytes);
         }
 
+        /// <summary>Injects a flush failure before forwarding to the file stream.</summary>
         public override void Flush()
         {
             if (failure == "flush") throw new IOException(failure);
             base.Flush();
         }
 
+        /// <summary>Reports closure after disposing the file and can then inject a close failure.</summary>
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
@@ -202,6 +228,7 @@ internal static class CheckpointFilesFixture
         }
     }
 
+    /// <summary>Uses simulated time to verify aggregate traffic limits, byte preservation, and continued ownership by the caller.</summary>
     private static void Budget()
     {
         long now = 0;

@@ -1,3 +1,21 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Recording outcome publication
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Persist history about completion, discard, interruption, and final export.
+//
+// Responsibilities
+//   - Write supplementary outcome records in transition order.
+//   - Surface storage failures as warnings while preserving the recorder result.
+//
+// Threading and performance
+//   Queue at most four writes. The worker receives identities, clocks, and
+//   publication state without borrowing live measurements or Unity objects.
+//
+// -----------------------------------------------------------------------------
+
 using System;
 using System.IO;
 using System.Text.Json;
@@ -12,6 +30,7 @@ namespace Sounding
         internal readonly int Native;
         internal readonly string Reference;
 
+        /// <summary>Captures the stable storage reason and native error associated with a capture reference.</summary>
         internal OutcomeWarning(string reference, Exception error)
         {
             Reference = reference;
@@ -19,6 +38,7 @@ namespace Sounding
             Native = error.HResult;
         }
 
+        /// <summary>Writes the command warning independently of the command's own result.</summary>
         internal void Write(Utf8JsonWriter json)
         {
             json.WriteStartObject();
@@ -37,8 +57,6 @@ namespace Sounding
         }
     }
 
-    // Serialize the small supplementary records in transition order. No history,
-    // Unity objects, or measurement buffers are lent to this worker.
     internal sealed class OutcomePublisher
     {
         private readonly object gate = new object();
@@ -52,6 +70,7 @@ namespace Sounding
         internal Task<OutcomeWarning?>? Latest => latest;
         internal OutcomeWarning? Warning { get; private set; }
 
+        /// <summary>Queues an outcome using the frozen recording's current export state when it has a destination.</summary>
         internal void Record(FrozenCapture capture, string outcome)
         {
             var destination = capture.Destination;
@@ -62,18 +81,21 @@ namespace Sounding
                 outcome, capture.Checkpoints, publication, capture.ExportError, capture.ExportNative);
         }
 
+        /// <summary>Queues a transition when a checkpoint is available or pending, or a final has been published.</summary>
         internal void Record(CheckpointDestination destination, CaptureSegment segment, CaptureTimebase clock,
             long start, long cutoff, string outcome, CheckpointSchedule? schedule,
             string publication = "unpublished", string? reason = null, int? native = null)
         {
             long? last = schedule?.LastCompleted;
-            // During shutdown a previously sealed checkpoint may still be publishing.
+            // Shutdown can overlap a sealed checkpoint write. Its sequence becomes
+            // outcome evidence only after publication succeeds.
             var pending = schedule?.Pending;
             long? sealedSequence = schedule?.SealedSequence;
             if (last == null && pending == null && publication != "published") return;
             string reference = segment.CaptureRef!;
             lock (gate)
             {
+                // Consecutive repeats carry the same history state, including export failures.
                 if (segment.CaptureId == lastId && outcome == lastOutcome && publication == lastPublication &&
                     reason == lastReason && native == lastNative) return;
                 lastId = segment.CaptureId;
@@ -121,6 +143,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Consumes the latest completed result without waiting and logs changes in warning reason.</summary>
         internal void Observe(Action<string>? warn)
         {
             var current = latest;
@@ -133,7 +156,7 @@ namespace Sounding
                     OutcomeWarning.Message);
         }
 
-        // Only at teardown. A stalled filesystem cannot hold the game open indefinitely.
+        /// <summary>At teardown, waits up to one second for the queued writes and reports pending work.</summary>
         internal void Close(Action<string>? warn)
         {
             Task? final;

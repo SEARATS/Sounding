@@ -1,3 +1,17 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Recording recovery
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Reopen saved recording evidence without changing it.
+//
+// Responsibilities
+//   - Preserve a selected cutoff and report verified final and outcome evidence alongside it.
+//   - Compute missing duration from stored recorder ticks when both endpoints are known.
+//
+// -----------------------------------------------------------------------------
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -6,8 +20,6 @@ using System.Linq;
 
 namespace Sounding
 {
-    // Read-only. A caller selecting a checkpoint gets its stored cumulative data,
-    // even when a later final or an outcome establishes a different end time.
     internal sealed class RecordingRecovery
     {
         private const string Suffix = ".checkpoints";
@@ -23,15 +35,18 @@ namespace Sounding
         internal string? FinalPath { get; private set; }
         internal string? AlternativePath { get; private set; }
         internal string? CheckpointProblem { get; private set; }
+        // A cutoff proves how far the saved measurements reach. A final or matching
+        // outcome can establish a later end tick.
         internal long? EndTicks { get; private set; }
+        // Even when a later final establishes the end, keep the selected checkpoint's
+        // cumulative measurements and phase states at their own cutoff.
         internal long? RecoverableTicks => Checkpoint?.CutoffTicks ?? Final?.Manifest.End;
         internal double? MissingSeconds => EndTicks is long end && RecoverableTicks is long cutoff
             ? (double)(((decimal)end - cutoff) / (Checkpoint?.Frequency ?? Final!.Timebase.Frequency)) : (double?)null;
 
         private bool interruptedAtCheckpoint;
 
-        // An explicit checkpoint selection always describes measurements at that cutoff.
-        // A later final has its own phase list, and cannot supply missing checkpoint samples.
+        /// <summary>Reports the phase at the selected cutoff. Only a confirmed interruption at that checkpoint changes Active to Interrupted.</summary>
         internal string PhaseStatus(int index)
         {
             var phases = Checkpoint?.Phases ?? Final?.Phases;
@@ -40,12 +55,15 @@ namespace Sounding
             return state == PhaseState.Active && interruptedAtCheckpoint ? "Interrupted" : state.ToString();
         }
 
+        /// <summary>Starts with unknown outcome and publication until the available evidence is read.</summary>
         private RecordingRecovery() { }
 
+        /// <summary>Recognizes canonical positive sequence names, including those longer than four digits.</summary>
         private static bool Number(string name, out long sequence) =>
             long.TryParse(name, NumberStyles.None, Invariant, out sequence) && sequence > 0 &&
             sequence.ToString("D4", Invariant) == name;
 
+        /// <summary>Returns sorted sequence numbers, omitting staging names and rejecting collections with more than 480 numbered directories.</summary>
         internal static long[] Sequences(string path)
         {
             var folder = new DirectoryInfo(path);
@@ -61,7 +79,7 @@ namespace Sounding
             return found.ToArray();
         }
 
-        // A numbered directory copied out of a session remains independently usable.
+        /// <summary>Opens a checkpoint, checkpoint collection, or explicit final path. A standalone checkpoint retains its cutoff without session context.</summary>
         internal static RecordingRecovery Open(string path)
         {
             var folder = new DirectoryInfo(path);
@@ -82,7 +100,7 @@ namespace Sounding
                 string collection = folder.Name.Substring(0, folder.Name.Length - Suffix.Length);
                 return Inspect(folder.Parent!.FullName, collection, checkpoints: true);
             }
-            // Explicit selection pins this source even when sibling copies disagree.
+            // An explicit final path pins the primary source even when sibling copies disagree.
             string name = IsZip(folder.Name) ? Path.GetFileNameWithoutExtension(folder.Name) : folder.Name;
             bool numbered = CheckpointDestination.TryParseFinal(name, out var reference);
             if (!numbered && !CaptureDirectory.TryParse(name, out _, out _))
@@ -107,8 +125,7 @@ namespace Sounding
             return result;
         }
 
-        // An independently observed attempt may have left no files. Never infer a
-        // crash from an empty folder, an unfinished stage, or an absent final.
+        /// <summary>Resolves evidence by reference and any known GUIDs, leaving the outcome unknown when the attempt left no usable evidence.</summary>
         internal static RecordingRecovery Inspect(string session, string reference, Guid? sessionId = null,
             Guid? captureId = null, bool checkpoints = false, CheckpointData? selected = null)
         {
@@ -118,6 +135,8 @@ namespace Sounding
             var rows = RecordingLibrary.List(session, reference);
             string collection = Path.Combine(session, reference + Suffix);
 
+            // A damaged final still counts as a final. Recovery from a checkpoint then
+            // needs an explicit choice. Missing output alone cannot establish a crash.
             if (selected == null && Directory.Exists(collection) && (checkpoints || rows.Length == 0))
             {
                 try
@@ -125,6 +144,8 @@ namespace Sounding
                     var sequences = Sequences(collection);
                     if (sequences.Length > 0)
                     {
+                        // Surface damage to the newest sequence so the caller can choose
+                        // an earlier checkpoint explicitly.
                         string latest = sequences[sequences.Length - 1].ToString("D4", Invariant);
                         result.Checkpoint = CheckpointReader.Open(Path.Combine(collection, latest));
                     }
@@ -175,8 +196,10 @@ namespace Sounding
             return result;
         }
 
+        /// <summary>Identifies a final ZIP by its extension regardless of case.</summary>
         private static bool IsZip(string path) => path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>Opens a final and checks its identity, stored clock, and phases against any selected checkpoint.</summary>
         private CaptureReader ValidateFinal(string path, string? reference, Guid? sessionId, Guid? captureId)
         {
             var read = CaptureReader.Open(path, distinguishSchema: true);
@@ -195,6 +218,7 @@ namespace Sounding
             return read;
         }
 
+        /// <summary>Records a verified final's completion and publication, or exposes the failure for the selected path.</summary>
         private void ReadFinal(string path, string? reference, Guid? sessionId, Guid? captureId)
         {
             FinalPath = path;
@@ -208,11 +232,11 @@ namespace Sounding
             }
             catch (Exception error) when (EvidenceError(error))
             {
-                // Never silently substitute a directory or checkpoint for a damaged ZIP.
                 Availability = FinalProblem = Problem(error);
             }
         }
 
+        /// <summary>Offers a verified directory as an explicit alternative while retaining the selected ZIP's failure.</summary>
         private void OfferDirectory(RecordingEntry entry)
         {
             foreach (string candidate in entry.Paths)
@@ -228,6 +252,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Adds sidecar history after checking identity and clocks, preserving final measurements after a discard.</summary>
         private void ApplyOutcome(string session, string reference, Guid sessionId, Guid captureId)
         {
             string outcome = Path.Combine(session, reference + ".outcome.json");
@@ -253,6 +278,8 @@ namespace Sounding
                     EndTicks = evidence.CutoffTicks;
                     if (manifest == null)
                     {
+                        // An interruption updates an active phase only at the named
+                        // checkpoint and only while that is the newest sequence on disk.
                         interruptedAtCheckpoint = Outcome == "interrupted" && cp != null &&
                             evidence.LastCheckpoint == cp.Sequence &&
                             !Sequences(Path.Combine(session, reference + Suffix)).Any(number => number > cp.Sequence);
@@ -264,8 +291,10 @@ namespace Sounding
             catch (Exception error) when (EvidenceError(error)) { OutcomeProblem = Problem(error); }
         }
 
+        /// <summary>Recognizes evidence failures that recovery can report to the caller.</summary>
         private static bool EvidenceError(Exception error) => error is IOException || error is InvalidDataException ||
             error is UnauthorizedAccessException || error is NotSupportedException || error is FormatException;
+        /// <summary>Distinguishes an unsupported format from damaged or unreadable evidence.</summary>
         private static string Problem(Exception error) => error is NotSupportedException ? "incompatible" : "damaged";
     }
 }

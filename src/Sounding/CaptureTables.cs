@@ -26,6 +26,7 @@ namespace Sounding
         internal const string Summary = "scenario,frames,total_ticks,median_ticks,p95_ticks,p99_ticks,max_ticks,over_60fps_budget,hitches,rank_reason";
 
 #if !SOUNDING_READER
+        /// <summary>Writes measurement rows and records the retained and overwritten counts in the manifest.</summary>
         internal static void Write(FrozenCapture data, CaptureManifest manifest, Action<string, Action<Stream>> save)
         {
             var tables = new List<TableInfo>();
@@ -92,6 +93,7 @@ namespace Sounding
                 var b = data.Trends[i];
                 var segments = manifest.Segments;
                 while (segments[current].Number < b.Segment.Number) current++;
+                // Clip the last minute bucket to the next segment or recording cutoff.
                 long stop = current + 1 < segments.Length ? segments[current + 1].Start : data.CutoffTicks;
                 long start = (long)(b.Segment.StartTicks + (decimal)b.Minute * 60 * clock.Frequency);
                 long end = (long)Math.Min(stop, start + 60m * clock.Frequency);
@@ -124,13 +126,16 @@ namespace Sounding
         {
             private readonly TextWriter text;
             private bool started;
+            /// <summary>Starts a field writer with no columns emitted in the current row.</summary>
             internal Row(TextWriter text) => this.text = text;
+            /// <summary>Ends the current record and resets delimiter placement for the next row.</summary>
             internal void End()
             {
                 text.WriteLine();
                 started = false;
             }
 
+            /// <summary>Appends an already encoded field, with an empty cell for null.</summary>
             internal void Field(string? value)
             {
                 if (started) text.Write(',');
@@ -138,6 +143,7 @@ namespace Sounding
                 text.Write(value);
             }
 
+            /// <summary>Quotes label text and prefixes text that a spreadsheet could interpret as a formula.</summary>
             internal void Label(string value)
             {
                 string trimmed = value.TrimStart();
@@ -145,11 +151,14 @@ namespace Sounding
                 Field("\"" + value.Replace("\"", "\"\"") + "\"");
             }
 
+            /// <summary>Writes a required number using invariant formatting.</summary>
             internal void Number<T>(T value) where T : struct, IFormattable =>
                 Field(value.ToString(null, CultureInfo.InvariantCulture));
+            /// <summary>Writes an invariant number or an empty cell.</summary>
             internal void Optional<T>(T? value) where T : struct, IFormattable =>
                 Field(value?.ToString(null, CultureInfo.InvariantCulture));
 
+            /// <summary>Writes adjacent cells for the value and its absence reason.</summary>
             internal void Counter(CounterValue value)
             {
                 Optional(value.Value);

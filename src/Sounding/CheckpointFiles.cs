@@ -1,9 +1,16 @@
-// Sounding · Checkpoint destinations
+// -----------------------------------------------------------------------------
+// Sounding
+// Checkpoint destinations
+// -----------------------------------------------------------------------------
 //
 // Purpose
-//   Plan stable recording paths and publish completed checkpoints.
+//   Give each recording a stable destination across checkpoints and final export.
+//
 // Responsibilities
-//   Preserve recording identities, enforce path budgets, and avoid partial publication.
+//   - Choose portable folder names within component and total path limits.
+//   - Stage all checkpoint files and their checksums before publishing a sequence.
+//
+// -----------------------------------------------------------------------------
 
 using System;
 using System.Collections.Generic;
@@ -25,6 +32,7 @@ namespace Sounding
         internal string FinalPath { get; }
         internal bool Shortened { get; private set; }
 
+        /// <summary>Keeps the selected session directory and the two paths for this capture.</summary>
         private CheckpointDestination(string root, string session, string captureRef, string captureSuffix)
         {
             this.root = root;
@@ -33,7 +41,7 @@ namespace Sounding
             FinalPath = Path.Combine(session, captureRef + captureSuffix);
         }
 
-        // Pure planning. Reserve the longest names before an attempt locks either destination.
+        /// <summary>Chooses paths within the file budgets before the writer locks names or touches disk.</summary>
         internal static CheckpointDestination Create(string bepInExRoot, string sessionRef, DateTimeOffset sessionStart,
             string? sessionName, string captureRef, string? captureName, string? lockedSessionDirectory)
         {
@@ -85,9 +93,11 @@ namespace Sounding
             }
         }
 
+        /// <summary>Checks for a positive number in its canonical four-digit minimum form.</summary>
         private static bool Number(string text) => long.TryParse(text, NumberStyles.None, Invariant, out long n) &&
             n > 0 && n.ToString("D4", Invariant) == text;
 
+        /// <summary>Checks that the capture reference belongs to a canonical numbered or temporary session reference.</summary>
         private static bool ValidReference(string session, string capture)
         {
             bool numbered = session.StartsWith("S", StringComparison.Ordinal) && Number(session.Substring(1));
@@ -98,6 +108,7 @@ namespace Sounding
                 Number(capture.Substring(session.Length + 2));
         }
 
+        /// <summary>Extracts the capture reference from a bare reference or a final basename with a valid name suffix.</summary>
         internal static bool TryParseFinal(string name, out string captureRef)
         {
             int suffix = name.IndexOf('_');
@@ -109,6 +120,7 @@ namespace Sounding
             catch (ArgumentException) { return false; }
         }
 
+        /// <summary>Checks the input name and builds a portable suffix from up to 32 text elements.</summary>
         private static string Suffix(string? text)
         {
             if (string.IsNullOrEmpty(text)) return "";
@@ -143,6 +155,7 @@ namespace Sounding
             return result.ToString();
         }
 
+        /// <summary>Drops the last whole text element and any exposed separator, or fails when no suffix remains.</summary>
         private static string Shorter(string suffix)
         {
             if (suffix.Length == 0) throw new CheckpointPathException();
@@ -150,8 +163,7 @@ namespace Sounding
             return suffix.Substring(0, starts[starts.Length - 1]).TrimEnd('_', '-');
         }
 
-        // Check each generated directory on the writer. Do not recreate a missing
-        // installation root, silently redirect through a link, or adopt a case alias.
+        /// <summary>Creates one child of an existing parent or checks that the child is an exact-name directory without a link.</summary>
         private static void Ensure(string parent, string name)
         {
             foreach (string entry in Directory.EnumerateFileSystemEntries(parent, name))
@@ -166,6 +178,7 @@ namespace Sounding
                 throw new IOException("Check linked recording directories.");
         }
 
+        /// <summary>Creates or validates the generated directories beneath the existing BepInEx root.</summary>
         internal void EnsureSessionDirectory()
         {
             Ensure(root, "Sounding");
@@ -174,6 +187,7 @@ namespace Sounding
         }
 
 #if !SOUNDING_READER
+        /// <summary>Writes the required evidence and checksums to a stage, then moves it to the numbered destination.</summary>
         internal string Publish(long sequence, Action<Action<string, Action<Stream>>> writeFiles, PublicationFiles files)
         {
             if (sequence < 1) throw new ArgumentOutOfRangeException(nameof(sequence));
@@ -205,6 +219,7 @@ namespace Sounding
                 if (remaining.Count != 0) throw new InvalidDataException("A checkpoint file is missing.");
                 var list = Utf8.GetBytes(checksums.ToString());
                 Save("checksums.sha256", stream => stream.Write(list, 0, list.Length), null);
+                // Readers discover the sequence only after the complete stage is moved into place.
                 files.Publish(staging, destination);
                 return destination;
             }
@@ -215,6 +230,7 @@ namespace Sounding
                 throw;
             }
 
+            // Route writes through the checkpoint budget and hash the same bytes the stream receives.
             void Save(string name, Action<Stream> write, SHA256? hash)
             {
                 var stream = files.Create(Path.Combine(staging, name));

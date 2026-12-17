@@ -26,11 +26,13 @@ namespace Sounding
         };
 
 #if !SOUNDING_READER
+        /// <summary>Streams original bytes to a directory stage and writes their checksum inventory last.</summary>
         internal static void Write(string directory, PublicationFiles files, Action<Action<string, Action<Stream>>> serialize) =>
             Write(name => files.Create(Path.Combine(directory, name)), serialize, false);
 
         // A nonseekable destination lets ZipArchive append descriptors without rewriting
         // headers. The caller owns the underlying staging file until the archive is closed.
+        /// <summary>Writes the originals and inventory under one ZIP root and leaves the staging stream open.</summary>
         internal static void WriteZip(Stream output, string folder, Action<Action<string, Action<Stream>>> serialize)
         {
             if (string.IsNullOrEmpty(folder) || folder == "." || folder == ".." ||
@@ -44,6 +46,7 @@ namespace Sounding
         }
 
         // Hash the original bytes once at serialization, before any compression.
+        /// <summary>Requires exactly one nonempty serialization of each original before saving the inventory.</summary>
         private static void Write(Func<string, Stream> create, Action<Action<string, Action<Stream>>> serialize, bool compressed)
         {
             var remaining = new HashSet<string>(Originals, StringComparer.Ordinal);
@@ -74,20 +77,23 @@ namespace Sounding
         }
 
 #endif
+        /// <summary>Formats the digest as the lowercase hexadecimal representation used by the writer.</summary>
         private static string Hex(byte[] digest) => BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
 
-        // A report must have a checksum entry even if the supplementary file itself was lost.
-        // Only open verified, flat directory entries, never a path read from the checksum file.
+        /// <summary>Verifies a directory recording and reports whether the capability report digest matched.</summary>
         internal static bool Verify(string directory)
         {
             using var source = RecordingSource.Open(directory);
             return Verify(source);
         }
 
+        /// <summary>Requires original-file digests to match and returns the capability report’s checksum status.</summary>
+        /// <remarks>Only the report may be missing or damaged. Its inventory entry is still required.</remarks>
         internal static bool Verify(RecordingSource source)
         {
             var digests = ReadInventory(source);
             bool report = false;
+            // Open only names enumerated from the recording source. The inventory supplies digests.
             foreach (string name in source.Files())
             {
                 if (name == Inventory) continue;
@@ -112,6 +118,7 @@ namespace Sounding
             return report;
         }
 
+        /// <summary>Reads bounded, unique file digests and requires entries for every baseline original.</summary>
         internal static Dictionary<string, string> ReadInventory(RecordingSource source)
         {
             byte[] bytes;
@@ -138,6 +145,7 @@ namespace Sounding
         }
 
         // Compatible versions can add instrumentation tables, each with its own verified digest.
+        /// <summary>Accepts flat original JSON and CSV names reserved for inventoried evidence.</summary>
         private static bool OriginalName(string name)
         {
             if (name == "summary.csv" || name == "outcome.json" || name == "annotations.json") return false;

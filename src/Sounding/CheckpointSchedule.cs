@@ -1,3 +1,21 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Checkpoint schedule
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Attempt periodic saves while sampling continues on the game thread.
+//
+// Responsibilities
+//   - Validate interval and limit settings against the capture clock.
+//   - Account for skipped intervals, write failures, and completed saves.
+//
+// Threading and performance
+//   The game thread owns the schedule. A single pending task owns its publication
+//   slot and receives only a sealed snapshot and destination.
+//
+// -----------------------------------------------------------------------------
+
 using System;
 using System.Globalization;
 using System.IO;
@@ -12,6 +30,7 @@ namespace Sounding
         internal bool Enabled => Interval != 0;
         internal const string Guidance = "Use at least 30 whole seconds and a limit from 1 to 480, or omit both checkpoint settings.";
 
+        /// <summary>Requires at least 30 whole seconds between deadlines and a limit of 1 to 480 successful saves.</summary>
         internal CheckpointOptions(long intervalSeconds, int limit = 30)
         {
             if (intervalSeconds < 30 || limit < 1 || limit > 480) throw new ArgumentOutOfRangeException(nameof(intervalSeconds), Guidance);
@@ -19,6 +38,7 @@ namespace Sounding
             Limit = limit;
         }
 
+        /// <summary>Parses the optional interval and limit, leaving checkpoints disabled when both are absent.</summary>
         internal static bool TryParse(string? interval, string? count, out CheckpointOptions options)
         {
             options = default;
@@ -31,12 +51,11 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Checks that the interval and first deadline can be represented in capture ticks.</summary>
         internal bool Fits(long start, long frequency) =>
             Interval <= long.MaxValue / frequency && start <= long.MaxValue - Interval * frequency;
     }
 
-    // The game thread owns the schedule. Only a sealed snapshot and immutable destination
-    // cross the worker boundary. An outstanding task owns the sole publication slot.
     internal sealed class CheckpointSchedule
     {
         private readonly long start, period;
@@ -60,6 +79,7 @@ namespace Sounding
         internal long? NextTicks => AtLimit || (decimal)start + ((decimal)last + 1) * period > long.MaxValue
             ? (long?)null : (long)((decimal)start + ((decimal)last + 1) * period);
 
+        /// <summary>Anchors the schedule to the capture start and sets up deferred publication.</summary>
         internal CheckpointSchedule(long start, long frequency, CheckpointOptions options, Action<string>? warn,
             PublicationFiles? files = null, Func<Func<string>, Task<string>>? submit = null)
         {
@@ -71,6 +91,7 @@ namespace Sounding
             this.submit = submit ?? (work => Task.Run(work));
         }
 
+        /// <summary>Accounts for a finished write and frees the schedule to attempt another save.</summary>
         internal void Observe()
         {
             if (pending?.IsCompleted != true) return;
@@ -85,6 +106,7 @@ namespace Sounding
             else Fail(task.Exception?.GetBaseException() ?? new IOException());
         }
 
+        /// <summary>Counts the failed attempt and warns when the reported storage reason changes.</summary>
         private void Fail(Exception error)
         {
             Failed++;
@@ -96,11 +118,12 @@ namespace Sounding
             Error = reason;
         }
 
+        /// <summary>Attempts only the latest due interval and counts elapsed or unavailable intervals as skipped.</summary>
         internal void Update(CaptureSession session, long now)
         {
             if (AtLimit || now < start) return;
-            // The clock can have a negative origin. Subtract in unsigned space, and
-            // never add a period to the previous *observed* time.
+            // Unsigned subtraction spans negative and positive ticks. Use the original
+            // start so a late update leaves later deadlines on the same schedule.
             long due = (long)(unchecked((ulong)(now - start)) / (ulong)period);
             if (due <= last) return;
             Skipped += due - last - 1;
@@ -114,7 +137,7 @@ namespace Sounding
             Seal(session, now, due);
         }
 
-        // Keep the worker closure off the steady per-update path.
+        /// <summary>Snapshots the current cutoff and hands publication the reserved writer slot.</summary>
         private void Seal(CaptureSession session, long now, long due)
         {
             try
@@ -124,6 +147,7 @@ namespace Sounding
                 var destination = session.LockDestination()!;
                 var snapshot = new CheckpointSnapshot(session, due, scheduled, now, Options.Interval,
                     Options.Limit, Completed, Skipped, Failed);
+                // Allocate the worker closure only after a due interval gets a slot.
                 pending = submit(() =>
                 {
                     try { return destination.Publish(due, snapshot.Write, files); }

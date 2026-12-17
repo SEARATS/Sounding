@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Directory recording reopen fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify that a published directory reconstructs the frozen capture with the original identity and retained evidence.
+//
+// Responsibilities
+//   Detect content drift, unsafe replacement, incomplete publication, and failed retries after storage errors.
+//
+// -----------------------------------------------------------------------------
+
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -10,6 +23,7 @@ using static WriterFixture;
 
 internal static class ReopenFixture
 {
+    /// <summary>Checks that lifetime totals and ordered markers survive frame rollover and that inconsistent timing is rejected.</summary>
     private static void Continuous(string root)
     {
         long now = 100;
@@ -58,6 +72,7 @@ internal static class ReopenFixture
         Throws<InvalidDataException>(() => CaptureReader.Open(path));
     }
 
+    /// <summary>Recomputes checksums so an edited copy can exercise structural validation independently of byte damage.</summary>
     internal static void Refresh(string directory)
     {
         File.WriteAllLines(Path.Combine(directory, "checksums.sha256"),
@@ -66,6 +81,7 @@ internal static class ReopenFixture
                 "  " + Path.GetFileName(f)));
     }
 
+    /// <summary>Exercises directory discovery, compatibility, wraparound, and retry after competing publication or interruption.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -190,6 +206,7 @@ internal static class ReopenFixture
         }
     }
 
+    /// <summary>Checks reopened metadata, selection, and each retained data series against the frozen source.</summary>
     private static void Compare(FrozenCapture data, CaptureReader read)
     {
         var m = read.Manifest;
@@ -234,6 +251,7 @@ internal static class ReopenFixture
         for (int i = 0; i < read.Gpu.Count; i++) Check(data.Gpu[i].Equals(read.Gpu[i]), "GPU mismatch.");
     }
 
+    /// <summary>Checks retention limits and overwrite counts for memory samples, marks, and minute trends.</summary>
     private static void LongHistory(string root)
     {
         long now = 0;
@@ -253,6 +271,7 @@ internal static class ReopenFixture
             read.Trends[119].MaxManagedUsedBytes == 7260, "Long-run memory, trend, or marker retention changed.");
     }
 
+    /// <summary>Confirms that queued publication keeps the frozen data alive after the capture session is disposed.</summary>
     private static void UnloadWhileQueued(string root)
     {
         using var session = Recording();
@@ -266,6 +285,7 @@ internal static class ReopenFixture
         Compare(capture, CaptureReader.Open(pending.GetAwaiter().GetResult()));
     }
 
+    /// <summary>Denies directory creation, then retries the same frozen capture after restoring Windows permissions.</summary>
     [SupportedOSPlatform("windows")]
     private static void Denied(CaptureSession session, string root)
     {
@@ -290,6 +310,7 @@ internal static class ReopenFixture
         internal string Final = "";
         internal readonly HashSet<string> Stages = new();
         internal int Attempts;
+        /// <summary>Creates a competing final directory on the first rename attempt and records each staging name.</summary>
         internal override void Publish(string partial, string final)
         {
             Stages.Add(Path.GetFileName(partial));
@@ -303,6 +324,7 @@ internal static class ReopenFixture
         }
     }
 
+    /// <summary>Checks that process termination leaves staging hidden before rename and complete evidence visible after it.</summary>
     private static void Interrupt(string root, string moment, int expected)
     {
         string stage = Path.Combine(root, moment);
@@ -334,6 +356,7 @@ internal static class ReopenFixture
         }
     }
 
+    /// <summary>Runs a disposable writer that must terminate at the requested directory rename boundary.</summary>
     internal static void InterruptChild(string stage, string moment)
     {
         using var session = Recording();
@@ -341,8 +364,10 @@ internal static class ReopenFixture
         throw new InvalidDataException("Interrupt point missed.");
     }
 
+    /// <summary>Selects the point at which the child exits around directory promotion.</summary>
     private sealed class ExitAtRename(string moment) : PublicationFiles
     {
+        /// <summary>Exits before or after promoting the staged directory, according to the chosen interruption.</summary>
         internal override void Publish(string partial, string final)
         {
             if (moment == "before") Environment.Exit(86);
@@ -352,6 +377,7 @@ internal static class ReopenFixture
     }
 
     // No filler files. One ordinary bounded recording must exceed a fresh tiny filesystem.
+    /// <summary>Requires a real disk-full error and verifies the same capture and selection on a fresh destination.</summary>
     internal static void Capacity(string scratch, string retry)
     {
         using var session = Recording(4096);

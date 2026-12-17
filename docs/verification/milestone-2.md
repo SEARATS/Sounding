@@ -257,3 +257,18 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | Sounding.dll | `8b8fe071a230c95076fcd95ff868f0aaf24e9a8adb479f5de7c57c7b303c64de` |
 | Windows x64 CLI | `d8724001d55aaaf0b66ab4b9d6230c6e7850525682fbe32e69e341c4593fd48a` |
 | Linux x64 CLI | `f80b126a89da1b53e8813b2b8214922aff7aa446601eb0a3455468906f79b6ac` |
+
+## Saved recording discovery, inspection, and validation
+
+[Task #109](https://github.com/SEARATS/Sounding/issues/109) · [PR #161 and evidence](https://github.com/SEARATS/Sounding/pull/161) · [82eaf39](https://github.com/SEARATS/Sounding/commit/82eaf393d58bc1236fb96f5bfe35f0aa352a2dd8) · Build `0.2.23.4`
+
+- Release passed 49 recorder checks, eight client groups per OS, and both standalone suites. The isolated matrix passed 118 Windows and 122 Ubuntu under WSL invocations. Linux covered the directory link probe skipped on Windows. Checks included recorded local dates, pinned selection, conflicting copies, historical formats, phase scopes, and explicit checkpoint recovery after final damage.
+- Validation rejected altered measurements even with recomputed digests when the recorded totals disagreed. Supplementary damage alone gave Valid with warnings in both modes. Strict mode changed the exit from 0 to 1. A selected checkpoint retained only its own coverage.
+- Native clients on Windows 11 Pro and Ubuntu 26.04.1 LTS cross-read both [#107 retail recordings](#live-inspection-waiting-and-request-recovery) with the players closed. Both finals and both checkpoints passed strict validation. All 14 JSON results agreed, and all 12 input hashes stayed unchanged on each guest. Windows and Proton finals covered 1,959 and 1,933 frames, respectively. Their checkpoints covered 1,798 and 1,768.
+- The committed rebuild reproduced the executables and Workshop package. Game pacing and publication overhead remain unmeasured. Configurable capture roots and automatic Run validation remain with M4 and [#112](https://github.com/SEARATS/Sounding/issues/112), respectively.
+
+| Artifact | SHA-256 |
+|---|---|
+| Sounding.dll | `6d58871fb61829e6f891c470035fec59f8d6033771508f97d199e04a6e1c4644` |
+| Windows x64 CLI | `fe8e8a4b4956f4e5ab69621784a518d5c22fc8b4728cfa0f530e00df3e0b38b5` |
+| Linux x64 CLI | `519ba39867358ba14b704e6c53bf841256db9b2379dfc6e75381f4680ba03c66` |
