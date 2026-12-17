@@ -84,7 +84,7 @@ Keep any matching `.outcome.json` beside the recording. It can explain a cancell
 
 ### Publish recorder state
 
-**Controlled verification only.** Enabling this setting allows tools with access to the installation to send recorder commands. Leave it off for ordinary play. [Recovery](integrators.md#recover-a-mutation) is available to protocol testers. The client and CLI are still planned. It defaults to off. To enable it, close Sea Power and set the following in `BepInEx/config/dev.sewerlabs.sounding.cfg` before the next launch.
+**Controlled verification only.** Enabling this setting allows tools with access to the installation to send recorder commands. Leave it off for ordinary play. [Recovery](integrators.md#recover-a-mutation) is available to protocol testers. The [.NET client](integrators.md#read-a-session-from-net) supports queries and recovery. The standalone CLI currently provides offline help. External Control defaults to off. To enable it, close Sea Power and set the following in `BepInEx/config/dev.sewerlabs.sounding.cfg` before the next launch.
 
 ```ini
 [ExternalControl]
@@ -172,7 +172,9 @@ Review the text for private details before sharing. Keep the optional file, such
 
 ## CLI reference
 
-**Planned for M2.** Manual recording needs no CLI. Run `CLI\Windows\sounding-cli.exe` from the mod folder on Windows or `./CLI/Linux/sounding-cli` natively on Linux. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
+Manual recording needs no CLI. The [development executable](../building.md#build-and-test-the-standalone-cli) works offline. Run `sounding-cli` to see what is installed, `sounding-cli help help` to learn the syntax, or `sounding-cli help --json` for machine-readable discovery. Only Help is available so far.
+
+**Planned for M2.** The package layout, live commands, and recording examples below describe the complete CLI. Run `CLI\Windows\sounding-cli.exe` from the mod folder on Windows or `./CLI/Linux/sounding-cli` natively on Linux. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
 
 For a temporary session, add `--sounding-external-control` to the game’s launch options. For subsequent launches, set `Enabled = true` under `[ExternalControl]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. The disable flag `--sounding-no-external-control` wins if both flags are present. Remove temporary flags when done. Use `doctor`, then `status --live` to verify the running game.
 
