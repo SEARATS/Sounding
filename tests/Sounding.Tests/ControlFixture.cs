@@ -14,6 +14,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Sounding;
 using static WriterFixture;
 
@@ -201,7 +202,16 @@ internal static class ControlFixture
         string folder = Path.GetDirectoryName(path)!;
         string request = Path.Combine(folder, "request.json");
         File.WriteAllText(request, "preserve");
-        foreach (string invalid in new[] { "broken", "{}", json.Replace("sounding.external_control.session", "other"),
+        session.StartCapture();
+        var armed = JsonNode.Parse(new ControlSnapshot(session, 2).Encode(Enabled, "0.9.0", "game", "engine"))!;
+        armed["owner"] = "external";
+        armed["controller_guid"] = Guid.NewGuid();
+        Check(ControlSnapshot.CanReplace(JsonSerializer.SerializeToUtf8Bytes(armed)), "Valid external owner rejected.");
+        armed["controller_guid"] = null;
+        var incomplete = JsonNode.Parse(json)!;
+        incomplete["pending_operation"] = new JsonObject();
+        foreach (string invalid in new[] { armed.ToJsonString(), incomplete.ToJsonString(),
+            "broken", "{}", json.Replace("sounding.external_control.session", "other"),
             json.Replace("\"1.0\"", "\"2.0\""), json.Replace("\"1.0\"", "\"1.10\""),
             json.Replace(session.Id.ToString(), "invalid"), json.Replace("next_sequence", "missing"),
             json.Replace("recording", "incomplete"), json.Replace("commands\"", "missing\"") })
@@ -211,10 +221,10 @@ internal static class ControlFixture
             Publish(blocked, session);
             Publish(blocked, session, 100);
             blocked.Dispose();
-            Check(blocked.Notice != null && blocked.Attempts == 1 && File.ReadAllText(path) == invalid,
+            Check(blocked.Notice != null && blocked.Attempts == 1 && File.ReadAllText(path) == invalid &&
+                File.ReadAllText(request) == "preserve" && session.IsSampling,
                 "Protected file replaced or retired.");
         }
-        session.StartCapture();
         foreach (int age in new[] { 0, 180 })
         {
             File.WriteAllText(path, json);

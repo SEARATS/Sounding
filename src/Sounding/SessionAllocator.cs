@@ -15,7 +15,7 @@ using System.Text.Json;
 
 namespace Sounding
 {
-    internal sealed class SessionAllocator
+    internal sealed partial class SessionAllocator
     {
         private readonly string root;
 
@@ -43,24 +43,7 @@ namespace Sounding
                 // Keep the file in place. Removing it on close can split contenders across two locks.
                 using var lease = new FileStream(Path.Combine(data, "state.lock"), FileMode.OpenOrCreate,
                     FileAccess.ReadWrite, FileShare.None);
-                var primary = StateFile.Read(data, "state.json");
-                var backup = StateFile.Read(data, "state.json.bak");
-                var history = new AllocationHistory();
-                if (CheckEntry(data, "Captures", directory: true))
-                    history.Scan(Path.Combine(data, "Captures"));
-
-                long high = Math.Max(primary.Number, backup.Number);
-                if ((primary.Damaged || backup.Damaged) && !primary.Valid && !backup.Valid && history.Highest == 0)
-                    throw new SessionAllocationException("Damaged numbering state. Restore a backup or recording history.");
-                if (high == long.MaxValue || history.Highest == long.MaxValue)
-                    throw new SessionAllocationException("Session numbers are exhausted.");
-
-                string? warning = history.Warning;
-                if (primary.Damaged || backup.Damaged || primary.Number != backup.Number || history.Highest > high)
-                    warning = $"Reconciled numbering (state {primary.Number}, backup {backup.Number}, history {history.Highest})." +
-                        (warning == null ? "" : " " + warning);
-
-                long next = checked(Math.Max(high, history.Highest) + 1);
+                long next = ReadEvidence(data, out var primary, out var backup, out var warning);
                 // Either published copy is evidence, even if the other write or the arm subsequently fails.
                 primary.Publish(next, backup);
                 primaryPublished?.Invoke();
@@ -77,86 +60,8 @@ namespace Sounding
             }
         }
 
-        /// <summary>Checks the exact name and type, returning false only for a confirmed absence.</summary>
-        private static bool CheckEntry(string parent, string name, bool directory = false)
+        private sealed partial class StateFile
         {
-            // Exists() can also return false for inaccessible paths.
-            bool found = false;
-            foreach (var entry in Directory.EnumerateFileSystemEntries(parent))
-            {
-                string actual = Path.GetFileName(entry);
-                if (!string.Equals(name, actual, StringComparison.OrdinalIgnoreCase)) continue;
-                if (name != actual) throw new SessionAllocationException($"Check the case of {name}.");
-                var attributes = File.GetAttributes(entry);
-                if ((attributes & FileAttributes.ReparsePoint) != 0 ||
-                    ((attributes & FileAttributes.Directory) != 0) != directory)
-                    throw new SessionAllocationException($"Check the type and location of {name}.");
-                found = true;
-            }
-            return found;
-        }
-
-        private sealed class StateFile
-        {
-            private readonly string path;
-            private readonly bool exists;
-            private JsonElement original;
-            internal long Number { get; private set; }
-            internal bool Valid => original.ValueKind == JsonValueKind.Object;
-            internal bool Damaged => exists && !Valid;
-
-            /// <summary>Records whether publication must replace an entry or create a new file.</summary>
-            private StateFile(string path, bool exists)
-            {
-                this.path = path;
-                this.exists = exists;
-            }
-
-            /// <summary>Distinguishes missing or damaged state from incompatible data that must block a write.</summary>
-            internal static StateFile Read(string data, string name)
-            {
-                var state = new StateFile(Path.Combine(data, name), CheckEntry(data, name));
-                if (!state.exists) return state;
-                if ((File.GetAttributes(state.path) & FileAttributes.ReadOnly) != 0)
-                    throw new UnauthorizedAccessException($"Read-only numbering state in {name}.");
-                using var file = File.OpenRead(state.path);
-                if (file.Length > 1024 * 1024)
-                    throw new SessionAllocationException($"Inspect oversized {name} before updating it.");
-                try
-                {
-                    using var json = JsonDocument.Parse(file);
-                    var value = json.RootElement;
-                    if (value.ValueKind != JsonValueKind.Object) return state;
-                    bool schema = false, counter = false;
-                    long last = -1;
-                    foreach (var field in value.EnumerateObject())
-                    {
-                        if (field.Name == "schema_version")
-                        {
-                            if (schema || field.Value.ValueKind != JsonValueKind.String ||
-                                !Version.TryParse(field.Value.GetString(), out var version) ||
-                                version.Major != 1 || version.Build != -1)
-                                throw new SessionAllocationException($"Unsupported schema in {name}. Check the Sounding version.");
-                            schema = true;
-                        }
-                        if (field.Name == "last_session_number")
-                        {
-                            if (counter) throw new SessionAllocationException($"Conflicting counters in {name}.");
-                            counter = true;
-                            if (field.Value.ValueKind == JsonValueKind.Number && !field.Value.TryGetInt64(out last))
-                                throw new SessionAllocationException($"Unrepresentable session counter in {name}.");
-                        }
-                    }
-                    if (schema && counter && last >= 0)
-                    {
-                        state.Number = last;
-                        state.original = value.Clone();
-                    }
-                }
-                catch (JsonException) { /* Retain the damaged bytes if recovery from other evidence is safe. */ }
-                return state;
-            }
-
             /// <summary>Stages and flushes one reservation before making it visible at the state path.</summary>
             internal void Publish(long next, StateFile other)
             {

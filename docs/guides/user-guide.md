@@ -176,6 +176,8 @@ Manual recording needs no CLI. The [development executable](../building.md#build
 
 | Command | What to expect |
 |---|---|
+| `sounding-cli doctor` | Check the installation, settings, storage, and communication files with the game closed. No repair or write test runs. Follow the guidance for each failed check. |
+| `sounding-cli version --verbose` | Check installed versions and build details. Use `--version` alone for the CLI number. Add `--live` to the version command to compare installed and running components. |
 | `sounding-cli status` | The last published observation, its time, and its age. An old observation can be normal while the state stays the same. Add `--live` to check that the recorder responds. |
 | `sounding-cli capabilities --verbose` | The evidence available for this build and its measurements. Use `--live` during a recording for current provider details. Without a snapshot, this command can still identify a local plugin or describe the client alone. |
 | `sounding-cli wait` | Check for readiness immediately, then wait up to 30 seconds. Select `--for ready`, `idle`, `startable`, `recording`, `frozen`, `exported`, or `checkpoint`. A matching condition needs a live reply. |
@@ -184,9 +186,9 @@ Manual recording needs no CLI. The [development executable](../building.md#build
 
 Add `--verbose` for identifiers and diagnostics or `--json` for [structured results](integrators.md#verify-a-running-session). If Recover reports work in progress or an unknown outcome, keep the pending record and try recovery again. Repeating the action may duplicate work.
 
-**Planned for M2.** The following package layout and command table describe the complete CLI. Recording commands, diagnostics, and historical inspection are still planned. Run `CLI\Windows\sounding-cli.exe` from the mod folder on Windows or `./CLI/Linux/sounding-cli` natively on Linux. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
+**Planned for M2.** The following package layout and command table describe the complete CLI. Recording commands and historical inspection are still planned. Run `CLI\Windows\sounding-cli.exe` from the mod folder on Windows or `./CLI/Linux/sounding-cli` natively on Linux. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
 
-For a temporary session, add `--sounding-external-control` to the game’s launch options. For subsequent launches, set `Enabled = true` under `[ExternalControl]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. The disable flag `--sounding-no-external-control` wins if both flags are present. Remove temporary flags when done. Use `status --live` to verify the running game. The planned `doctor` command will help diagnose startup problems.
+For a temporary session, add `--sounding-external-control` to the game’s launch options. For subsequent launches, set `Enabled = true` under `[ExternalControl]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. The disable flag `--sounding-no-external-control` wins if both flags are present. Remove temporary flags when done. Use `status --live` to verify the running game. Use `doctor` for startup problems and `doctor --live` when the recorder is ready.
 
 | After `sounding-cli` | Use it to… |
 |---|---|

@@ -561,7 +561,7 @@ During submission only, a matching completed operation with a missing acknowledg
 
 ## Discover installed commands
 
-[Build the CLI](../building.md#build-and-test-the-standalone-cli) and run `sounding-cli help --json` without Steam, a game installation, or a controller. Check the process status and parse stdout as a single UTF-8 document. In [schema 1.0](../design/wire-format.md#92--common-cli-json-structure), `result.version` is the product version and `result.commands` describes the registered commands. The development build lists `help`, `status`, `capabilities`, `wait`, and `recover`. The following Python example works with a published executable on PATH.
+[Build the CLI](../building.md#build-and-test-the-standalone-cli) and run `sounding-cli help --json` without Steam, a game installation, or a controller. Check the process status and parse stdout as a single UTF-8 document. In [schema 1.0](../design/wire-format.md#92--common-cli-json-structure), `result.version` is the product version and `result.commands` describes the registered commands. The development build lists `help`, `status`, `capabilities`, `wait`, `recover`, `doctor`, and `version`. The following Python example works with a published executable on PATH.
 
 ```python
 import json
@@ -577,6 +577,26 @@ print([command["name"] for command in report["result"]["commands"]])
 Use `sounding-cli help help --verbose --json` to request a single definition and the usage notation. Read `reason_code` and `guidance` on rejection. For example, `sounding-cli hepl --json` exits with 2 and suggests `help`. A suggestion never runs a command. Keep stderr separate from stdout.
 
 Forced termination or a failed write can leave stdout empty or incomplete. Discard partial JSON. The CLI stops writing to a failed stream. If Help succeeds but reporting fails, the process exits with 16 and explains the failure on stderr when possible. An existing nonzero status survives a reporting failure, including 6 for work in progress and 7 for an unknown outcome. Follow the [recovery rules](../design/external-control.md#50--cli-exit-code-precedence) before repeating an action.
+
+## Check the installed and running versions
+
+Use `sounding-cli --version` for the CLI number alone. For a report, run the commands below. Add `--live` only when you need a fresh reply from a controlled test session.
+
+```sh
+sounding-cli version --verbose --json
+sounding-cli doctor --verbose --json
+```
+
+Read `exit_code` and `reason_code` even when a report contains partial results. The `result.source` field describes the strongest evidence available.
+
+| Source | Interpretation |
+|---|---|
+| `client_only` | Read `cli_version` and `client_version`. A plugin version could not be established. |
+| `installed_package` | `installed` describes files in the selected installation. The game may be closed. |
+| `session_snapshot` | `last_known` is a saved observation. Check its timestamp in `recorder`. |
+| `live_response` | `running` comes from a matching Capabilities reply. Compare it with `installed` before scheduling a restart. |
+
+Treat null versions and revisions as unverified. Compare protocols and schemas independently of product versions. Doctor reports the saved control preference separately from the observed setting and launch override. Review `checks` for status, explanation, and guidance. Keep protected handshakes, pending requests, and existing recordings intact. A numbering preview reserves nothing. Write access remains unverified.
 
 ## Verify a running session
 
@@ -611,7 +631,7 @@ The player continues to render. Automation controls recording. Arrange the game 
 
 1. Take `CLI/Windows/sounding-cli.exe` or `CLI/Linux/sounding-cli` from the complete mod. Run it in place or copy the executable alone to a directory on PATH. Check execute permission on Linux. Replace that copy when updating. No separate game assemblies are needed beside the tool.
 2. Use the actual installation in the Steam library. On Linux, run the native client against the installation used by Proton. Check exact path casing. A Wine drive letter cannot identify a shared directory.
-3. Opt in at game launch with `--sounding-external-control`. See [persistent settings](user-guide.md#publish-recorder-state). Run `sounding-cli version`, `sounding-cli doctor --live`, and `sounding-cli capabilities`. Confirm version compatibility, writable storage, required measurements, and a responsive recorder.
+3. Opt in at game launch with `--sounding-external-control`. See [persistent settings](user-guide.md#publish-recorder-state). Run `sounding-cli version`, `sounding-cli doctor --live`, and `sounding-cli capabilities`. Confirm version compatibility, required measurements, and a responsive recorder. Verify storage separately. Doctor leaves write access untested.
 4. Give each independent workflow a persistent controller name. The example uses `benchmark`. Serialize mutations per controller. A second process using that name can encounter pending work from a previous invocation.
 
 ## One timed recording
