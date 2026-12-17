@@ -67,6 +67,9 @@ namespace Sounding
         private readonly string? checkpointDirectory;
         private readonly bool checkpointWriting, sessionLocked, captureLocked;
         private readonly long? nextCheckpoint;
+        private readonly long? requestedSeconds, runStart, runEnd;
+        private readonly string? runReason;
+        private readonly long frequency;
         private long skippedCheckpoints, failedCheckpoints;
         private int completedCheckpoints;
         private string? checkpointError;
@@ -121,6 +124,12 @@ namespace Sounding
             annotationError = annotations?.Error;
             annotationNative = annotations?.NativeError;
             var history = session.History;
+            var recording = frozen?.History ?? history;
+            requestedSeconds = recording?.RequestedSeconds;
+            runReason = recording?.RunCutoffReason;
+            runStart = recording?.StartTicks;
+            runEnd = frozen?.CutoffTicks;
+            frequency = session.Clock.Frequency;
             phaseVersion = history?.Phases.Version ?? 0;
             if (frozen != null)
             {
@@ -325,6 +334,18 @@ namespace Sounding
             json.WriteString("preset", captureId.HasValue ? "baseline" : null);
             json.WriteString("capture_started_at", captureStart?.ToString("O"));
             json.WriteNumber("elapsed_seconds", elapsed);
+            if (requestedSeconds is long seconds)
+            {
+                json.WriteNumber("requested_duration_seconds", seconds);
+                json.WriteNumber("start_ticks", runStart!.Value);
+                json.WriteNumber("frequency_hz", frequency);
+                if (runEnd is long cutoff)
+                {
+                    json.WriteNumber("cutoff_ticks", cutoff);
+                    json.WriteString("run_cutoff_reason", runReason);
+                    json.WriteNumber("overshoot_seconds", Math.Max(0, cutoff - runStart.Value - seconds * frequency) / (double)frequency);
+                }
+            }
             json.WriteNumber("segment", segment);
             json.WriteNumber("frames", frames);
             json.WriteNumber("total_frames", totalFrames);
@@ -424,6 +445,7 @@ namespace Sounding
             json.WriteStringValue("freeze-on-hitch");
             json.WriteEndArray();
             json.WriteBoolean("controlled_verification_only", true);
+            json.WriteBoolean("scheduled_cutoff", true);
             json.WriteNumber("checkpoint_min_seconds", 30);
             json.WriteNumber("checkpoint_max_count", 480);
             json.WriteStartArray("commands");

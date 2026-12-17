@@ -16,6 +16,7 @@
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Sounding.Cli.Tests" />
     <Compile Include="../../src/Sounding/RetailCounters.cs" Link="RetailCounters.cs" />
     <Compile Include="../../src/Sounding/Counters.cs" Link="Counters.cs" />
     <Compile Include="../../src/Sounding/RecordingSource.cs" Link="RecordingSource.cs" />

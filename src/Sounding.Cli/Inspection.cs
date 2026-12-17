@@ -70,6 +70,7 @@ internal static class Inspection
         var fields = Fields(data, "session_started_at", "capture_started_at", "session_name_locked", "capture_name_locked",
             "scenario", "scenario_override", "scenario_transitions", "mode", "preset", "owner", "controller_guid",
             "controller_name", "elapsed_seconds", "segment", "frames", "total_frames", "frames_overwritten",
+            "requested_duration_seconds", "overshoot_seconds", "run_cutoff_reason", "start_ticks", "cutoff_ticks", "frequency_hz",
             "automatic_events_overwritten", "bookmarks_overwritten", "hitches", "bookmarks", "short_prehistory",
             "tail_frame_drops", "checkpoint_interval", "checkpoint_limit", "checkpoint_limit_reached",
             "checkpoint_in_progress", "checkpoint_directory", "completed_checkpoints", "skipped_checkpoints", "failed_checkpoints",
@@ -163,7 +164,7 @@ internal static class Inspection
             "compatibility", "scripts_sha256", "preset", "external_mode", "controlled_verification_only",
             "measurement_state", "measurement_reason", "measurement", "phase_capacity", "phase_depth_limit",
             "frame_capacity", "bookmark_capacity", "automatic_event_capacity", "checkpoint_min_seconds",
-            "checkpoint_max_count");
+            "checkpoint_max_count", "scheduled_cutoff");
         description["commands"] = JsonSerializer.SerializeToNode(commands);
         description["providers"] = Providers(caps);
         if (caps.TryGetProperty("recording_modes", out var modes) && modes.ValueKind == JsonValueKind.Array)

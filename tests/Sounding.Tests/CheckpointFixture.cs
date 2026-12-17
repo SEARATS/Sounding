@@ -38,6 +38,10 @@ internal static class CheckpointFixture
             if (OperatingSystem.IsWindows()) Denied(root);
             Sampling(root);
             Cutoffs(root);
+            TimedCutoff(root, "exact");
+            TimedCutoff(root, "stall");
+            TimedCutoff(root, "detached");
+            TimedCutoff(root, "drain");
             foreach (string action in new[] { "stop", "cancel" }) InFlight(root, action);
             Console.WriteLine("PASS opt-in checkpoints, fixed deadlines, unavailable storage, lock lifetime, and pending releases");
         }
@@ -72,6 +76,10 @@ internal static class CheckpointFixture
             Parse(new { checkpoint_interval = 30, checkpoint_limit = limit }, false);
         Parse(new { checkpoint_limit = 30 }, false);
         Parse(new { checkpoint_limit = 120 }, false);
+        foreach (object seconds in new object[] { -1, 0, 1.5, "30", true, ulong.MaxValue })
+            Parse(new { duration_seconds = seconds }, false);
+        Parse(new { duration_seconds = 1, mode = "freeze-on-hitch" }, false);
+        Parse(new { duration_seconds = 1 }, true);
         Check(Parse(new { checkpoint_interval = 30 }, true).Limit == 30 &&
             Parse(new { checkpoint_interval = 31, checkpoint_limit = 1 }, true).Limit == 1 &&
             Parse(new { checkpoint_interval = 60, checkpoint_limit = 480 }, true).Limit == 480,
@@ -82,6 +90,66 @@ internal static class CheckpointFixture
         session.StartCapture();
         session.PollCheckpoints();
         Check(session.Checkpoints == null && session.History!.Measurements.Valid == 0 && session.Cancel(), "Disabled work.");
+    }
+
+    /// <summary>Runs without a client poll. Checks exact equality, stall overshoot, and drain after the original cutoff.</summary>
+    private static void TimedCutoff(string root, string scenario)
+    {
+        long now = 1000;
+        CaptureSampling sampler = null!;
+        Task<string>? held = null;
+        var owner = Guid.NewGuid();
+        using var session = new CaptureSession(new SessionClock(() => now, 1000, Epoch),
+            s => { sampler = s; now += 500; }, reserve: () => new SessionAllocation(23, null),
+            submitCheckpoint: work => held = new Task<string>(work))
+            { InstallationRoot = Directory.CreateDirectory(Path.Combine(root, scenario)).FullName };
+        now += 8000;
+        session.StartControlled(owner, null, null, null, null, checkpoints: new(30), durationSeconds: 60);
+        var history = session.History!;
+        long first = now;
+        var schedule = session.Checkpoints!;
+        Check(first == 9500 && history.StartTicks == first && history.Deadline == first + 60000 &&
+            schedule.NextTicks == first + 30000, "Setup or admission counted toward Run.");
+        for (int n = 1; n <= 119; n++)
+        {
+            now += 500;
+            var mission = n < 20 ? new MissionReading(MissionStatus.Paused, 150, 0) :
+                new MissionReading(MissionStatus.Playing, n < 80 ? 150 + n * 5 : n - 80, n < 80 ? 10 : 1);
+            if (n == 80) session.StartSegment();
+            else session.SampleFrame(sampler, now - 500, now, null, mission);
+            session.PollCheckpoints();
+            Check(session.State == CaptureState.Armed && schedule.Busy == (n == 60 || scenario == "drain" && n > 60),
+                "Hitch, pause, rewind, or acceleration changed scheduling.");
+            if (n == 60 && scenario != "drain")
+            {
+                held!.RunSynchronously();
+                session.PollCheckpoints();
+                Check(schedule.Completed == 1 && schedule.NextTicks == first + 60000, "First deadline lost.");
+            }
+        }
+        now = first + (scenario is "stall" or "drain" ? 62000 : 60000);
+        long cutoff = now;
+        if (scenario == "exact") sampler.SampleFrame(now - 500, now);
+        else if (scenario == "stall") session.PollCheckpoints();
+        else session.PollTail();
+        if (scenario == "drain")
+        {
+            Check(session.State == CaptureState.Closing && !session.IsSampling, "Sampling extended during drain.");
+            now += 9000;
+            held!.RunSynchronously();
+        }
+        session.PollCheckpoints();
+        var checkpoint = CheckpointReader.Open(held!.GetAwaiter().GetResult());
+        long gap = cutoff - first - (long)history.TotalTicks;
+        Check(checkpoint.CutoffTicks == first + 30000 && session.State == CaptureState.Frozen &&
+            session.Controller == owner && session.Frozen!.PublishedPath == null && session.Frozen.CutoffTicks == cutoff &&
+            history.RunCutoffReason == "scheduled" && schedule is { Completed: 1, Skipped: 0, Busy: false } &&
+            gap == (scenario == "exact" ? 500 : cutoff - first - 59000), "Run cutoff, coverage, or ownership changed.");
+        now += 5000;
+        for (int i = 0; i < 10000; i++) session.PollTail();
+        Check(session.Frozen!.CutoffTicks == cutoff && session.External, "Repeated timed cutoff.");
+        Console.WriteLine($"  Run {scenario} requested 60 s, actual {(cutoff - first) / 1000} s, " +
+            $"overshoot {(cutoff - first - 60000) / 1000} s, gap {gap} ms, one checkpoint at 30 s, and owned Frozen.");
     }
 
     /// <summary>Checks fixed deadlines and sequence gaps when a worker is free or held across due times.</summary>

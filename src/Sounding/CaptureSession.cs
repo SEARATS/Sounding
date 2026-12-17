@@ -119,13 +119,14 @@ namespace Sounding
             internal Transfer(Guid previous, CaptureState state) { Previous = previous; State = state; }
         }
 
+        /// <summary>Assigns ownership and descriptions only after the sampler has started successfully.</summary>
         internal void StartControlled(Guid controller, string? controllerName, string? sessionName,
             string? captureName, string? scenario, RecordingMode mode = RecordingMode.Continuous,
-            CheckpointOptions checkpoints = default)
+            CheckpointOptions checkpoints = default, long? durationSeconds = null)
         {
             if (controller == Guid.Empty || (NameLocked && sessionName != null && sessionName != SessionName))
                 throw new InvalidOperationException();
-            StartCapture(true, mode, checkpoints, sessionName, captureName);
+            StartCapture(true, mode, checkpoints, sessionName, captureName, durationSeconds);
             Controller = controller;
             ControllerName = controllerName;
             DescriptionError = null;
@@ -227,14 +228,22 @@ namespace Sounding
             }
         }
 
+        /// <summary>Checks both tick conversion and addition before reserving or committing a timed recording.</summary>
+        internal bool CanSchedule(long seconds, long start) =>
+            seconds > 0 && seconds <= long.MaxValue / Clock.Frequency && start <= long.MaxValue - seconds * Clock.Frequency;
+
+        /// <summary>Prepares the capture and starts both schedules on the same recording clock.</summary>
         private void StartCapture(bool automated, RecordingMode mode, CheckpointOptions checkpoints = default,
-            string? sessionName = null, string? captureName = null)
+            string? sessionName = null, string? captureName = null, long? durationSeconds = null)
         {
             if (phase != CaptureState.Idle)
                 throw new InvalidOperationException("Arming requires an idle session.");
 
             if (mode != RecordingMode.Continuous && mode != RecordingMode.FreezeOnHitch)
                 throw new ArgumentOutOfRangeException(nameof(mode));
+            if (durationSeconds.HasValue && (mode != RecordingMode.Continuous ||
+                !CanSchedule(durationSeconds.Value, Clock.ReadTicks())))
+                throw new ArgumentOutOfRangeException(nameof(durationSeconds));
             long nextGeneration = checked(generation + 1);
             long nextCapture = checked(captureNumber + 1);
             // Finish reservation before reading the recording start tick or attaching any sampling callbacks.
@@ -269,15 +278,23 @@ namespace Sounding
             CurrentSegment = first;
             generation = nextGeneration;
             lastHeartbeat = null;
-            if (attach != null)
+            if (attach != null || durationSeconds.HasValue)
             {
                 phase = CaptureState.Arming;
-                sampling = new CaptureSampling(this);
                 try
                 {
-                    attach(sampling);
+                    if (attach != null) attach(sampling = new CaptureSampling(this));
                     if (History != null && sampling?.Counters != null)
                         History.Catalog = sampling.Counters.Catalog;
+                    if (!disposed && durationSeconds is long seconds)
+                    {
+                        long start = Clock.ReadTicks();
+                        if (!CanSchedule(seconds, start) || checkpoints.Enabled && !checkpoints.Fits(start, Clock.Frequency))
+                            throw new ArgumentOutOfRangeException(nameof(durationSeconds));
+                        first = new CaptureSegment(Id, first.CaptureId, nextGeneration, 1, start, captureRef: reference);
+                        History!.Schedule(first, seconds);
+                        CurrentSegment = first;
+                    }
                 }
                 catch (Exception setupError)
                 {
@@ -380,6 +397,7 @@ namespace Sounding
             return null;
         }
 
+        /// <summary>Closes the last observed interval before freezing at a scheduled update.</summary>
         internal void Heartbeat(CaptureSampling source, FrameBoundary boundary, bool skipped)
         {
             if (!IsSampling || source != sampling) return;
@@ -416,25 +434,31 @@ namespace Sounding
             lastHeartbeat = now;
             if (previous.HasValue)
                 SampleFrame(source, previous.Value, now, null, mission);
-            else if (now == History.TailEndTicks)
+            else if (now == History.TailEndTicks || now >= History.Deadline)
                 CompleteTail(now);
         }
 
+        /// <summary>Initiates the manual tail unless the recording already reached cutoff.</summary>
         internal bool Freeze(Guid? controller = null)
         {
             if (Controller != controller || State != CaptureState.Armed)
                 return false;
-            History!.BeginTail(Clock.ReadTicks());
+            long now = Clock.ReadTicks();
+            if (!CompleteTail(now)) History!.BeginTail(now);
             return true;
         }
 
-        internal bool Stop(Guid? controller = null)
+        /// <summary>Stops at the observed time, preserving an interrupted Run's cause through publication retry.</summary>
+        internal bool Stop(Guid? controller = null, bool interrupted = false)
         {
             if (Controller != controller || !IsSampling)
                 return false;
             long now = Clock.ReadTicks();
             if (!CompleteTail(now))
+            {
+                if (interrupted && History!.Deadline.HasValue) History.RunCutoffReason = "user_interrupted";
                 Retire(now, exporting: controller.HasValue);
+            }
             return true;
         }
 
@@ -452,21 +476,30 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Checks both deadlines each LateUpdate, independently of control polling and checkpoints.</summary>
         internal void PollTail()
         {
-            if (IsSampling && History!.TailEndTicks.HasValue)
+            if (IsSampling && (History!.TailEndTicks.HasValue || History.Deadline.HasValue))
                 CompleteTail(Clock.ReadTicks());
         }
 
+        /// <summary>A protected tail has a fixed endpoint. A Run records the actual update, including overshoot.</summary>
         private bool CompleteTail(long ticks)
         {
             long? end = History!.TailEndTicks;
+            if (History.Deadline is long deadline && ticks >= deadline && !(end <= ticks))
+            {
+                History.RunCutoffReason = "scheduled";
+                Retire(ticks);
+                return true;
+            }
             if (!end.HasValue || ticks < end.Value)
                 return false;
             Retire(end.Value, CaptureCompletion.TailElapsed);
             return true;
         }
 
+        /// <summary>Counts measured frame time independently of the elapsed recording clock.</summary>
         internal void SampleFrame(CaptureSampling source, long start, long end, Func<long?>? readMemory, MissionReading mission = default)
         {
             if (!IsSampling || source != sampling)
@@ -487,11 +520,12 @@ namespace Sounding
             }
             finally
             {
-                if (IsSampling && source == sampling && end == history.TailEndTicks)
+                if (IsSampling && source == sampling && (end == history.TailEndTicks || end >= history.Deadline))
                     CompleteTail(end);
             }
         }
 
+        /// <summary>Seals the original cutoff before sampler detachment or checkpoint drain can delay review.</summary>
         private void Retire(long? cutoff, CaptureCompletion reason = CaptureCompletion.Stopped,
             long? release = null, bool exporting = false)
         {
@@ -503,7 +537,10 @@ namespace Sounding
                 terminal = disposed ? "interrupted" : release.HasValue ? "cancelled" : exporting ? null : "completed";
             }
             if (cutoff.HasValue)
+            {
+                if (History!.Deadline.HasValue) History.RunCutoffReason ??= "early_stop";
                 History!.Phases.Truncate(cutoff.Value, CurrentSegment!.Number, reason);
+            }
             pendingCutoff = cutoff;
             completion = reason;
             phase = CaptureState.Closing;

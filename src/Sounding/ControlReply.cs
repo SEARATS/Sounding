@@ -170,7 +170,7 @@ namespace Sounding
                 if (Request.Command == "start") Snapshot.StartCoverage(json);
                 if (Request.Command == "freeze" || Request.Command == "export" || Request.Command == "stop")
                     Snapshot.Coverage(json);
-                if (Request.Command == "export")
+                if (Request.Command == "export" || Request.Command == "stop")
                 {
                     json.WriteString("format", Snapshot.Format == CaptureFormat.Compressed ? "zip" : "directory");
                     json.WriteBoolean("checksums_generated", outcome == "succeeded");
