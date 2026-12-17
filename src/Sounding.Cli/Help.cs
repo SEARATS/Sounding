@@ -91,7 +91,7 @@ internal static class Help
             .AppendLine("Usage").AppendLine("  " + Usage(command)).AppendLine().AppendLine("Parameters");
         foreach (var p in command.Options())
         {
-            text.AppendLine($"  {Syntax(p),-20}{p.Description}");
+            text.AppendLine($"  {Syntax(p),-18}  {p.Description}");
             if (p.Choices != null) text.AppendLine($"    Choices  {string.Join(", ", p.Choices)}");
             if (p.Default != null) text.AppendLine($"    Default  {p.Default}");
             if (p.Unit != null) text.AppendLine($"    Units  {p.Unit}");

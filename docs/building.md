@@ -32,7 +32,7 @@ dotnet build src/Sounding/Sounding.csproj -c Release -t:PackageWorkshop "-p:Game
 dotnet run --project tests/Sounding.Tests -c Release --no-build -- dist/Sounding
 ```
 
-**Current development package.** `PackageWorkshop` stages `Sounding.dll`, `_info.ini`, and `LICENSE.txt` in `dist/Sounding/`. It stops if it finds another file in the staging directory. Move any unexpected files out before retrying. Sea Power, Unity, BepInEx, and HarmonyX provide the compile references in place. The Steam **Add/Remove Required Items** setting for Keel is a release step. [Task 4.4b](https://github.com/SEARATS/Sounding/issues/68) · [Keel’s Workshop packaging guide](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
+**Current development package.** `PackageWorkshop` builds the shared plugin and publishes the CLI for `win-x64` and `linux-x64` from one project. The first restore needs the .NET 10 runtime and single-file publishing packs for both platforms. The target copies only the [five package files](#planned-packaging-and-versions) into `dist/Sounding/`. It stops if it finds another file in the staging directory. Move any unexpected files out before retrying. Sea Power, Unity, BepInEx, and HarmonyX provide the compile references in place. The Steam **Add/Remove Required Items** setting for Keel is a release step. [Task 4.4b](https://github.com/SEARATS/Sounding/issues/68) · [Keel’s Workshop packaging guide](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
 
 **Code documentation.** Each project generates an XML documentation file beside its assembly, including `Sounding.Client.xml` for the library. The current Workshop package excludes these files. Review new XML warnings and check documentation depth against the [code documentation standard](code-documentation.md#build-and-review).
 
@@ -153,7 +153,7 @@ For retail checks, use [the opt-in setting or process flags](guides/user-guide.m
 
 ## Check shared command execution
 
-Use the file commands from [#26](https://github.com/SEARATS/Sounding/issues/26), [#27](https://github.com/SEARATS/Sounding/issues/27), and [#95](https://github.com/SEARATS/Sounding/issues/95) only in controlled verification. The packaged build has no CLI yet.
+Use the file commands from [#26](https://github.com/SEARATS/Sounding/issues/26), [#27](https://github.com/SEARATS/Sounding/issues/27), and [#95](https://github.com/SEARATS/Sounding/issues/95) only in controlled verification. Use the [packaged CLI](guides/user-guide.md#run-the-packaged-tools) for ordinary scripted workflows.
 
 ```powershell
 dotnet run --project tests/Sounding.Tests -c Release -- --commands
@@ -284,17 +284,19 @@ The first arm uses the active BepInEx root. Under `Sounding/`, each allocator ta
 
 ## Planned packaging and versions
 
-Edit `Version` in [Directory.Build.props](../Directory.Build.props) for each development candidate. [Directory.Build.targets](../Directory.Build.targets) generates the compile-time constant for BepInEx and capture manifests from that same value. Build the offline fixtures from the candidate revision. They compare the package and exported version with their own assembly version, including the fourth component. The three-file package continues until [#113](https://github.com/SEARATS/Sounding/issues/113). Keep Milestone 1 evidence tied to `0.1.0`.
+Edit `Version` in [Directory.Build.props](../Directory.Build.props) for each development candidate. [Directory.Build.targets](../Directory.Build.targets) generates the compile-time constant for BepInEx and capture manifests from that same value. Build the offline fixtures from the candidate revision. They compare the package and exported version with their own assembly version, including the fourth component. Keep Milestone 1 evidence tied to `0.1.0`.
 
 Use `0.<milestone>.<task>.<build>`. The task sequence starts at 1 in each milestone. Assign the next unused number when adding a task, and start its build at 1. Routine compilation consumes no number. Record the task, issue, revision, version, and DLL SHA-256 with the verification results. Retest the exact same bytes on the other rig with the same number. For example, [#90](https://github.com/SEARATS/Sounding/issues/90) begins at `0.2.1.1`, a corrected candidate uses `0.2.1.2`, and [#91](https://github.com/SEARATS/Sounding/issues/91) starts at `0.2.2.1`. Compare components numerically, so build 10 follows build 9. Use the [version rules](design/recording-tasks.md#118--product-versions-and-stable-releases) for the coordinated transition to `1.0.0` and tag `v1.0.0`.
 
-In [#113](https://github.com/SEARATS/Sounding/issues/113), extend `PackageWorkshop`, its strict file list, and the offline package fixture together. Stage [the complete mod](design/client-tasks.md#152--combined-sounding-distribution) once in `dist/Sounding/`.
+For [#113](https://github.com/SEARATS/Sounding/issues/113), stage [the complete mod](design/client-tasks.md#152--combined-sounding-distribution) once in `dist/Sounding/`. The fixture compares exact relative paths and inspects the Windows PE and Linux ELF headers without running the tools. The separate [client build](guides/integrators.md#read-a-session-from-net) supplies the reusable DLL and XML documentation.
 
 | Relative path | Check |
 |---|---|
 | `Sounding.dll`, `_info.ini`, and `LICENSE.txt` | Verify plugin identity, metadata, version, license, and discovery with both tools present. |
 | `CLI/Windows/sounding-cli.exe` | Run on Windows x64 in place and as the only file copied to a clean directory. |
 | `CLI/Linux/sounding-cli` | Check executable permissions and run natively on Linux x64 in both locations, including against the Proton installation. |
+
+Run the CLI fixtures against each staged executable on its own platform. For Windows use `dotnet run --project tests/Sounding.Cli.Tests -c Release -- dist/Sounding/CLI/Windows/sounding-cli.exe`. For Linux use `dotnet run --project tests/Sounding.Cli.Tests -c Release -- dist/Sounding/CLI/Linux/sounding-cli`. Repeat with the executable copied alone. Verify replacement and [Linux execute permission](guides/user-guide.md#run-the-packaged-tools). Compare a plugin-only start with the complete folder at the same menu. Record Keel scan time, plugin count, startup, and Manual Control before using either tool.
 
 Run each tool’s `version`, help, offline inspection, and live checks. Self-contained tools must work without an adjacent runtime or game DLLs. Point live commands at the actual game installation. Record sizes, hashes, and versions. Refresh a standalone copy from the next complete package. Verify downloads from Workshop and GitHub Releases in 4.4. Keep Keel as the sole required Workshop mod and publish no separate CLI download. [Player instructions](guides/user-guide.md) · [Preview schedule](preview-schedule.md)
 
