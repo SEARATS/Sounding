@@ -14,7 +14,7 @@ namespace Sounding.Cli;
 
 internal static class Help
 {
-    /// <summary>Registers the only command available before any game-specific handlers are added.</summary>
+    /// <summary>Describes the installed registry without contacting a game or persistent controller.</summary>
     internal static readonly Command Definition = new("help", "Utilities",
         "List available commands or explain one command.",
         [new("command", "A command in this build. Omit it for the overview.")],

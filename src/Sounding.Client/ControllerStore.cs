@@ -21,19 +21,31 @@ internal sealed class ControllerStore
     private readonly string name, directory, identity;
 
     /// <summary>Reads the installed identity after any creation race and refuses a malformed winner.</summary>
-    internal ControllerStore(Installation installation, string name)
+    internal ControllerStore(Installation installation, string name, bool create = true)
     {
         ValidateName(name);
         Installation = installation;
         this.name = name;
         installation.CheckDirectories();
-        string root = Child(Child(Path.Combine(installation.GameDirectory, "BepInEx"), "Sounding"), "Client");
-        directory = Child(Child(root, "Controllers"), name);
+        string root = Path.Combine(installation.GameDirectory, "BepInEx");
+        foreach (string part in new[] { "Sounding", "Client", "Controllers", name })
+        {
+            if (create) root = Child(root, part);
+            else
+            {
+                root = Path.Combine(root, part);
+                Paths.Generated(installation, root);
+                if (!Paths.Check(root, directory: true)) throw new DirectoryNotFoundException();
+            }
+        }
+        directory = root;
         identity = Path.Combine(directory, "controller.json");
         Pending = Path.Combine(directory, "Pending");
         Paths.Generated(installation, identity);
         if (!Paths.Check(identity))
         {
+            if (!create)
+                throw new ClientException("conflicting_evidence", "The controller directory has no identity.");
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 file_type = "sounding.client.controller", schema_version = "1.0",

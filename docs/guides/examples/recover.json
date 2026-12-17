@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.0",
+  "command": "recover",
+  "outcome": "succeeded",
+  "exit_code": 0,
+  "reason_code": null,
+  "message": "Final capture published.",
+  "guidance": "Use Finish to release the recording.",
+  "recovery_required": false,
+  "warnings": [],
+  "errors": [],
+  "result": {
+    "target": {
+      "session_guid": "88384faf-9817-4e50-acf7-d362f6c3212a",
+      "session_ref": "S0001",
+      "session_name": null,
+      "capture_guid": "9fc22498-0e9c-489b-b74a-50718e127ce4",
+      "capture_ref": "S0001-C0001",
+      "capture_name": "Inspection"
+    },
+    "recorder": {
+      "recorder_state": "frozen",
+      "state_revision": 8,
+      "observed_at": "2026-12-16T19:34:47.4637725-06:00",
+      "source": "retained_response",
+      "session_guid": "88384faf-9817-4e50-acf7-d362f6c3212a",
+      "session_ref": "S0001",
+      "session_name": null,
+      "capture_guid": "9fc22498-0e9c-489b-b74a-50718e127ce4",
+      "capture_ref": "S0001-C0001",
+      "capture_name": "Inspection"
+    },
+    "requests": [
+      {
+        "command": "recover",
+        "request_guid": "cafb70ec-3a33-4e19-954b-f51e91ee6905",
+        "session_guid": "88384faf-9817-4e50-acf7-d362f6c3212a",
+        "controller_guid": "86a2abc2-0a60-47a3-a37b-eb0c5304f23d",
+        "sequence": 20,
+        "capture_guid": null
+      }
+    ],
+    "recovery": {
+      "original_request": {
+        "request_guid": "f2aabadb-76ae-4726-8dda-37572689cc95",
+        "sequence": 15,
+        "command": "export",
+        "capture_guid": "9fc22498-0e9c-489b-b74a-50718e127ce4",
+        "expires_at": "2026-12-17T01:34:44.2546971+00:00"
+      },
+      "original_result": {
+        "outcome": "succeeded",
+        "reason_code": null,
+        "message": "Final capture published.",
+        "guidance": "Use Finish to release the recording.",
+        "result": {
+          "capture_started_at": "2026-12-16T19:34:00.9463125-06:00",
+          "session_name_locked": true,
+          "capture_name_locked": true,
+          "scenario": "Main menu",
+          "scenario_override": null,
+          "scenario_transitions": 0,
+          "mode": "continuous",
+          "preset": "baseline",
+          "owner": "external",
+          "controller_guid": "86a2abc2-0a60-47a3-a37b-eb0c5304f23d",
+          "controller_name": null,
+          "elapsed_seconds": 32.7000036,
+          "segment": 1,
+          "frames": 720,
+          "total_frames": 1959,
+          "frames_overwritten": 0,
+          "automatic_events_overwritten": 0,
+          "bookmarks_overwritten": 0,
+          "hitches": 0,
+          "bookmarks": 2,
+          "short_prehistory": false,
+          "tail_frame_drops": 0,
+          "checkpoint_interval": 30,
+          "checkpoint_limit": 1,
+          "checkpoint_limit_reached": true,
+          "checkpoint_in_progress": false,
+          "checkpoint_directory": "Sounding/Captures/S0001_20261216-193352/S0001-C0001.checkpoints",
+          "completed_checkpoints": 1,
+          "skipped_checkpoints": 0,
+          "failed_checkpoints": 0,
+          "last_checkpoint_error": null,
+          "next_checkpoint_ticks": null,
+          "completion": "TailElapsed",
+          "destination": "Sounding/Captures/S0001_20261216-193352/S0001-C0001_Inspection.zip",
+          "export_error": null,
+          "unsaved_annotations": false,
+          "annotation_error": null,
+          "format": "zip",
+          "checksums_generated": true,
+          "active_phases": [],
+          "initial_context": {
+            "context": "main_menu",
+            "detection": "detected",
+            "title": null
+          },
+          "latest_context": {
+            "context": "main_menu",
+            "detection": "detected",
+            "title": null
+          }
+        }
+      },
+      "recovery_source": "retained_result"
+    }
+  }
+}

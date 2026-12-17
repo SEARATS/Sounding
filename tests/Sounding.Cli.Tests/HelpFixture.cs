@@ -6,7 +6,8 @@
 //   Compare help aliases, check the output and rejection contracts, and detect
 //   prompts, leaked arguments, or files created during offline discovery.
 // Design references
-//   Sections 43, 51, 90, 92, 93, and 145 of the development specification.
+//   Sections 14, 29, 30, 37, 38, 43, 51, 90, 92, 93, 145, and 146 of the
+//   development specification.
 
 using static Sounding.Cli.Tests.ProcessFixture;
 using System.Text;
@@ -15,10 +16,24 @@ using Sounding.Client;
 
 namespace Sounding.Cli.Tests;
 
-/// <summary>Exercises public help with an isolated profile and no game installation.</summary>
+/// <summary>Exercises public help with an isolated profile and no installation argument.</summary>
 internal static class HelpFixture
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
+    private static readonly string[] SharedParameters = ["--help", "--json", "--verbose"];
+    private static readonly string[] WaitConditions =
+        ["ready", "idle", "startable", "recording", "frozen", "exported", "checkpoint"];
+    private static readonly (string Name, string Group, string[] Parameters, string[] ActionArguments)[] PublicCommands =
+    [
+        ("help", "Utilities", ["command"], ["--yes"]),
+        ("status", "Inspection", ["--live"], ["--live"]),
+        ("capabilities", "Inspection", ["--live"], ["--live"]),
+        ("wait", "Utilities", ["--for", "--session", "--capture", "--timeout"],
+            ["--for", "frozen", "--session", "8b11524c-b004-4cd2-9a9d-d39c62573988",
+                "--capture", "e4eade39-9fa9-4a72-9eeb-96623d259646", "--timeout", "0.25"]),
+        ("recover", "Utilities", ["--controller", "--request", "--timeout"],
+            ["--controller", "fixture-recovery", "--request", "4c28f1ed-260a-49bd-978c-5cbcf224e99d", "--timeout", "0.25"]),
+    ];
 
     /// <summary>Runs the help and misuse cases in a disposable Unicode directory.</summary>
     internal static async Task RunAsync(string cli)
@@ -28,20 +43,33 @@ internal static class HelpFixture
         {
             string home = scratch.CreateSubdirectory("Profil-é-航海").FullName;
             string[][] general = [[], ["help"], ["--help"], ["-h"]];
-            string[][] command = [["help", "help"], ["help", "--help"], ["help", "-h"], ["help", "--yes", "--help"]];
-            await CheckEquivalentFormsAsync(cli, home, general);
-            await CheckEquivalentFormsAsync(cli, home, command);
+            await CheckEquivalentTextFormsAsync(cli, home, general);
+            await CheckEquivalentJsonFormsAsync(cli, home, general);
+            foreach (var (name, _, parameters, actionArguments) in PublicCommands)
+            {
+                string[] canonical = ["help", name];
+                string[] longFlag = [name, "--help"];
+                string[] shortFlag = [name, "-h"];
+                string[] withActionArguments = [name, .. actionArguments, "--help"];
+                string[][] forms = name == "help"
+                    ? [canonical, longFlag, shortFlag, withActionArguments]
+                    : [canonical, longFlag, shortFlag];
+                await CheckEquivalentTextFormsAsync(cli, home, forms, name, parameters);
+                await CheckEquivalentJsonFormsAsync(cli, home,
+                    name == "help" ? forms : [canonical, withActionArguments], name);
+            }
 
             ProcessResult verbose = await InvokeAsync(cli, home, "--json", "help", "--verbose", "help");
             ProcessResult trailing = await InvokeAsync(cli, home, "help", "-h", "--verbose", "--json");
-            CheckHelpJson(verbose);
-            CheckHelpJson(trailing);
+            CheckHelpJson(verbose, "help");
+            CheckHelpJson(trailing, "help");
             using (var json = ParseJson(verbose, "succeeded"))
                 Check(json.RootElement.GetProperty("result").GetProperty("usage_notation").GetString()!.Length > 0,
                     "Verbose help needs a syntax explanation.");
             Check(verbose.Output.SequenceEqual(trailing.Output), "Global options changed help when reordered.");
 
             await CheckErrorsAsync(cli, home);
+            await CheckLiveCommandErrorsAsync(cli, home);
             if (OperatingSystem.IsLinux()) await CheckFullDeviceAsync(cli, home);
             Check(!Directory.EnumerateFileSystemEntries(home).Any(), "Offline help or argument rejection created files or directories.");
         }
@@ -65,30 +93,41 @@ internal static class HelpFixture
         Console.WriteLine("PASS /dev/full for text, JSON, diagnostics, and both streams");
     }
 
-    /// <summary>Compares text and JSON bytes across aliases that select the same help.</summary>
-    private static async Task CheckEquivalentFormsAsync(string cli, string home, string[][] forms)
+    /// <summary>Checks usage and compares text bytes across aliases that select the same help.</summary>
+    private static async Task CheckEquivalentTextFormsAsync(string cli, string home, string[][] forms,
+        string? topic = null, string[]? parameters = null)
     {
+        string[] names = parameters ?? PublicCommands.Select(command => command.Name).ToArray();
         byte[]? text = null;
-        byte[]? json = null;
         foreach (string[] form in forms)
         {
             ProcessResult plain = await InvokeAsync(cli, home, form);
             Check(plain.ExitCode == 0 && plain.Error.Length == 0, "Text help failed or wrote to stderr.");
             string help = Utf8.GetString(plain.Output);
-            Check(help.Contains("sounding-cli", StringComparison.Ordinal) && help.Contains("help", StringComparison.Ordinal),
-                "Text help needs the CLI usage and the registered command.");
+            Check(help.Contains("sounding-cli " + (topic ?? "<command>"), StringComparison.Ordinal),
+                $"Text help omitted usage for {topic ?? "the overview"}.");
+            foreach (string name in names)
+                Check(help.Contains(name, StringComparison.Ordinal), $"Text help omitted {name}.");
             text ??= plain.Output;
             Check(text.SequenceEqual(plain.Output), "Equivalent text help forms produced different output.");
+        }
+    }
 
+    /// <summary>Compares structured help across aliases, including help supplied with operational arguments.</summary>
+    private static async Task CheckEquivalentJsonFormsAsync(string cli, string home, string[][] forms, string? topic = null)
+    {
+        byte[]? json = null;
+        foreach (string[] form in forms)
+        {
             ProcessResult structured = await InvokeAsync(cli, home, [.. form, "--json"]);
-            CheckHelpJson(structured);
+            CheckHelpJson(structured, topic);
             json ??= structured.Output;
             Check(json.SequenceEqual(structured.Output), "Equivalent JSON help forms produced different output.");
         }
     }
 
-    /// <summary>Checks discovery metadata for the one command shipped in the foundation build.</summary>
-    private static void CheckHelpJson(ProcessResult invocation)
+    /// <summary>Checks that help exposes exactly the shipped commands or the requested topic.</summary>
+    private static void CheckHelpJson(ProcessResult invocation, string? topic)
     {
         Check(invocation.ExitCode == 0 && invocation.Error.Length == 0, "JSON help failed or wrote to stderr.");
         using JsonDocument document = ParseJson(invocation, "succeeded");
@@ -100,19 +139,80 @@ internal static class HelpFixture
 
         JsonElement result = root.GetProperty("result");
         Check(result.GetProperty("version").GetString() == ControlClient.Version, "Help must use the shared product version.");
+        Check(result.GetProperty("topic").GetString() == topic, "Help reported the wrong topic.");
         foreach (string group in new[] { "target", "recorder", "requests", "recovery" })
             Check(!result.TryGetProperty(group, out _), "Offline help included operational evidence.");
 
-        JsonElement commands = result.GetProperty("commands");
-        Check(commands.GetArrayLength() == 1, "Public help must advertise only the command delivered by #106.");
-        JsonElement command = commands[0];
-        Check(command.GetProperty("name").GetString() == "help" && command.GetProperty("group").GetString() == "Utilities",
-            "Help registered an unexpected command or group.");
+        var expected = PublicCommands.Where(command => topic == null || command.Name == topic).ToArray();
+        var commands = result.GetProperty("commands").EnumerateArray()
+            .ToDictionary(command => command.GetProperty("name").GetString()!, StringComparer.Ordinal);
+        Check(commands.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(expected.Select(command => command.Name)),
+            "Help advertised a missing, unrelated, or unshipped command.");
+        foreach (var (name, group, parameters, _) in expected)
+            CheckCommandJson(commands[name], name, group, parameters);
+    }
+
+    /// <summary>Checks command metadata and discovers its options, Wait choices, defaults, and timeout units.</summary>
+    private static void CheckCommandJson(JsonElement command, string name, string group, string[] expectedParameters)
+    {
+        Check(command.GetProperty("group").GetString() == group, $"Help registered {name} in the wrong group.");
         foreach (string field in new[] { "summary", "usage" })
-            Check(!string.IsNullOrWhiteSpace(command.GetProperty(field).GetString()), $"Help omitted {field}.");
-        foreach (string field in new[] { "parameters", "states", "examples", "warnings", "related_commands" })
-            Check(command.GetProperty(field).ValueKind == JsonValueKind.Array, $"Help needs an array for {field}.");
-        Check(IsOptionalText(command.GetProperty("ownership")), "Help needs text or null for ownership.");
+            Check(!string.IsNullOrWhiteSpace(command.GetProperty(field).GetString()), $"Help omitted {name} {field}.");
+        foreach (string field in new[] { "states", "examples", "warnings", "related_commands" })
+            Check(command.GetProperty(field).ValueKind == JsonValueKind.Array, $"Help needs an array for {name} {field}.");
+        Check(IsOptionalText(command.GetProperty("ownership")), $"Help needs text or null for {name} ownership.");
+
+        var parameters = command.GetProperty("parameters").EnumerateArray()
+            .ToDictionary(parameter => parameter.GetProperty("name").GetString()!, StringComparer.Ordinal);
+        Check(parameters.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(expectedParameters.Concat(SharedParameters)),
+            $"Help registered the wrong parameters for {name}.");
+        foreach (var (option, definition) in parameters)
+        {
+            bool takesValue = option is "--for" or "--session" or "--capture" or "--timeout" or "--controller" or "--request";
+            Check(!definition.GetProperty("required").GetBoolean() &&
+                definition.GetProperty("positional").GetBoolean() == (option == "command") &&
+                !string.IsNullOrWhiteSpace(definition.GetProperty("description").GetString()) &&
+                (takesValue ? !string.IsNullOrWhiteSpace(definition.GetProperty("value").GetString())
+                    : definition.GetProperty("value").ValueKind == JsonValueKind.Null),
+                $"Help omitted the optional parameter contract for {name} {option}.");
+        }
+        if (name == "wait")
+        {
+            JsonElement condition = parameters["--for"];
+            var choices = condition.GetProperty("choices").EnumerateArray().Select(choice => choice.GetString()).ToArray();
+            Check(choices.Length == WaitConditions.Length && choices.ToHashSet(StringComparer.Ordinal).SetEquals(WaitConditions) &&
+                condition.GetProperty("default").GetString() == "ready" &&
+                parameters["--timeout"].GetProperty("default").GetString() == "30", "Help omitted Wait choices or defaults.");
+        }
+        if (name == "recover")
+            Check(parameters["--controller"].GetProperty("default").GetString() == "default", "Help omitted the default controller.");
+        if (parameters.TryGetValue("--timeout", out JsonElement timeout))
+            Check(timeout.GetProperty("unit").GetString() == "seconds" &&
+                !string.IsNullOrWhiteSpace(timeout.GetProperty("limits").GetString()), $"Help omitted timeout units or limits for {name}.");
+    }
+
+    /// <summary>Requires malformed calls to fail locally even when installation discovery could fail.</summary>
+    private static async Task CheckLiveCommandErrorsAsync(string cli, string home)
+    {
+        (string[] Arguments, string? Suggestion)[] invalid =
+        [
+            (["status", "--live", "--watch"], null),
+            (["capabilities", "--live", "--controller", "fixture-recovery"], null),
+            (["wait", "--for"], null),
+            (["wait", "--for", "frezon"], "frozen"),
+            (["wait", "--for", "idle", "--for", "ready"], null),
+            (["wait", "--timeout", "0"], null),
+            (["wait", "--timeout", "NaN"], null),
+            (["recover", "--request", "not-a-guid"], null),
+            (["recover", "--timeout", "-1"], null),
+            (["recover", "--timeout", "1e999"], null),
+            (["recover", "--for", "ready"], null),
+        ];
+        foreach (var (arguments, suggestion) in invalid)
+        {
+            var invocation = await InvokeAsync(cli, home, ["--json", .. arguments]);
+            CheckJsonError(invocation, "invalid_parameters", suggestion, arguments[0]);
+        }
     }
 
     /// <summary>Checks typo guidance, unknown actions, unsupported options, and argument privacy.</summary>
@@ -151,11 +251,15 @@ internal static class HelpFixture
         "Text misuse must report diagnostics on stderr and exit with code 2.");
 
     /// <summary>Requires a local JSON rejection with no operational result and a structured diagnostic.</summary>
-    private static void CheckJsonError(ProcessResult invocation, string reason, string? suggestion = null)
+    private static void CheckJsonError(ProcessResult invocation, string reason, string? suggestion = null,
+        string? command = null)
     {
-        Check(invocation.ExitCode == 2, "JSON misuse must exit with code 2.");
+        Check(invocation.ExitCode == 2 && invocation.Error.Length == 0,
+            $"JSON misuse of {command ?? "the CLI"} must exit with code 2 and leave stderr empty.");
         using JsonDocument document = ParseJson(invocation, "rejected");
         JsonElement root = document.RootElement;
+        if (command != null)
+            Check(root.GetProperty("command").GetString() == command, $"Local rejection did not identify {command}.");
         Check(root.GetProperty("reason_code").GetString() == reason && !root.GetProperty("result").EnumerateObject().Any(),
             "Local rejection needs its specific reason and an empty result.");
         JsonElement errors = root.GetProperty("errors");
@@ -169,7 +273,7 @@ internal static class HelpFixture
         }
         if (suggestion != null)
             Check(root.GetProperty("guidance").GetString()?.Contains(suggestion, StringComparison.Ordinal) == true,
-                "JSON command typo needs actionable guidance.");
+                "JSON misuse needs actionable spelling guidance.");
     }
 
     /// <summary>Reads exactly one BOM-free JSON document and checks its common envelope.</summary>

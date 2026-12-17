@@ -21,8 +21,9 @@ internal static class Program
             {
                 int status = InterruptionFixture.PrepareChild();
                 if (status != 0) return status;
-                var wait = new Command("wait", "Inspection", "Hold a test operation.", [], [], "", [], [], [], HoldAsync);
-                return await Host.RunConsoleAsync(["wait", "--json"], [Help.Definition, wait]);
+                string absent = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+                return await Host.RunConsoleAsync(["wait", "--verbose", "--json"],
+                    LiveCommands.Create(() => Sounding.Client.Installation.Open(absent)));
             }
             if (args is ["--probe", .. var probe])
                 return await Host.RunConsoleAsync(probe, [Help.Definition, ReportFixture.Probe]);
@@ -33,6 +34,7 @@ internal static class Program
             await ReportFixture.RunAsync();
             Console.WriteLine("PASS process statuses, precedence, Unicode, diagnostics, and operational evidence");
             await InterruptionFixture.RunAsync();
+            await LiveFixture.RunAsync();
             string cli = args.Length == 1 ? Path.GetFullPath(args[0]) : Path.Combine(AppContext.BaseDirectory, "sounding-cli.dll");
             await HelpFixture.RunAsync(cli);
             Console.WriteLine("PASS offline help, suggestions, privacy, streams, and JSON discovery");
@@ -43,13 +45,5 @@ internal static class Program
             Console.Error.WriteLine(error);
             return 1;
         }
-    }
-
-    /// <summary>Signals readiness only after the real CLI handler is installed and bounds an orphan's lifetime.</summary>
-    private static async Task<Report> HoldAsync(Invocation call, CancellationToken token)
-    {
-        call.Progress("READY");
-        await Task.Delay(TimeSpan.FromSeconds(30), token);
-        throw new TimeoutException("No interruption received.");
     }
 }

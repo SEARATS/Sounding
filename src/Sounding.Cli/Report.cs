@@ -16,7 +16,7 @@ namespace Sounding.Cli;
 internal enum Outcome { Succeeded, Failed, Rejected, Busy, Expired, InProgress, Unconfirmed }
 
 /// <summary>Original platform evidence supplied by the observer, without inferring a termination cause.</summary>
-internal sealed record NativeError(string Platform, string Domain, long? Code, string? Name, string? Process)
+internal sealed record NativeError(string? Platform, string? Domain, long? Code, string? Name, string? Process)
 {
     /// <summary>Preserves the reported HRESULT without inferring a platform-specific errno or Win32 code.</summary>
     internal static NativeError FromHResult(int code) =>
