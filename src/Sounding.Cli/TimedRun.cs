@@ -176,7 +176,17 @@ internal sealed class TimedRun(Invocation call, Installation game, ControlClient
         {
             interrupted = interrupt.IsCancellationRequested;
             if (PlayerExit.Observed(player) is { } exit) return exit;
-            var seen = client.ReadSnapshotOnce();
+            SessionSnapshot? seen;
+            try { seen = client.ReadSnapshotOnce(); }
+            catch (ClientException error) when (error.NativeHResult is int hr &&
+                error.Code is "path_not_found" or "permission_denied")
+            {
+                // Removal after the path check can leave the snapshot missing or temporarily
+                // inaccessible. Neither read failure establishes the recording's outcome.
+                var loss = PlayerExit.Observed(player) ?? Unknown();
+                var diagnostic = new Diagnostic(error.Code, "client", error.Message, null, new(NativeError.FromHResult(hr)));
+                return loss with { Errors = [.. loss.Errors, diagnostic] };
+            }
             if (seen == null || seen.SessionId != target.SessionGuid)
                 return PlayerExit.Observed(player) ?? Unknown();
             last = Inspection.ObservationOf(seen, false);
