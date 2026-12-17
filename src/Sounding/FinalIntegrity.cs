@@ -1,3 +1,10 @@
+// Sounding · Checksum inventory
+//
+// Purpose
+//   Detect accidental changes to published files.
+// Responsibilities
+//   Generate and verify per-file digests while separating optional evidence from required data.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,6 +25,7 @@ namespace Sounding
             "manifest.json", Report, "frames.csv", "memory.csv", "trends.csv", "gpu.csv", "markers.csv", "phases.csv"
         };
 
+#if !SOUNDING_READER
         internal static void Write(string directory, PublicationFiles files, Action<Action<string, Action<Stream>>> serialize) =>
             Write(name => files.Create(Path.Combine(directory, name)), serialize, false);
 
@@ -65,6 +73,7 @@ namespace Sounding
             }
         }
 
+#endif
         private static string Hex(byte[] digest) => BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
 
         // A report must have a checksum entry even if the supplementary file itself was lost.

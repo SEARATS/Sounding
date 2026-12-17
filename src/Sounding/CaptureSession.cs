@@ -1,38 +1,15 @@
+// Sounding · Capture session
+//
+// Purpose
+//   Coordinate each recording from its first boundary to its final destination.
+// Responsibilities
+//   Manage identity, lifecycle transitions, and ownership of retained data.
+
 using System;
 using System.Threading.Tasks;
 
 namespace Sounding
 {
-    internal enum CaptureFormat { Compressed, Uncompressed }
-    internal enum CaptureState { Idle, Arming, Armed, Tail, Closing, Frozen, Writing, Disposed }
-
-    // Immutable so a retained record keeps its identity across segment changes and re-arms.
-    internal sealed class CaptureSegment
-    {
-        internal CaptureSegment(Guid sessionId, Guid captureId, long generation, long number, long startTicks,
-            FrameBoundary? boundary = null, string? captureRef = null)
-        {
-            SessionId = sessionId;
-            CaptureId = captureId;
-            CaptureRef = captureRef;
-            Generation = generation;
-            Number = number;
-            StartTicks = startTicks;
-            Boundary = boundary;
-        }
-
-        internal Guid SessionId { get; }
-        internal Guid CaptureId { get; }
-        internal string? CaptureRef { get; }
-        internal long Generation { get; }
-        internal long Number { get; }
-        internal long StartTicks { get; }
-        internal FrameBoundary? Boundary { get; }
-        internal string? BoundaryLabel => Boundary == FrameBoundary.PlayerLoopStart ? "player_loop_start" :
-            Boundary == FrameBoundary.UpdateFallback ? "update_fallback" : null;
-        internal bool PossibleFrameMisalignment => Boundary == FrameBoundary.UpdateFallback;
-    }
-
     // The main thread owns transitions. All captures in this session share one clock.
     internal sealed partial class CaptureSession : IDisposable
     {

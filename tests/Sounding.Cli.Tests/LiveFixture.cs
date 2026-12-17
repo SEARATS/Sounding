@@ -31,6 +31,8 @@ internal sealed partial class LiveFixture(Installation game)
         {
             var installation = Game(root.FullName);
             var fixture = new LiveFixture(installation);
+            await fixture.RecordingsAsync();
+            Console.WriteLine("PASS saved recording discovery, selection, ambiguity, and observer-only current lookup");
             await fixture.InspectAsync();
             Console.WriteLine("PASS snapshot, live, and offline reports, availability, provider evidence, and privacy");
             await fixture.WaitAsync();
@@ -83,7 +85,7 @@ internal sealed partial class LiveFixture(Installation game)
         while (!task.IsCompleted)
         {
             if (File.Exists(slot) && (words[0] is not ("doctor" or "version") || args.Contains("--live")))
-                Respond(words[0] switch { "wait" => "status", "doctor" or "version" => "capabilities", _ => words[0] }, answer);
+                Respond(words[0] switch { "wait" or "inspect" or "validate" or "captures" => "status", "doctor" or "version" => "capabilities", _ => words[0] }, answer);
             await Task.WhenAny(task, Task.Delay(5, limit.Token));
             limit.Token.ThrowIfCancellationRequested();
         }

@@ -1,3 +1,10 @@
+// Sounding · Published recording input
+//
+// Purpose
+//   Read bounded original files directly from a directory or ZIP.
+// Responsibilities
+//   Reject unsafe entries, duplicate names, and inconsistent archive data.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -17,7 +24,8 @@ namespace Sounding
         internal string Name { get; }
         internal bool Compressed => archive != null;
 
-        internal static RecordingSource Open(string path)
+        /// <summary>Opens a bounded directory or ZIP. Transferred archives can have a new outer name.</summary>
+        internal static RecordingSource Open(string path, bool transferred = false)
         {
             var attributes = File.GetAttributes(path);
             if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
@@ -32,7 +40,7 @@ namespace Sounding
             {
                 if (file.Length > MaximumArchive) throw new InvalidDataException("Oversized recording archive.");
                 var zip = new ZipArchive(file, ZipArchiveMode.Read, false, new UTF8Encoding(false, true));
-                try { return new RecordingSource(zip, Path.GetFileNameWithoutExtension(path)); }
+                try { return new RecordingSource(zip, Path.GetFileNameWithoutExtension(path), transferred); }
                 catch { zip.Dispose(); throw; }
             }
             catch { file.Dispose(); throw; }
@@ -49,7 +57,8 @@ namespace Sounding
             directory = folder;
         }
 
-        private RecordingSource(ZipArchive zip, string name)
+        /// <summary>Checks one flat archive root, unique leaves, entry types, and expanded lengths before reading.</summary>
+        private RecordingSource(ZipArchive zip, string name, bool transferred)
         {
             archive = zip;
             Name = name;
@@ -68,7 +77,7 @@ namespace Sounding
                 string leaf = path.Substring(split + 1);
                 root ??= folder;
                 // Allow the description on a numbered ZIP to change after publication.
-                if (folder != root || folder == "." || folder == ".." || folder != Name &&
+                if (folder != root || folder == "." || folder == ".." || !transferred && folder != Name &&
                     (!CheckpointDestination.TryParseFinal(folder, out var inner) ||
                      !CheckpointDestination.TryParseFinal(Name, out var outer) || inner != outer))
                     throw new InvalidDataException("ZIP folder does not match the recording.");

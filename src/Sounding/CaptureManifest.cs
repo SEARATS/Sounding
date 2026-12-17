@@ -1,3 +1,10 @@
+// Sounding · Capture manifest
+//
+// Purpose
+//   Preserve the original capture description and recording boundaries.
+// Responsibilities
+//   Define persisted fields and populate them when exporting a frozen capture.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -94,6 +101,7 @@ namespace Sounding
         [DataMember(Name = "counters")] internal CounterDefinition[] Counters = Array.Empty<CounterDefinition>();
         [DataMember(Name = "tables")] internal TableInfo[] Tables = Array.Empty<TableInfo>();
 
+#if !SOUNDING_READER
         internal static CaptureManifest Create(FrozenCapture data, string scenario, long? selection)
         {
             var clock = data.Timebase;
@@ -167,6 +175,7 @@ namespace Sounding
         }
 
         // Accept a short, single-line label. Never serialize a file name, environment dump, or exception.
+#endif
         internal static string? Label(string? text)
         {
             if (string.IsNullOrWhiteSpace(text) || text!.Length > 96) return null;

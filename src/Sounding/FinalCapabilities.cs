@@ -1,3 +1,10 @@
+// Sounding · Historical capabilities
+//
+// Purpose
+//   Explain what each provider could measure during a recording.
+// Responsibilities
+//   Serialize and reconcile the supplementary environment and provider report.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -14,6 +21,7 @@ namespace Sounding
         private const int PluginLimit = 64;
         internal const int MaximumBytes = 128 * 1024;
 
+#if !SOUNDING_READER
         internal static void Write(Stream stream, FrozenCapture capture, CaptureManifest manifest)
         {
             var json = new Utf8JsonWriter(stream);
@@ -131,6 +139,7 @@ namespace Sounding
             json.WriteEndObject();
         }
 
+#endif
         private static string State(Missing reason, string? limitation) =>
             reason == Missing.None ? limitation == null ? "available" : "limited" :
             reason == Missing.Unavailable || reason == Missing.NoSample ? "unverified" : "unavailable";
@@ -138,6 +147,7 @@ namespace Sounding
         private static string? Reason(Missing reason, string? limitation) =>
             reason == Missing.None ? limitation : reason.ToString();
 
+#if !SOUNDING_READER
         private static void Provider(Utf8JsonWriter json, Metric key, CheckpointMeasurements measurements, string? limitation)
         {
             var definition = CounterCatalog.Describe(key);
@@ -187,6 +197,7 @@ namespace Sounding
             json.WriteEndArray();
             json.WriteEndObject();
         }
+#endif
 
         internal static bool Validate(string path, CaptureManifest manifest, JsonElement root) =>
             Read(path, manifest, root).HasValue;

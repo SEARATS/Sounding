@@ -173,6 +173,7 @@ namespace Sounding
             Ensure(Path.GetDirectoryName(SessionDirectory)!, Path.GetFileName(SessionDirectory));
         }
 
+#if !SOUNDING_READER
         internal string Publish(long sequence, Action<Action<string, Action<Stream>>> writeFiles, PublicationFiles files)
         {
             if (sequence < 1) throw new ArgumentOutOfRangeException(nameof(sequence));
@@ -233,5 +234,6 @@ namespace Sounding
                 stream.Dispose();
             }
         }
+#endif
     }
 }

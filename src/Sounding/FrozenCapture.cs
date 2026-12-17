@@ -1,10 +1,15 @@
+// Sounding · Frozen recordings
+//
+// Purpose
+//   Keep recorded measurements stable during review and export.
+// Responsibilities
+//   Retain the capture state, completion evidence, and annotations after recording.
+
 using System;
 using System.Threading;
 
 namespace Sounding
 {
-    internal enum CaptureCompletion { Stopped, TailElapsed }
-
     internal sealed class FrozenCapture
     {
         private readonly CaptureHistory history;

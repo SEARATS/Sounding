@@ -48,7 +48,7 @@ When comparing packages, use the same checkout line endings for both builds. The
 
 ## Build and test the standalone CLI
 
-Build [Sounding.Cli](../src/Sounding.Cli/Sounding.Cli.csproj) independently with the .NET 10 SDK. The CLI references Sounding.Client and needs no game assemblies. It registers `help`, `status`, `capabilities`, `wait`, `recover`, `doctor`, and `version`. The [fixture runner](../tests/Sounding.Cli.Tests/Program.cs) owns the controlled actions used to exercise [the shared rules](design/client-tasks.md#145--task-222c--cli-foundations-output-conventions-and-help).
+Build [Sounding.Cli](../src/Sounding.Cli/Sounding.Cli.csproj) independently with the .NET 10 SDK. The CLI references Sounding.Client and needs no game assemblies. It registers `help`, `status`, `capabilities`, `wait`, `recover`, `doctor`, `version`, `sessions`, `captures`, `inspect`, and `validate`. The [fixture runner](../tests/Sounding.Cli.Tests/Program.cs) owns the controlled actions used to exercise [the shared rules](design/client-tasks.md#145--task-222c--cli-foundations-output-conventions-and-help).
 
 ```sh
 dotnet run --project src/Sounding.Cli -c Release -- help
@@ -64,6 +64,19 @@ Compare the overview from no arguments, `help`, `--help`, and `-h`. For one defi
 The [diagnostic fixture](../tests/Sounding.Cli.Tests/DiagnosticFixture.cs) creates isolated assembly metadata, two Steam libraries, invalid settings, conflicting counters, and stale or malformed session files. Check that only the selected library contributes Workshop components. Compare the inventory before and after default commands. Include a blocked slot, a compatible update, a restart, and a protocol mismatch.
 
 On each rig, run Version before deployment and Doctor after deployment with Sea Power closed. Expect client information first, then the installed version. Enable External Control for a controlled test, start the player separately, and [compare the reports](guides/integrators.md#check-the-installed-and-running-versions). Run both commands with and without `--live`. Check that default reads preserve files and that two successful live checks consume exactly two sequences without starting a capture. On Ubuntu, verify the player path against the registered custom library and the prefix drive mapping.
+
+To exercise offline inspection, use a fresh scratch directory. The sample writer creates an uncompressed recording, a nested phase, and a separate annotation file. Run these commands from the repository root.
+
+```text
+dotnet run --project tests/Sounding.Tests -c Release -- --sample-inspection artifacts/inspection
+dotnet run --project src/Sounding.Cli -c Release -- sessions --root artifacts/inspection/Sounding/Captures
+dotnet run --project src/Sounding.Cli -c Release -- captures --root artifacts/inspection/Sounding/Captures --has-phases true
+dotnet run --project src/Sounding.Cli -c Release -- inspect --root artifacts/inspection/Sounding/Captures --phase P1 --json
+dotnet run --project src/Sounding.Cli -c Release -- inspect --root artifacts/inspection/Sounding/Captures --phase P1 --exclusive --annotated --verbose
+dotnet run --project src/Sounding.Cli -c Release -- validate --root artifacts/inspection/Sounding/Captures --strict --json
+```
+
+Expect one session and one final. The parent covers three frames, including a child with one. Exclusive reports two frames. Annotated changes the parent label from `Recorded parent` to `Révision 航海` and adds three bookmarks. Strict validation succeeds despite raw history rollover. Repeat against both platforms’ retail recordings with the native clients. Compare the final and checkpoint separately, and compare input hashes before and after. See [offline results and exit codes](guides/integrators.md#inspect-a-saved-recording).
 
 The [inspection fixture](../tests/Sounding.Cli.Tests/LiveFixture.cs) uses an isolated filesystem peer. It checks all seven Wait conditions, transitions, deadlines, session and capture replacement, and pending request selection. The interruption fixture delivers native events while the real Wait command is waiting for startup. Compare [the example reports](guides/integrators.md#verify-a-running-session) with the evidence returned by the host.
 

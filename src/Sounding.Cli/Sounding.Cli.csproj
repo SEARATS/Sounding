@@ -20,7 +20,6 @@
     <!-- Share the allocator's read path. The CLI cannot publish reservations. -->
     <Compile Include="../Sounding/SessionEvidence.cs" Link="SessionEvidence.cs" />
     <Compile Include="../Sounding/AllocationHistory.cs" Link="AllocationHistory.cs" />
-    <Compile Include="../Sounding/SessionAllocation.cs" Link="SessionAllocation.cs" />
     <InternalsVisibleTo Include="Sounding.Cli.Tests" />
   </ItemGroup>
 </Project>
