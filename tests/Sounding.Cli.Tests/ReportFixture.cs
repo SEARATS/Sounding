@@ -95,7 +95,70 @@ internal static class ReportFixture
                 "Wrong text streams or missing native evidence.");
         }
         finally { scratch.Delete(recursive: true); }
+        await CheckStreamFailuresAsync();
         CheckEvidence();
+    }
+
+    /// <summary>Checks partial writes, deferred failure, and the precedence of established command outcomes.</summary>
+    private static async Task CheckStreamFailuresAsync()
+    {
+        Task<int> Run(string[] args, TextWriter output, TextWriter error) =>
+            Sounding.Cli.Program.RunAsync(args, [Help.Definition, Probe], TextReader.Null,
+                output, error, false, CancellationToken.None);
+
+        foreach (var (scenario, expected) in new[] { ("nothing_pending", 16), ("active", 6), ("lost", 7), ("bug", 12) })
+        {
+            using var partial = new FailedWriter();
+            using var error = new StringWriter();
+            int code = await Run(["probe", scenario, "--json", "--verbose"], partial, error);
+            string diagnostic = error.ToString();
+            Check(code == expected && partial.Attempts == 1 && partial.ToString() == "{" &&
+                diagnostic.Contains("[io_error]") && diagnostic.Contains("hresult") &&
+                !diagnostic.Contains("private-account") && !diagnostic.Contains("Exception"),
+                $"Partial JSON for {scenario} was retried, exposed private details, or lost precedence.");
+        }
+        using var buffered = new FailedWriter(onFlush: true);
+        using var broken = new FailedWriter();
+        Check(await Run(["help", "--verbose"], buffered, broken) == 16 &&
+            buffered.Attempts == 1 && broken.Attempts == 1, "Retried a failed flush or a failed diagnostic.");
+        using var typo = new FailedWriter();
+        using var empty = new StringWriter();
+        Check(await Run(["hepl"], empty, typo) == 2 && typo.Attempts == 1 && empty.ToString() == "",
+            "Failed diagnostic leaked to stdout, repeated, or masked the usage error.");
+        using var progress = new FailedWriter();
+        using var json = new StringWriter();
+        Check(await Run(["probe", "lost", "--json"], json, progress) == 7 && progress.Attempts == 1,
+            "Lost progress masked an unresolved operation.");
+        using var report = JsonDocument.Parse(json.ToString());
+        var warning = report.RootElement.GetProperty("warnings")[0];
+        Check(report.RootElement.GetProperty("recovery_required").GetBoolean() &&
+            warning.GetProperty("code").GetString() == "io_error" &&
+            warning.GetProperty("details").GetProperty("native").GetProperty("domain").GetString() == "hresult" &&
+            !json.ToString().Contains("private-account"), "Lost progress needs a safe warning in the surviving JSON.");
+    }
+
+    /// <summary>Rejects a line after one character or when the caller flushes a buffered write.</summary>
+    private sealed class FailedWriter(bool onFlush = false) : StringWriter
+    {
+        internal int Attempts { get; private set; }
+
+        /// <summary>Leaves a detectable prefix so the test can reject a second document.</summary>
+        public override void WriteLine(string? value)
+        {
+            Attempts++;
+            if (onFlush) base.WriteLine(value);
+            else
+            {
+                Write(value![0]);
+                throw new IOException("private-account");
+            }
+        }
+
+        /// <summary>Simulates a destination that rejects buffered output only on flush.</summary>
+        public override void Flush()
+        {
+            if (onFlush) throw new UnauthorizedAccessException("private-account");
+        }
     }
 
     /// <summary>Requires native types and separates the primary status from contributing errors.</summary>

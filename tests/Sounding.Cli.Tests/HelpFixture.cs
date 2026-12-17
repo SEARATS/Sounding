@@ -42,9 +42,27 @@ internal static class HelpFixture
             Check(verbose.Output.SequenceEqual(trailing.Output), "Global options changed help when reordered.");
 
             await CheckErrorsAsync(cli, home);
+            if (OperatingSystem.IsLinux()) await CheckFullDeviceAsync(cli, home);
             Check(!Directory.EnumerateFileSystemEntries(home).Any(), "Offline help or argument rejection created files or directories.");
         }
         finally { scratch.Delete(recursive: true); }
+    }
+
+    /// <summary>Checks the public process status and surviving stream when the OS rejects a write.</summary>
+    private static async Task CheckFullDeviceAsync(string cli, string home)
+    {
+        foreach (string[] args in new string[][] { ["help"], ["help", "--json"] })
+        {
+            var process = await CaptureAsync(cli, home, args, fullOutput: true);
+            var message = Utf8.GetString(process.Error);
+            Check(process.ExitCode == 16 && process.Output.Length == 0 && message.Contains("[io_error]") &&
+                !message.Contains("Exception") && !message.Contains('/'), "Failed stdout leaked details or lost exit 16.");
+        }
+        var typo = await CaptureAsync(cli, home, ["hepl"], fullError: true);
+        Check(typo.ExitCode == 2 && typo.Output.Length == 0, "Failed stderr masked the usage error.");
+        var both = await CaptureAsync(cli, home, ["help", "--json"], fullOutput: true, fullError: true);
+        Check(both.ExitCode == 16, "Losing both streams masked the output failure.");
+        Console.WriteLine("PASS /dev/full for text, JSON, diagnostics, and both streams");
     }
 
     /// <summary>Compares text and JSON bytes across aliases that select the same help.</summary>

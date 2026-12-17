@@ -67,7 +67,9 @@ dotnet run --project tests/Sounding.Cli.Tests -c Release -- artifacts/cli-linux/
 
 Copy just the executable into an empty directory and repeat the second command with its new path. The .NET runtime extracts native libraries on first use. Provide a writable extraction location. XML documentation and the fixture runner stay outside the standalone directory.
 
-Expect passing checks for validation, confirmation, exit statuses, diagnostics, evidence, native interruptions, and help. The tests capture both streams from child processes. They exercise Ctrl+C only in an isolated Windows console or through a Linux child’s own SIGINT. Check for a reported skip if Windows cannot isolate the console. The observing process checks forced termination separately. Keep these tests outside the game. [#113](https://github.com/SEARATS/Sounding/issues/113) owns the complete Workshop package.
+Expect passing checks for validation, confirmation, exit statuses, diagnostics, evidence, native interruptions, and help. The tests capture both streams from child processes. A Windows child uses an isolated console for Ctrl+C. Check for a reported skip if Windows cannot isolate the console. Linux children send themselves SIGINT and SIGQUIT. Both handled signals return 9, with native codes 2 and 3, respectively. The observing process checks forced termination separately.
+
+The fixtures also simulate partial writes, failed flushes, and a prompt that cannot be displayed. On Linux they use `/bin/sh` and `/dev/full` to exercise the actual executable. Run `sounding-cli help --json > /dev/full` and check `$?` immediately. Expect 16 and a short diagnostic on stderr. Repeat without `--json`. A typo with failed diagnostics (`sounding-cli hepl 2> /dev/full`) retains exit 2 and leaves stdout empty. Keep these tests outside the game. [#113](https://github.com/SEARATS/Sounding/issues/113) owns the complete Workshop package.
 
 ## Build and test the independent client
 

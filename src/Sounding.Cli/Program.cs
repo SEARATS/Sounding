@@ -3,7 +3,7 @@
 // Purpose
 //   Run a single command without initializing Steam or the player during discovery.
 // Responsibilities
-//   Register shipped commands, handle Ctrl+C locally, and keep input, progress,
+//   Register shipped commands, handle console interruptions locally, and keep input, progress,
 //   requested output, and the process exit status separate.
 
 using System.Text;
@@ -13,12 +13,12 @@ namespace Sounding.Cli;
 
 /// <summary>One parsed invocation. Command handlers own target selection and final eligibility checks.</summary>
 internal sealed record Invocation(Arguments Arguments, IReadOnlyList<Command> Commands, TextReader Input,
-    TextWriter Error, bool Interactive)
+    ReportStream Error, bool Interactive)
 {
     internal bool Verbose => Arguments.Values.ContainsKey("--verbose");
 
     /// <summary>Sends transient progress only to the diagnostic stream.</summary>
-    internal void Progress(string message) => Error.WriteLine(message);
+    internal void Progress(string message) => Error.Write(message);
 
     /// <summary>Prompts for a pinned target and runs the same revalidation for interactive and explicit consent.</summary>
     internal async Task<Report> ConfirmAsync(string description, Func<CancellationToken, Task<Report>> revalidateAndApply,
@@ -28,8 +28,9 @@ internal sealed record Invocation(Arguments Arguments, IReadOnlyList<Command> Co
         if (!Arguments.Values.ContainsKey("--yes"))
         {
             if (!Interactive) return ConfirmationRequired();
-            Error.Write(description + " Continue? [y/N] ");
-            Error.Flush();
+            Error.Write(description + " Continue? [y/N] ", newline: false);
+            if (Error.Failure is { } failure)
+                return new Report(Outcome.Failed, failure.Code, failure.Message) { Errors = [failure] };
             // Console.In can block synchronously even through ReadLineAsync. Let the
             // one-shot process finish reporting Ctrl+C without waiting for a newline.
             string? answer = (await Task.Run(Input.ReadLine, token).WaitAsync(token))?.Trim();
@@ -61,10 +62,13 @@ internal static class Program
         void Interrupt(object? sender, ConsoleCancelEventArgs e)
         {
             e.Cancel = true;
-            observed = OperatingSystem.IsWindows()
-                ? new("windows", "windows_console_event", e.SpecialKey == ConsoleSpecialKey.ControlC ? 0 : 1,
-                    e.SpecialKey == ConsoleSpecialKey.ControlC ? "CTRL_C_EVENT" : "CTRL_BREAK_EVENT", "sounding_cli")
-                : new("linux", "posix_signal", 2, "SIGINT", "sounding_cli");
+            // On Linux the runtime delivers SIGQUIT as ControlBreak. Keep the event that started cancellation.
+            bool ctrlC = e.SpecialKey == ConsoleSpecialKey.ControlC;
+            NativeError signal = OperatingSystem.IsWindows()
+                ? new("windows", "windows_console_event", ctrlC ? 0 : 1,
+                    ctrlC ? "CTRL_C_EVENT" : "CTRL_BREAK_EVENT", "sounding_cli")
+                : new("linux", "posix_signal", ctrlC ? 2 : 3, ctrlC ? "SIGINT" : "SIGQUIT", "sounding_cli");
+            Interlocked.CompareExchange(ref observed, signal, null);
             cancellation.Cancel();
         }
         Console.CancelKeyPress += Interrupt;
@@ -83,6 +87,7 @@ internal static class Program
         bool json = args.Contains("--json");
         bool verbose = args.Contains("--verbose");
         bool interactive = terminal && !json;
+        var diagnostics = new ReportStream(error);
         string? name = null;
         Report report;
         try
@@ -93,7 +98,7 @@ internal static class Program
             if (parsed.Command.RequiresConfirmation && !interactive && !parsed.Values.ContainsKey("--yes"))
                 report = Invocation.ConfirmationRequired();
             else
-                report = await parsed.Command.Execute(new Invocation(parsed, commands, input, error, interactive), token);
+                report = await parsed.Command.Execute(new Invocation(parsed, commands, input, diagnostics, interactive), token);
         }
         catch (UsageError e)
         {
@@ -108,7 +113,7 @@ internal static class Program
         }
         catch (ClientException e)
         {
-            NativeError? native = e.NativeHResult is int code ? NativeStatus(code) : null;
+            NativeError? native = e.NativeHResult is int code ? NativeError.FromHResult(code) : null;
             report = Report.Failure(e.Code, "The client could not complete the command.", "client", native);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -121,16 +126,12 @@ internal static class Program
                 _ => "io_error"
             };
             report = Report.Failure(reason,
-                "Cannot access the required file or stream.", "os", NativeStatus(e.HResult));
+                "Cannot access the required file or stream.", "os", NativeError.FromHResult(e.HResult));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             report = Report.Failure("client_error", "The command could not complete.", "cli");
         }
-        return report.Write(name, json, verbose, output, error);
+        return report.Write(name, json, verbose, new ReportStream(output), diagnostics);
     }
-
-    /// <summary>Preserves the reported HRESULT without inferring a platform-specific errno or Win32 code.</summary>
-    private static NativeError NativeStatus(int code) =>
-        new(OperatingSystem.IsWindows() ? "windows" : "linux", "hresult", code, null, "sounding_cli");
 }

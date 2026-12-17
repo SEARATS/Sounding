@@ -22,6 +22,7 @@ internal static class InterruptionFixture
     private const int ChildSetupFailure = 99;
     private const int SigHup = 1;
     private const int SigInt = 2;
+    private const int SigQuit = 3;
     private const int SigKill = 9;
     private const uint CtrlCEvent = 0;
     private const uint ForcedWindowsStatus = 0xE0000106;
@@ -32,13 +33,14 @@ internal static class InterruptionFixture
     {
         if (OperatingSystem.IsLinux())
         {
-            await RunChildAsync("SIGINT", 9, handled: true);
+            await RunChildAsync("SIGINT", 9, SigInt);
+            await RunChildAsync("SIGQUIT", 9, SigQuit);
             await RunChildAsync("SIGHUP", 128 + SigHup);
             await RunChildAsync("SIGKILL", 128 + SigKill);
         }
         else if (OperatingSystem.IsWindows())
         {
-            await RunChildAsync("CTRL_C_EVENT", 9, handled: true);
+            await RunChildAsync("CTRL_C_EVENT", 9, (int)CtrlCEvent);
             await RunChildAsync("TerminateProcess", unchecked((int)ForcedWindowsStatus));
         }
     }
@@ -81,7 +83,7 @@ internal static class InterruptionFixture
     }
 
     /// <summary>Waits for the running command before triggering interruption and verifies both streams.</summary>
-    private static async Task RunChildAsync(string operation, int exitCode, bool handled = false)
+    private static async Task RunChildAsync(string operation, int exitCode, int? handledCode = null)
     {
         bool windowsControl = operation == "CTRL_C_EVENT";
         var timer = Stopwatch.StartNew();
@@ -136,16 +138,16 @@ internal static class InterruptionFixture
             string diagnostics = await stderr;
             Require(child.ExitCode == exitCode,
                 $"{operation} exited with {child.ExitCode} (0x{child.ExitCode:X8}), expected {exitCode}. {diagnostics}");
-            if (handled)
+            if (handledCode is int nativeCode)
             {
-                VerifyHandledJson(output, windowsControl);
+                VerifyHandledJson(output, operation, nativeCode);
             }
             else
             {
                 Require(output.Length == 0, $"{operation} unexpectedly emitted a command result before termination.");
             }
 
-            string status = OperatingSystem.IsWindows() && !handled ? $"0x{child.ExitCode:X8}" : $"{child.ExitCode}";
+            string status = OperatingSystem.IsWindows() && handledCode == null ? $"0x{child.ExitCode:X8}" : $"{child.ExitCode}";
             Console.WriteLine($"{DateTime.UtcNow:O} PASS {operation}, observed exit {status} ({timer.Elapsed.TotalSeconds:F2}s)");
         }
         finally
@@ -166,8 +168,9 @@ internal static class InterruptionFixture
     }
 
     /// <summary>Checks the completed reporting envelope and the original interruption details.</summary>
-    private static void VerifyHandledJson(string output, bool windows)
+    private static void VerifyHandledJson(string output, string operation, int nativeCode)
     {
+        bool windows = OperatingSystem.IsWindows();
         using JsonDocument document = JsonDocument.Parse(output);
         JsonElement result = document.RootElement;
         Require(result.EnumerateObject().Count() == 11
@@ -182,10 +185,10 @@ internal static class InterruptionFixture
         Require(native.EnumerateObject().Count() == 5
             && native.GetProperty("platform").GetString() == (windows ? "windows" : "linux")
             && native.GetProperty("domain").GetString() == (windows ? "windows_console_event" : "posix_signal")
-            && native.GetProperty("code").GetInt32() == (windows ? (int)CtrlCEvent : SigInt)
-            && native.GetProperty("name").GetString() == (windows ? "CTRL_C_EVENT" : "SIGINT")
+            && native.GetProperty("code").GetInt32() == nativeCode
+            && native.GetProperty("name").GetString() == operation
             && native.GetProperty("process").GetString() == "sounding_cli",
-            "Handled interruption did not retain the expected native event.");
+            $"Handled interruption did not retain {operation} ({nativeCode}).");
     }
 
     /// <summary>Uses only the headless console created for this child by CreateNoWindow.</summary>
@@ -218,6 +221,7 @@ internal static class InterruptionFixture
             int number = input.ReadLine() switch
             {
                 "SIGINT" => SigInt,
+                "SIGQUIT" => SigQuit,
                 "SIGHUP" => SigHup,
                 "SIGKILL" or null => SigKill,
                 _ => 0
