@@ -781,21 +781,52 @@ Save the full responses, diagnostics, native status, and workload metadata with 
 
 ## Bracket a workload yourself
 
-Use the following commands one at a time. Check success and the target identity after every operation. Start the workload only when Start confirms the recorder is ready. Substitute the returned GUID for `CAPTURE_GUID`.
+Use the [packaged executable for your OS](#prepare-a-machine). Run each command separately. Check the process exit code, JSON `exit_code`, `outcome`, and target before continuing. Keep a finite process deadline that allows time for the command's own timeout. On a failure, incomplete output, or unexpected identity, stop and [preserve the evidence](#handle-failures-without-duplicating-work).
 
 ```text
-sounding-cli start --controller benchmark --name "Transit" --mode continuous --json
-sounding-cli mark --controller benchmark --capture CAPTURE_GUID --begin --label "Camera pan" --json
-sounding-cli mark --controller benchmark --capture CAPTURE_GUID --begin --label "Zoom" --note "Entering" --json
-sounding-cli mark --controller benchmark --capture CAPTURE_GUID --label "Harbor visible" --category Air/Sea --json
-sounding-cli mark --controller benchmark --capture CAPTURE_GUID --end --phase P0002 --note "Done" --json
-sounding-cli mark --controller benchmark --capture CAPTURE_GUID --end --json
-sounding-cli stop --controller benchmark --capture CAPTURE_GUID --json
-sounding-cli validate --capture CAPTURE_GUID --json
-sounding-cli finish --controller benchmark --capture CAPTURE_GUID --json
+sounding-cli wait --for ready --timeout 30 --json
+sounding-cli version --live --verbose --json
 ```
 
-After Stop, confirm publication, validation, and the same owned Frozen recording before Finish. Check Idle before starting the next capture. A fresh capture in the same session has a new GUID. Use the phase ID returned by Begin in place of `P0002` if it differs. End without a selector, with `--label`, or with `--phase` pins the innermost phase. A changed target fails without closing its replacement. Mark preserves request, receipt, and application times separately. Use the applied elapsed time on the recording timeline.
+Save `result.recorder.session_guid` from Wait as `SESSION_GUID`. Check that Version reports the same session and [compatible running components](#check-the-installed-and-running-versions). Ready confirms a responsive recorder. Check Start eligibility separately.
+
+```text
+sounding-cli wait --for startable --timeout 30 --session SESSION_GUID --json
+sounding-cli status --live --json
+sounding-cli start --mode continuous --preset baseline --name Transit --controller benchmark --session SESSION_GUID --json
+```
+
+Before Start, check the same session, Idle state, null owner, and `result.configuration.can_arm`. Once Start confirms Armed, use `result.target.capture_guid` for `CAPTURE_GUID`. Keep the assigned session reference and the controller GUID. Each recording action must use that controller. Live queries can use separate observer identities and consume numbers in the same `result.requests[].sequence` series.
+
+```text
+sounding-cli mark --begin --label "Camera pan" --controller benchmark --capture CAPTURE_GUID --session SESSION_GUID --json
+sounding-cli mark --begin --label Zoom --note Entering --controller benchmark --capture CAPTURE_GUID --session SESSION_GUID --json
+sounding-cli mark --label "Harbor visible" --category Air/Sea --controller benchmark --capture CAPTURE_GUID --session SESSION_GUID --json
+sounding-cli mark --end --phase P0002 --note Done --controller benchmark --capture CAPTURE_GUID --session SESSION_GUID --json
+sounding-cli mark --end --controller benchmark --capture CAPTURE_GUID --session SESSION_GUID --json
+sounding-cli stop --controller benchmark --capture CAPTURE_GUID --session SESSION_GUID --json
+```
+
+Use the inner Begin's `result.phase_id` in place of `P0002` if it differs. End without a selector, with `--label`, or with `--phase` pins the innermost phase. A changed target fails without closing its replacement. Mark preserves request, receipt, and application times separately. Use the applied elapsed time on the recording timeline.
+
+Stop leaves the published capture Frozen and owned. For the default storage layout, resolve its `result.destination` relative to the selected installation's `BepInEx` directory. Substitute the resulting native path for `PUBLICATION`. Check this exact file or directory even if another recording has become the latest.
+
+```text
+sounding-cli validate --path "PUBLICATION" --strict --json
+sounding-cli validate --capture CAPTURE_GUID --json
+sounding-cli inspect --path "PUBLICATION" --json
+sounding-cli status --live --json
+```
+
+Require successful validation, including the checksums. Match both GUIDs and the cutoff across the two validations and Inspect. Review frame coverage, gaps, bookmarks, and completed phases. Check that live Status still shows the same Frozen target, controller, and destination without unsaved edits. Only then release it.
+
+```text
+sounding-cli finish --controller benchmark --capture CAPTURE_GUID --session SESSION_GUID --json
+sounding-cli wait --for idle --timeout 30 --session SESSION_GUID --json
+sounding-cli status --live --json
+```
+
+Finish identifies the released capture in `result.target`. Confirm that live Status reports `idle` in `result.recorder.recorder_state`, with a null capture GUID, owner, and controller. To record again in this process, repeat from `wait --for startable` with the same session and controller. Give the second capture its own name and marks, and use its new GUID and returned path. Inspect both paths again after release. The first publication should still have its original SHA-256.
 
 Start defaults to continuous baseline recording with checkpoints disabled. Use `--session-name`, `--name`, and `--scenario` for descriptions. Choose `--mode freeze-on-hitch` to retain the trigger and tail. `--preset baseline` is the available preset. Use `--checkpoint-interval 30 --checkpoint-limit 1` for one checkpoint. The minimum interval is 30 whole seconds. The optional limit is 1–480 and defaults to 30. Sampling continues after the limit.
 
