@@ -13,7 +13,7 @@ namespace Sounding.Cli;
 
 /// <summary>One parsed invocation. Command handlers own target selection and final eligibility checks.</summary>
 internal sealed record Invocation(Arguments Arguments, IReadOnlyList<Command> Commands, TextReader Input,
-    ReportStream Error, bool Interactive)
+    ReportStream Error, bool Interactive, Func<NativeError?>? Interruption = null)
 {
     internal bool Verbose => Arguments.Values.ContainsKey("--verbose");
 
@@ -106,7 +106,7 @@ internal static class Program
             if (parsed.Command.RequiresConfirmation && !interactive && !parsed.Values.ContainsKey("--yes"))
                 report = Invocation.ConfirmationRequired();
             else
-                report = await parsed.Command.Execute(new Invocation(parsed, commands, input, diagnostics, interactive), token);
+                report = await parsed.Command.Execute(new Invocation(parsed, commands, input, diagnostics, interactive, observed), token);
         }
         catch (UsageError e)
         {

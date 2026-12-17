@@ -365,6 +365,23 @@ namespace Sounding
                 "Inconsistent frame coverage.");
             string state = Text(r, "recorder_state"), mode = Text(r, "mode");
             Require(mode == "continuous" || mode == "freeze-on-hitch", "Unknown recording mode.");
+            if (r.TryGetProperty("requested_duration_seconds", out var duration))
+            {
+                long seconds = duration.GetInt64();
+                decimal elapsed = (decimal)data.CutoffTicks - data.StartTicks;
+                Require(mode == "continuous" && seconds > 0 && seconds <= long.MaxValue / data.Frequency &&
+                    data.StartTicks <= long.MaxValue - seconds * data.Frequency, "Invalid Run duration.");
+                decimal late = elapsed - seconds * data.Frequency;
+                if (data.Sequence == 0)
+                {
+                    string cause = Text(r, "run_cutoff_reason");
+                    Require((late >= 0 ? cause == "scheduled" || cause == "early_stop" && Text(r, "completion") == "TailElapsed"
+                            : cause == "early_stop" || cause == "user_interrupted") &&
+                        Near(r.GetProperty("overshoot_seconds").GetDouble(), (double)Math.Max(0, late) / data.Frequency),
+                        "Inconsistent Run cutoff.");
+                }
+                else Require(late < 0, "Checkpoint at or after Run cutoff.");
+            }
             if (state == "armed" || data.Sequence == 0 && r.GetProperty("trigger").ValueKind == JsonValueKind.Null)
             {
                 Null(r, "trigger", "trigger_ticks", "tail_end_ticks");

@@ -198,6 +198,8 @@ namespace Sounding
             if (request.Command == "start")
             {
                 if (session.State != CaptureState.Idle) return Reject(request, "invalid_recorder_state");
+                if (request.DurationSeconds is long seconds && !session.CanSchedule(seconds, session.Clock.ReadTicks()))
+                    return Reject(request, "invalid_parameters");
                 if (request.Checkpoints.Enabled && !request.Checkpoints.Fits(session.Clock.ReadTicks(), session.Clock.Frequency))
                     return Reject(request, "invalid_parameters");
                 if (request.StorageError is Exception unavailable)
@@ -252,7 +254,7 @@ namespace Sounding
                     case "start":
                         session.InstallationRoot ??= root;
                         session.StartControlled(request.Controller, request.ControllerName, request.SessionName,
-                            request.Name, request.Scenario, request.Mode, request.Checkpoints);
+                            request.Name, request.Scenario, request.Mode, request.Checkpoints, request.DurationSeconds);
                         Observe(session);
                         return Complete(new ControlReply(request, Current, "Recording started."));
                     case "mark":
@@ -283,7 +285,7 @@ namespace Sounding
                     case "stop":
                     case "export":
                         // Export must never cause a cutoff, even though the writer is shared.
-                        if (request.Command == "stop" && session.IsSampling) session.Stop(request.Controller);
+                        if (request.Command == "stop" && session.IsSampling) session.Stop(request.Controller, request.Interrupted);
                         // A newly accepted publication supersedes the previous replay entry.
                         // Last still describes the previous completion while the writer runs.
                         retained = null;

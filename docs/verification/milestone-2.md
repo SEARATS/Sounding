@@ -297,3 +297,20 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | Windows x64 CLI | `ef913daad7dc6f368f4eaa31eb061f1819a1d711d758c4de7d151ecb60b4044b` |
 | Linux x64 CLI | `5eaf93a45616dc7716aeef14271a9a9904d4fc300969163071188e906e0ccd13` |
 | Seapower-Scripts.dll | `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44` |
+
+## Freeze, Cancel, Discard, and Export
+
+[#111](https://github.com/SEARATS/Sounding/issues/111) · [PR #164](https://github.com/SEARATS/Sounding/pull/164) · [c6015fd](https://github.com/SEARATS/Sounding/commit/c6015fdaa4e4f35122d055613b8024ef25531e4f) against [f18ab1b](https://github.com/SEARATS/Sounding/commit/f18ab1b287dc86135908172e55de373049592d91) · **0.2.25.2**
+
+- After correcting the optional annotation fixture, SDK 10.0.402 built Release and staged the Workshop package with zero warnings and errors. Six XML outputs, 1,058 relative links, 49 Windows recorder checks, and eight client groups per OS passed. Framework-dependent and standalone CLI runs each passed ten Windows and eleven Ubuntu groups under WSL for Linux. Ubuntu covered the Windows directory-link skip.
+- Windows 11 Pro build 26300 and Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64 used the same package, x64 player, Sea Power 0.9.3-261116, BepInEx 5.4.23.2, and Keel 0.9.0. Each native client ran 58 times in one paused Red Sea Breakout session with the panel closed and focus moved away after startup. Windows retained 57 reports because the harness treated verbose Freeze stderr as fatal. Live Status and the manifest confirmed C3 cutoff, ownership, and phase truncation without a repeated request. Ubuntu retained all 58.
+- Cancel preserved one checkpoint. Repeated Freeze kept the same cutoff, and confirmed Discard left no final. Recovery resolved delayed Export. Repeated Export and Stop left the original files unchanged. Both guests recovered earlier Cancel and Discard replies after rearming. The last capture used manual Freeze in freeze-on-hitch mode, Export, validation, and Finish.
+- Windows recorded 1,798 checkpoint frames and ZIP finals of 286 and 158 frames. Ubuntu recorded 1,273 checkpoint frames and directory finals of 113 and 106 frames. Strict validation and independent SHA-256 checks passed for all six publications. All final tails lasted two seconds. Each guest ended Idle with two final workers and no pending requests. Keel logged startup and release alongside the known Unity log-writer error. Polling, allocations, and aggregate writes matched #110. Game pacing was unmeasured.
+
+| Artifact | SHA-256 |
+|---|---|
+| Sounding.dll | `a16d9520e499460a04beaeba22be75f496c0db5f828a878aefcca0fe374d7da1` |
+| Windows x64 CLI | `010233c70ca10c83bb243393e6ed8b9ba922cc34fd0413c76f57a4628e1854ae` |
+| Linux x64 CLI | `a2039e911d19fdb7037602ddc5610c0f949c68f10391c2f3205fca3fd81afd0d` |
+| Seapower-Scripts.dll | `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44` |
+| Separate delay probe | `066d48bdf1c21051c0e66a0db05a6ed0e4009407275d7f2d0d65b84c9f986f98` |

@@ -25,7 +25,7 @@ internal sealed class RecordingReport(StoredCapture capture, RecordingPart part)
     internal static Report Describe(Invocation call, RecordingSelection selection, StoredCapture capture, RecordingPart part)
     {
         var report = new RecordingReport(capture, part);
-        bool verify = call.Arguments.Command.Name == "validate";
+        bool verify = call.Arguments.Command.Name is "validate" or "run";
         bool strict = call.Arguments.Values.ContainsKey("--strict");
         bool annotated = call.Arguments.Values.ContainsKey("--annotated");
         try
@@ -161,7 +161,7 @@ internal sealed class RecordingReport(StoredCapture capture, RecordingPart part)
     private Report Result(Invocation call, string classification, string? reason, NativeError? native = null)
     {
         string? guidance = checks.LastOrDefault(c => c.Status is "FAIL" or "WARN")?.Guidance;
-        string label = call.Arguments.Command.Name == "validate" ? classification : "Inspection failed";
+        string label = call.Arguments.Command.Name is "validate" or "run" ? classification : "Inspection failed";
         var text = new StringBuilder($"{capture.Reference} • {label}");
         if (part.Sequence.HasValue) text.Append($" • checkpoint {part.Sequence} • cutoff {part.Cutoff} ticks");
         foreach (var check in checks.Where(c => call.Verbose || c.Status is "FAIL" or "INFO"))

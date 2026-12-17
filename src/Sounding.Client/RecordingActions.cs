@@ -21,8 +21,11 @@ namespace Sounding.Client;
 /// <param name="Preset">Baseline in M2. The recorder rejects unavailable discovery and focused presets.</param>
 /// <param name="CheckpointInterval">Whole seconds, at least 30, or null to disable.</param>
 /// <param name="CheckpointLimit">One to 480 with an interval. Omit for 30 when enabled.</param>
+/// <param name="DurationSeconds">Positive whole seconds for an independent continuous cutoff, or null for ordinary Start.
+/// The game checks clock range before arming. The caller retains responsibility for publication, validation, and release.</param>
 public sealed record StartOptions(string? SessionName = null, string? Name = null, string? Scenario = null,
-    string Mode = "continuous", string Preset = "baseline", long? CheckpointInterval = null, int? CheckpointLimit = null)
+    string Mode = "continuous", string Preset = "baseline", long? CheckpointInterval = null, int? CheckpointLimit = null,
+    long? DurationSeconds = null)
 {
     /// <summary>Rejects invalid settings before controller storage or publication.</summary>
     internal void Validate()
@@ -31,6 +34,7 @@ public sealed record StartOptions(string? SessionName = null, string? Name = nul
             SessionName != null && !RecordingText.Valid(SessionName, 64, false) ||
             Name != null && !RecordingText.Valid(Name, 64, false) ||
             Scenario != null && (!RecordingText.Valid(Scenario, 128, false) || !ScenarioContext.SafeTitle(Scenario)) ||
+            DurationSeconds is < 1 || DurationSeconds.HasValue && Mode != "continuous" ||
             CheckpointInterval is < 30 || CheckpointLimit is < 1 or > 480 ||
             CheckpointInterval == null && CheckpointLimit != null)
             throw new ClientException("invalid_parameters", "Check the Start text, mode, preset, and checkpoint settings.");
@@ -110,7 +114,7 @@ public sealed partial class ControlClient
         var parameters = JsonSerializer.SerializeToElement(new
         {
             options.SessionName, options.Name, options.Scenario, options.Mode, options.Preset,
-            options.CheckpointInterval, options.CheckpointLimit,
+            options.CheckpointInterval, options.CheckpointLimit, options.DurationSeconds,
             // A portable directory name is not necessarily safe to share with the recorder.
             ControllerName = RecordingText.Valid(name, 64, false) ? name : null
         }, ActionJson);
@@ -156,6 +160,13 @@ public sealed partial class ControlClient
     {
         CheckTarget(target);
         return SendAsync(target, "stop", responseTimeout: responseTimeout, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>Uses the ordinary Stop path with a durable explanation for a handled early cutoff.</summary>
+    internal Task<Exchange> InterruptAsync(SessionSnapshot target, TimeSpan? timeout)
+    {
+        CheckTarget(target);
+        return SendAsync(target, "stop", JsonSerializer.SerializeToElement(new { reason = "user_interrupted" }), timeout);
     }
 
     /// <summary>Releases the selected published recording after annotation edits have been resolved.</summary>
