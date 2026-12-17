@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// ZIP recording writer fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify that compressed publication stages a complete archive and preserves the chosen format across retries.
+//
+// Responsibilities
+//   Detect overwritten destinations, loose staging files, invalid extraction paths, and unbounded output writes.
+//
+// -----------------------------------------------------------------------------
+
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -8,6 +21,7 @@ internal static class ZipWriterFixture
 {
     private const int Full = unchecked((int)0x80070070);
 
+    /// <summary>Exercises compressed publication recovery, plain-format collision handling, path budgets, and streaming.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -22,6 +36,7 @@ internal static class ZipWriterFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Checks that write and rename faults preserve the frozen recording and that the successful ZIP matches the plain payload.</summary>
     private static void PublishAndRetry(string root)
     {
         long now = 100;
@@ -114,6 +129,7 @@ internal static class ZipWriterFixture
         Console.WriteLine($"  2048 frames, {originalBytes} original bytes, {size} ZIP bytes, {elapsed.TotalMilliseconds:F1} ms.");
     }
 
+    /// <summary>Checks that a competing ZIP blocks plain publication without changing the format of a retry.</summary>
     private static void PlainCollision(string root)
     {
         using var session = Recording();
@@ -131,6 +147,7 @@ internal static class ZipWriterFixture
         Check(Save(session, root) == plain && Directory.Exists(plain), "A retry changed the locked plain format.");
     }
 
+    /// <summary>Checks path limits against the longest extracted payload name before staging begins.</summary>
     private static void ExtractionBudget(string root)
     {
         using var session = Recording();
@@ -147,11 +164,13 @@ internal static class ZipWriterFixture
         Check(!Directory.Exists(longer), "Started ZIP publication despite an oversized extraction path.");
     }
 
+    /// <summary>Selects a publication fault and records the archive staging file and rename boundary.</summary>
     private sealed class Probe(string fault = "") : PublicationFiles
     {
         internal string Stage = "";
         internal bool Closed, Published;
 
+        /// <summary>Requires one ZIP staging file and can create a competing file before its exclusive open.</summary>
         internal override Stream Create(string path)
         {
             Check(Stage == "" && path.EndsWith(".zip.partial", StringComparison.Ordinal), "Created loose staging files.");
@@ -160,6 +179,7 @@ internal static class ZipWriterFixture
             return new Output(path, fault, () => Closed = true);
         }
 
+        /// <summary>Verifies that the staged archive is complete and closed before attempting to rename it.</summary>
         internal override void Publish(string partial, string final)
         {
             Check(Closed && Stage == partial && Path.GetDirectoryName(partial) == Path.GetDirectoryName(final) &&
@@ -173,10 +193,12 @@ internal static class ZipWriterFixture
         }
     }
 
+    /// <summary>Configures a staging stream to inject write or close failures.</summary>
     private sealed class Output(string path, string fault, Action closed)
         : FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)
     {
         private bool failed;
+        /// <summary>Simulates disk exhaustion on the first write that would exceed the probe's capacity.</summary>
         public override void Write(ReadOnlySpan<byte> buffer)
         {
             if (!failed && (fault is "write" or "both") && Position + buffer.Length > 128)
@@ -187,6 +209,7 @@ internal static class ZipWriterFixture
             base.Write(buffer);
         }
 
+        /// <summary>Closes the archive stream before announcing closure and optionally reporting a close failure.</summary>
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
@@ -196,6 +219,7 @@ internal static class ZipWriterFixture
         }
     }
 
+    /// <summary>Checks incremental compression, bounded output writes, compressed-byte accounting, and stream ownership.</summary>
     private static void Streaming()
     {
         using var target = new Counter();
@@ -231,21 +255,28 @@ internal static class ZipWriterFixture
         internal long Bytes;
         internal int Largest;
         private bool closed;
+        /// <summary>Counts compressed output bytes and records the largest write.</summary>
         public override void Write(ReadOnlySpan<byte> data)
         {
             Bytes += data.Length;
             Largest = Math.Max(Largest, data.Length);
         }
+        /// <summary>Routes array writes through the same byte and chunk accounting.</summary>
         public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+        /// <summary>Marks the archive sink closed so ownership checks can detect disposal.</summary>
         protected override void Dispose(bool disposing) => closed = true;
+        /// <summary>Accepts flush calls against the in-memory byte counter.</summary>
         public override void Flush() { }
         public override bool CanWrite => !closed;
         public override bool CanSeek => false;
         public override bool CanRead => false;
         public override long Length => throw new NotSupportedException();
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <summary>Rejects reads of emitted archive bytes.</summary>
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        /// <summary>Rejects repositioning of the sequential archive sink.</summary>
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        /// <summary>Rejects resizing of the sequential archive sink.</summary>
         public override void SetLength(long value) => throw new NotSupportedException();
     }
 }

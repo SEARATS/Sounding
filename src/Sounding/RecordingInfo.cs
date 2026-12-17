@@ -1,9 +1,10 @@
 // Sounding · Recording metadata
 //
 // Purpose
-//   Associate runtime context with the original recording.
+//   Keep whole-recording totals and scenario history when older frames roll out.
 // Responsibilities
-//   Map environment and configuration evidence, and check consistency on reopen.
+//   Reconcile cumulative counts with retained evidence and restore the context
+//   of individual hitches and scenario changes.
 
 using System;
 using System.Collections.Generic;
@@ -12,8 +13,8 @@ using System.Runtime.Serialization;
 
 namespace Sounding
 {
-    // Optional evidence alongside the existing baseline tables. Retained-window
-    // percentiles still describe frames.csv, never the whole recording after rollover.
+    // Lifetime totals can outlast the raw samples. After rollover the final's
+    // retained-window percentiles describe only the frames still in frames.csv.
     [DataContract]
     internal sealed class RecordingInfo
     {
@@ -30,6 +31,7 @@ namespace Sounding
         [DataMember(Name = "automatic_events_overwritten", IsRequired = true)] internal long EventsLost;
         [DataMember(Name = "event_details", IsRequired = true)] internal EventDetail[] Details;
 
+        /// <summary>Reads cumulative totals at the checkpoint cutoff. Checkpoint events have their own rows.</summary>
         internal RecordingInfo(CheckpointData data)
         {
             var root = data.Manifest;
@@ -49,6 +51,7 @@ namespace Sounding
         }
 
 #if !SOUNDING_READER
+        /// <summary>Collects the frozen totals and indexes event details by position in the exported marker list.</summary>
         internal RecordingInfo(FrozenCapture data)
         {
             Mode = data.Mode.WireName();
@@ -73,6 +76,7 @@ namespace Sounding
         }
 
 #endif
+        /// <summary>Reconciles frame and marker losses and checks that cumulative totals cover the retained samples.</summary>
         internal void Validate(CaptureReader capture)
         {
             var manifest = capture.Manifest;
@@ -102,6 +106,7 @@ namespace Sounding
         [DataMember(Name = "detection", IsRequired = true)] internal string Status;
         [DataMember(Name = "title", IsRequired = true)] internal string? Title;
 
+        /// <summary>Records the detection status alongside the context and any known title.</summary>
         internal ContextInfo(ScenarioContext context)
         {
             Context = context.Context;
@@ -109,6 +114,7 @@ namespace Sounding
             Title = context.Title;
         }
 
+        /// <summary>Reconstructs the archived context and rejects inconsistent detection or title evidence.</summary>
         internal ScenarioContext Read()
         {
             var kind = Context switch
@@ -145,6 +151,7 @@ namespace Sounding
         [DataMember(Name = "requested", EmitDefaultValue = false)] internal float? Requested;
         [DataMember(Name = "achieved", EmitDefaultValue = false)] internal double? Achieved;
 
+        /// <summary>Stores elapsed seconds and either both scenario contexts or the hitch interval and mission reading.</summary>
         internal EventDetail(int index, CaptureMarker marker, long start, long frequency)
         {
             Index = index;
@@ -165,6 +172,7 @@ namespace Sounding
             Achieved = marker.Mission.Achieved;
         }
 
+        /// <summary>Checks the marker index and elapsed time before restoring transition or hitch evidence.</summary>
         internal CaptureMarker Read(int index, CaptureSegment segment, long ticks, MarkerKind kind, CaptureManifest manifest)
         {
             if (Index != index || Current == null ||

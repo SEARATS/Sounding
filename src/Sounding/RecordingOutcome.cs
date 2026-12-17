@@ -26,6 +26,7 @@ namespace Sounding
         internal readonly string? Reason;
         internal readonly int? Native;
 
+        /// <summary>Checks the recording identity, clock, and allowed combinations of terminal and publication state.</summary>
         internal RecordingOutcome(Guid sessionId, Guid captureId, string sessionRef, string captureRef, string outcome,
             long startTicks, long? cutoffTicks, long frequency, DateTimeOffset utcAnchor, long? lastCheckpoint,
             string publication, string? reason, int? native, long originTicks,
@@ -55,7 +56,8 @@ namespace Sounding
             {
                 throw new InvalidDataException("The capture start is outside the recording clock range.", error);
             }
-            // Only the recorder chooses an offset. Readers keep each stored offset, including across DST changes.
+            // The starts can straddle a daylight saving change. Compare instants here,
+            // then require the exact stored offsets when replacing existing evidence.
             SessionStartLocal = sessionStartLocal ?? utcAnchor.ToLocalTime();
             CaptureStartLocal = captureStartLocal ?? start.ToLocalTime();
             if (SessionStartLocal != utcAnchor || CaptureStartLocal != start)
@@ -76,6 +78,7 @@ namespace Sounding
             Native = native;
         }
 
+        /// <summary>Checks the allowed diagnostics for each export state. Only Discard writes a sidecar for a published final.</summary>
         private static bool ValidPublication(string outcome, string publication, string? reason, int? native)
         {
             if (publication == "failed")
@@ -89,6 +92,7 @@ namespace Sounding
         }
 
 #if !SOUNDING_READER
+        /// <summary>Writes the terminal record through the shared budget, preserving nulls for unknown evidence.</summary>
         private void Write(Stream stream)
         {
             using var output = WriteBudget.Wrap(stream);
@@ -119,8 +123,10 @@ namespace Sounding
         }
 #endif
 
+        /// <summary>Reads one outcome file. The caller must match its identity and clock to the selected recording.</summary>
         internal static RecordingOutcome Read(string path) => Parse(path, Bytes(path), false);
 
+        /// <summary>Reads at most 16 KiB from a regular file and rejects a short read or additional bytes.</summary>
         private static byte[] Bytes(string path)
         {
             if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
@@ -140,6 +146,7 @@ namespace Sounding
             return bytes;
         }
 
+        /// <summary>Accepts additive 1.x records for reading but prevents a 1.0 writer from dropping newer fields.</summary>
         private static RecordingOutcome Parse(string path, byte[] bytes, bool updating)
         {
             try
@@ -187,6 +194,7 @@ namespace Sounding
         }
 
 #if !SOUNDING_READER
+        /// <summary>Skips identical evidence or flushes a sibling stage before moving it into place or replacing a matching record.</summary>
         internal void Publish(string sessionDirectory)
         {
             string path = Path.Combine(sessionDirectory, CaptureRef + Extension);
@@ -224,6 +232,8 @@ namespace Sounding
                 if (previous == null) File.Move(stage, path);
                 else
                 {
+                    // The stage coordinates Sounding writers. An outside editor can
+                    // still change the destination between this check and replacement.
                     if (!previous.AsSpan().SequenceEqual(Bytes(path)))
                         throw new IOException("Recording outcome changed during publication.");
                     File.Replace(stage, path, null);

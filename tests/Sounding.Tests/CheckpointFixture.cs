@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// Checkpoint scheduling fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify that an opted-in checkpoint schedule follows fixed capture deadlines and drains sealed work on release.
+//
+// Responsibilities
+//   Detect unexpected allocation, lost or duplicated checkpoints, and premature release when publishing or failing.
+//
+// -----------------------------------------------------------------------------
+
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -11,6 +24,7 @@ internal static class CheckpointFixture
 {
     private static readonly DateTimeOffset Epoch = DateTimeOffset.UnixEpoch;
 
+    /// <summary>Exercises checkpoint configuration, cadence, storage failures, sampling, and manual or controlled release.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -30,6 +44,7 @@ internal static class CheckpointFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Parses a synthetic control request tied to the current capture, controller, and state revision.</summary>
     private static ControlRequest Request(string command, CaptureSession session, Guid controller,
         long sequence, long revision, object parameters) =>
         ControlRequest.Parse(JsonSerializer.SerializeToUtf8Bytes(new
@@ -40,6 +55,7 @@ internal static class CheckpointFixture
             created_at = Epoch, expires_at = Epoch.AddSeconds(10), parameters
         }), Epoch)!;
 
+    /// <summary>Checks opt-in defaults, accepted parameter bounds, clock conversion, and disabled scheduling.</summary>
     private static void Options()
     {
         using var session = new CaptureSession(new SessionClock(() => 0, 1000, Epoch));
@@ -68,6 +84,7 @@ internal static class CheckpointFixture
         Check(session.Checkpoints == null && session.History!.Measurements.Valid == 0 && session.Cancel(), "Disabled work.");
     }
 
+    /// <summary>Checks fixed deadlines and sequence gaps when a worker is free or held across due times.</summary>
     private static void Schedule(string root, bool busy)
     {
         long now = 120;
@@ -127,6 +144,7 @@ internal static class CheckpointFixture
         Console.WriteLine($"  Stall through 375 seconds, busy={busy}, {sequence}, {schedule.Skipped} skipped.");
     }
 
+    /// <summary>Checks that a held publication failure preserves the prior checkpoint and resumes on a future deadline.</summary>
     private static void DelayedFailure(string root)
     {
         long now = 0;
@@ -171,6 +189,7 @@ internal static class CheckpointFixture
         Console.WriteLine("  Delayed failure, 9000 frames, three skips, unchanged 0001, and recovery at 0006.");
     }
 
+    /// <summary>Checks recovery from worker contention and filesystem failure, counting only successful writes toward the limit.</summary>
     private static void Failures(string root)
     {
         long now = 0;
@@ -219,6 +238,7 @@ internal static class CheckpointFixture
         Check(history.Highest == 88 && history.Warning == null, "Mixed directory and checkpoint history.");
     }
 
+    /// <summary>Denies checkpoint storage on Windows and checks that sampling and later publication can continue.</summary>
     [SupportedOSPlatform("windows")]
     private static void Denied(string root)
     {
@@ -257,6 +277,7 @@ internal static class CheckpointFixture
         Console.WriteLine("  Windows creation denied, then restored at 0002.");
     }
 
+    /// <summary>Measures steady-state allocations before any checkpoint becomes due, with scheduling enabled and disabled.</summary>
     private static void Sampling(string root)
     {
         foreach (bool enabled in new[] { false, true })
@@ -293,6 +314,7 @@ internal static class CheckpointFixture
         }
     }
 
+    /// <summary>Checks that closing at a deadline suppresses new work while an already sealed checkpoint can finish after the tail.</summary>
     private static void Cutoffs(string root)
     {
         long now = 0;
@@ -328,6 +350,7 @@ internal static class CheckpointFixture
             session.Discard(session.CaptureId!.Value), "Freeze lost in-flight work or shifted the deadline.");
     }
 
+    /// <summary>Checks that controlled stop and cancel hold their replies until sealed work drains and preserve replay and cutoff evidence.</summary>
     private static void InFlight(string root, string action)
     {
         string installation = Directory.CreateDirectory(Path.Combine(root, action)).FullName;

@@ -46,6 +46,7 @@ namespace Sounding
             catch { file.Dispose(); throw; }
         }
 
+        /// <summary>Recognizes a single same-name wrapper left by extraction without following directory links.</summary>
         private RecordingSource(DirectoryInfo folder)
         {
             Name = folder.Name;
@@ -99,6 +100,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Returns archive leaves or checks that the directory contains only a bounded set of regular files.</summary>
         internal IEnumerable<string> Files()
         {
             if (archive != null) return entries.Keys;
@@ -110,6 +112,7 @@ namespace Sounding
             return files;
         }
 
+        /// <summary>Opens one archive leaf or regular file for the caller to read and dispose.</summary>
         internal Stream OpenFile(string name)
         {
             if (archive != null)
@@ -125,6 +128,7 @@ namespace Sounding
             return File.OpenRead(path);
         }
 
+        /// <summary>Requires a nonempty file within the byte limit and reads through EOF to check its actual length.</summary>
         internal byte[] ReadBytes(string name, int limit)
         {
             using var input = OpenFile(name);
@@ -141,6 +145,7 @@ namespace Sounding
             return bytes;
         }
 
+        /// <summary>Closes the archive and its backing file when reading a ZIP.</summary>
         public void Dispose() => archive?.Dispose();
 
         // ZipArchive's read stream is not seekable. Check the actual expanded length
@@ -152,6 +157,7 @@ namespace Sounding
             private readonly uint expected;
             private uint crc = uint.MaxValue;
             private long position;
+            /// <summary>Captures the declared size and CRC before streaming the expanded entry.</summary>
             internal CheckedEntry(ZipArchiveEntry entry)
             {
                 Length = entry.Length;
@@ -159,6 +165,7 @@ namespace Sounding
                 input = entry.Open();
             }
 
+            /// <summary>Builds the lookup table for the reflected ZIP CRC-32 polynomial.</summary>
             private static uint[] MakeTable()
             {
                 var table = new uint[256];
@@ -172,6 +179,7 @@ namespace Sounding
                 return table;
             }
 
+            /// <summary>Rejects expansion past the declared size and checks the final length and CRC on a nonempty request at EOF.</summary>
             public override int Read(byte[] buffer, int offset, int count)
             {
                 int read = input.Read(buffer, offset, count);
@@ -181,6 +189,7 @@ namespace Sounding
                     throw new InvalidDataException("ZIP length or CRC mismatch.");
                 return read;
             }
+            /// <summary>Closes the entry stream without draining unread data or closing the archive.</summary>
             protected override void Dispose(bool disposing)
             {
                 if (disposing) input.Dispose();
@@ -191,9 +200,13 @@ namespace Sounding
             public override bool CanWrite => false;
             public override long Length { get; }
             public override long Position { get => position; set => throw new NotSupportedException(); }
+            /// <summary>Leaves the read-only stream unchanged.</summary>
             public override void Flush() { }
+            /// <summary>Rejects repositioning because CRC verification requires a sequential read.</summary>
             public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            /// <summary>Rejects resizing a published entry.</summary>
             public override void SetLength(long value) => throw new NotSupportedException();
+            /// <summary>Rejects writes to the entry.</summary>
             public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
     }

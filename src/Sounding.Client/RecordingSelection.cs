@@ -21,12 +21,16 @@ public sealed class RecordingSelection
     internal string? Phase { get; }
     internal bool Live => Session == "current" || Capture == "current";
 
-    /// <summary>Normalizes the supplied selectors before inspecting a directory or querying a recorder.</summary>
-    /// <param name="session">Optional session number, GUID, prefix, or relative keyword.</param>
-    /// <param name="capture">Combined reference, scoped number, GUID, prefix, or relative keyword.</param>
-    /// <param name="checkpoint">Actual positive sequence or saved relative keyword.</param>
-    /// <param name="phase">Optional positive investigation phase number.</param>
-    /// <exception cref="ArgumentException">A selector has invalid syntax or needs an explicit session.</exception>
+    /// <summary>Normalizes recording selectors without reading files or contacting a recorder.</summary>
+    /// <param name="session">Session number, temporary reference, GUID, prefix, or keyword. Null searches across sessions.</param>
+    /// <param name="capture">Combined reference, session-scoped number, GUID, prefix, or keyword. Null selects the latest match.</param>
+    /// <param name="checkpoint">Positive sequence, first, previous, or latest. Null prefers a final, even if damaged.</param>
+    /// <param name="phase">Optional positive phase number, with or without P. Resolution leaves phase lookup to the reader.</param>
+    /// <exception cref="ArgumentException">Invalid selector syntax or a local capture number without a session.</exception>
+    /// <remarks>
+    /// Session and capture keywords are first, previous, latest, and current. Current requires a live observation.
+    /// Use a positive number for a numbered reference or at least eight hexadecimal digits for a GUID prefix.
+    /// </remarks>
     public RecordingSelection(string? session = null, string? capture = null, string? checkpoint = null, string? phase = null)
     {
         Session = Parse(session, 'S');
@@ -38,12 +42,24 @@ public sealed class RecordingSelection
     }
 
     /// <summary>Resolves one saved source in a specified library without opening the measurement tables.</summary>
-    /// <param name="root">Native path to the capture library.</param>
-    /// <param name="token">Cancels enumeration between directory entries.</param>
-    /// <returns>The pinned file or directory, recorded identities, and applicable checkpoint sequence.</returns>
-    /// <exception cref="ClientException">A live selection, missing target, or ambiguous identity prevents resolution.</exception>
-    /// <exception cref="OperationCanceledException">Enumeration was cancelled.</exception>
-    /// <remarks>Discovery does not verify integrity or phase contents. The caller must recheck identity when opening the source.</remarks>
+    /// <param name="root">Nonblank path to the capture library to scan.</param>
+    /// <param name="token">Requests cancellation between directory entries. The default token never cancels.</param>
+    /// <returns>
+    /// The selected file or directory path, any known session and capture GUIDs, and the sequence for a checkpoint
+    /// or null for a final. When no final exists, the default selection uses the latest available checkpoint.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/> is null.</exception>
+    /// <exception cref="ArgumentException">The library path is empty, whitespace, or invalid.</exception>
+    /// <exception cref="ClientException">
+    /// A selector requires live evidence, the library cannot be opened, the target is missing or ambiguous,
+    /// or conflicting copies prevent final selection.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">Enumeration observed cancellation.</exception>
+    /// <remarks>
+    /// Each call scans again. Keep the returned tuple to avoid resolving a relative selector against a later
+    /// publication. The file at that path can change, and discovery can return a damaged source. Recheck identity,
+    /// integrity, and any requested phase when reading. Cancellation leaves the library unchanged.
+    /// </remarks>
     public (string Path, Guid? Session, Guid? Capture, long? Sequence) Resolve(string root, CancellationToken token = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);

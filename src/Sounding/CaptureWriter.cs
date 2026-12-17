@@ -20,11 +20,14 @@ namespace Sounding
         private readonly PublicationFiles files;
         private readonly Func<WaitCallback, bool> enqueue;
         private static int busy;
+        /// <summary>Acquires the process-wide publication slot if no writer owns it.</summary>
         internal static bool TryReserve() => Interlocked.CompareExchange(ref busy, 1, 0) == 0;
+        /// <summary>Releases the shared slot after a final or checkpoint attempt.</summary>
         internal static void ReleaseSlot() => Volatile.Write(ref busy, 0);
 
         // A full volume can fail the original write, ZIP finalization, and cleanup.
         // Keep all errors on the task while diagnosing the first failure.
+        /// <summary>Finds the first cause for storage diagnostics when several publication steps fail.</summary>
         internal static Exception PrimaryFailure(Exception error)
         {
             while (error is AggregateException aggregate && aggregate.InnerExceptions.Count != 0)
@@ -32,12 +35,28 @@ namespace Sounding
             return error.GetBaseException();
         }
 
+        /// <summary>Uses the filesystem and thread pool unless the caller supplies fixture implementations.</summary>
         internal CaptureWriter(PublicationFiles? files = null, Func<WaitCallback, bool>? enqueue = null)
         {
             this.files = files ?? new PublicationFiles();
             this.enqueue = enqueue ?? ThreadPool.QueueUserWorkItem;
         }
 
+        /// <summary>Lends the named frozen capture to a worker and completes with the published path.</summary>
+        /// <param name="session">Session that still owns the frozen measurements.</param>
+        /// <param name="id">Capture GUID expected by the caller.</param>
+        /// <param name="bepInExRoot">Absolute BepInEx directory for the fallback layout.</param>
+        /// <param name="scenario">Fallback scenario label when the recording has none.</param>
+        /// <param name="selectedFrame">Retained frame number to reopen, or null for no selection.</param>
+        /// <param name="cancellation">Checked once by the worker before it starts the export.</param>
+        /// <param name="controller">Owning controller GUID, or null for manual ownership.</param>
+        /// <returns>A task that yields the published directory or ZIP path after the writer returns its lease.</returns>
+        /// <exception cref="InvalidOperationException">The slot is busy, the capture is unavailable, or the controller differs from the owner.</exception>
+        /// <remarks>
+        /// Stopping the wait leaves the worker in control of the lease. Once publication starts, cancellation
+        /// cannot roll it back. Check the task result before retrying. An annotation save can fail separately
+        /// after the recording becomes visible.
+        /// </remarks>
         internal Task<string> ExportAsync(CaptureSession session, Guid id, string bepInExRoot, string scenario,
             long? selectedFrame = null, CancellationToken cancellation = default, Guid? controller = null)
         {
@@ -84,7 +103,7 @@ namespace Sounding
                 Exception? failure = null;
                 try
                 {
-                    // Once writing starts, abandoning the caller's wait must not release the data.
+                    // The queued worker checks cancellation once before it takes the publication path.
                     if (!cancellation.IsCancellationRequested)
                     {
                         var data = lease!.Data;
@@ -108,6 +127,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Stages the chosen representation beside its destination and renames it after all output closes.</summary>
         private string Publish(FrozenCapture capture, string root, string scenario, long? selectedFrame)
         {
             if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("Use an absolute BepInEx root.", nameof(root));
@@ -141,6 +161,7 @@ namespace Sounding
                         throw new IOException("Check linked recording directories.");
                 }
             }
+            // The capture identity occupies one name across directory, ZIP, and legacy layouts.
             void RequireVacant()
             {
                 if (Directory.Exists(plain) || File.Exists(plain) || Directory.Exists(archive) || File.Exists(archive) ||
@@ -150,7 +171,8 @@ namespace Sounding
 
             RequireVacant();
             if (Directory.Exists(partial) || File.Exists(partial)) throw new IOException("Capture staging collision.");
-            // Acquire the stage before entering cleanup. Never remove a competing creator's file.
+            // A collision belongs to another writer. Only clean up after opening the new
+            // ZIP exclusively or checking that the staging directory is empty.
             Stream? zip = null;
             if (compressed) zip = files.Create(partial);
             else
@@ -187,20 +209,24 @@ namespace Sounding
     {
         internal const string ZipStage = ".zip.partial";
 
+        /// <summary>Opens a new output for exclusive writing and fails if the path already exists.</summary>
         internal virtual Stream Create(string path) => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
 
+        /// <summary>Moves a closed stage into place using its directory or ZIP representation.</summary>
         internal virtual void Publish(string partial, string final)
         {
             if (partial.EndsWith(ZipStage, StringComparison.Ordinal)) File.Move(partial, final);
             else Directory.Move(partial, final);
         }
 
+        /// <summary>Removes a failed ZIP stage or a directory stage and its partial contents.</summary>
         internal virtual void Cleanup(string partial)
         {
             if (partial.EndsWith(ZipStage, StringComparison.Ordinal)) File.Delete(partial);
             else Directory.Delete(partial, true);
         }
 
+        /// <summary>Closes the output on either path and retains both failures if writing and closing fail.</summary>
         internal static void WriteAndClose(IDisposable resource, Action write)
         {
             try { write(); }

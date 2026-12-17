@@ -1,9 +1,20 @@
-// Sounding · Checkpoint snapshots
+// -----------------------------------------------------------------------------
+// Sounding
+// Checkpoint and final snapshots
+// -----------------------------------------------------------------------------
 //
 // Purpose
-//   Record consistent evidence at a checkpoint or final cutoff.
+//   Record measurements and their limits at a single capture cutoff.
+//
 // Responsibilities
-//   Freeze metadata, clocks, and summaries for background serialization.
+//   - Maintain fixed-size cumulative totals alongside the retained sample history.
+//   - Copy bounded evidence for a checkpoint and serialize the final from a frozen capture.
+//
+// Threading and performance
+//   The game thread copies checkpoint data at the cutoff. The writer sorts durations
+//   and serializes the snapshot without accessing the live session.
+//
+// -----------------------------------------------------------------------------
 
 using System;
 using System.Collections.Generic;
@@ -15,13 +26,12 @@ using System.Text.Json;
 
 namespace Sounding
 {
-    // Sampling updates fixed-size totals using existing observations. Keep the detailed
-    // history separate so checkpoint copies of Provider never borrow the live arrays.
     internal sealed class CheckpointMeasurements
     {
         internal const int TransitionCapacity = 8;
         private const int Metrics = (int)Metric.WorkingSet + 1;
         private const int Reasons = (int)Missing.UnverifiedPlatform + 1;
+        // Keep detailed history outside Provider so its snapshot cannot retain live arrays.
         private readonly Transition[] transitions = new Transition[Metrics * TransitionCapacity];
         private readonly Failure[] failures = new Failure[Metrics * Reasons];
         internal readonly CaptureSegment?[] Segments = new CaptureSegment?[512];
@@ -30,11 +40,14 @@ namespace Sounding
         internal long Valid => Totals.Frames.Valid;
         internal long Discontinuities;
 
+        /// <summary>Retains the segment in a ring sized for the latest 512 descriptors.</summary>
         internal void Segment(CaptureSegment segment) =>
             Segments[(segment.Number - 1) % Segments.Length] = segment;
 
+        /// <summary>Attributes a GPU observation to its receipt tick.</summary>
         internal void Gpu(long ticks, CounterValue sample) => Observe(Metric.Gpu, ticks, sample);
 
+        /// <summary>Updates provider coverage for the counters sampled with a frame.</summary>
         internal void Counters(long ticks, FrameCounters frame)
         {
             Observe(Metric.MainThread, ticks, frame.MainThread);
@@ -44,6 +57,7 @@ namespace Sounding
             Observe(Metric.Triangles, ticks, frame.Triangles);
         }
 
+        /// <summary>Records memory values in cumulative phase totals and tracks coverage for each memory provider.</summary>
         internal void Memory(long ticks, long segment, MemoryCounters memory)
         {
             Totals.Observe(ticks, segment, 0, memory);
@@ -75,12 +89,16 @@ namespace Sounding
             internal long Count, First, Last;
         }
 
+        /// <summary>Maps a provider and transition index into that provider's ring.</summary>
         private static int Slot(Metric metric, long index) =>
             (int)metric * TransitionCapacity + (int)(index % TransitionCapacity);
 
+        /// <summary>Returns a retained provider transition by its absolute index.</summary>
         internal Transition Change(Metric metric, long index) => transitions[Slot(metric, index)];
+        /// <summary>Returns the count and endpoint ticks for one provider failure reason.</summary>
         internal Failure Failures(Metric metric, Missing reason) => failures[(int)metric * Reasons + (int)reason];
 
+        /// <summary>Updates cumulative provider coverage and retains only the latest reason changes in the ring.</summary>
         private void Observe(Metric metric, long ticks, CounterValue sample)
         {
             ref var p = ref Providers[(int)metric];
@@ -112,8 +130,6 @@ namespace Sounding
         }
     }
 
-    // A single game-thread cutoff. Keep durations, immutable segment references, and
-    // bounded marker copies. Never pass a live ring, clock, catalog, or session to the writer.
     internal sealed class CheckpointSnapshot
     {
         internal const string MarkerHeader = CaptureTables.Markers +
@@ -153,6 +169,7 @@ namespace Sounding
         private readonly CaptureMarker[] automatic, user;
         private readonly Bookmark[] bookmarks;
 
+        /// <summary>Seals active capture data and schedule accounting at the current game-thread cutoff.</summary>
         internal CheckpointSnapshot(CaptureSession session, long sequence, long scheduledTicks, long cutoffTicks,
             long intervalSeconds, int limit, int completed, long skipped, long failed)
             : this(session.History ?? throw new InvalidOperationException(),
@@ -174,10 +191,9 @@ namespace Sounding
                 scenario = title;
         }
 
-        // A final is sealed on the worker from the immutable recording. The sampling
-        // thread never copies tables or serializes the final manifest.
         private readonly CaptureManifest? final;
         internal readonly PhaseSnapshot Statistics;
+        /// <summary>Builds final evidence on the writer from a frozen recording and its export metadata.</summary>
         internal CheckpointSnapshot(FrozenCapture capture, CaptureManifest manifest)
             : this(capture.History, capture.LastSegment, capture.Timebase, capture.CutoffTicks)
         {
@@ -192,6 +208,7 @@ namespace Sounding
             failed = manifest.FailedCheckpoints;
         }
 
+        /// <summary>Copies the bounded histories and cumulative totals needed to describe the selected cutoff.</summary>
         private CheckpointSnapshot(CaptureHistory history, CaptureSegment current, CaptureTimebase timebase, long cutoffTicks)
         {
             Statistics = history.Statistics(cutoffTicks);
@@ -266,6 +283,7 @@ namespace Sounding
             vsync = catalog?.VSync;
         }
 
+        /// <summary>Copies a history view in index order so serialization can run after live sampling resumes.</summary>
         private static T[] Copy<T>(IHistoryView<T> source) where T : struct
         {
             var result = new T[source.Count];
@@ -273,6 +291,7 @@ namespace Sounding
             return result;
         }
 
+        /// <summary>Emits the manifest, markers, and phases shared by checkpoints and finals, leaving stream ownership with the publisher.</summary>
         internal void Write(Action<string, Action<Stream>> save)
         {
             save("manifest.json", Manifest);
@@ -280,9 +299,12 @@ namespace Sounding
             save("phases.csv", stream => Csv(stream, PhaseTable.Header, row => PhaseTable.Write(row, Statistics, clock.Frequency)));
         }
 
+        /// <summary>Subtracts ordered ticks in unsigned space to preserve distances beyond the signed range.</summary>
         private static ulong Distance(long from, long to) => unchecked((ulong)(to - from));
+        /// <summary>Measures seconds from capture start using the captured frequency.</summary>
         private double Elapsed(long ticks) => Distance(start, ticks) / (double)clock.Frequency;
 
+        /// <summary>Writes stored clocks and metadata for the selected kind of evidence, checkpoint or final.</summary>
         private void Manifest(Stream stream)
         {
             var json = new Utf8JsonWriter(stream);
@@ -350,12 +372,14 @@ namespace Sounding
             json.Dispose();
         }
 
+        /// <summary>Writes a nullable integer as a number or an explicit JSON null.</summary>
         private static void Optional(Utf8JsonWriter json, string name, long? value)
         {
             if (value.HasValue) json.WriteNumber(name, value.Value);
             else json.WriteNull(name);
         }
 
+        /// <summary>Writes scenario kind, detection status, and nullable title together.</summary>
         private static void Context(Utf8JsonWriter json, string name, ScenarioContext context)
         {
             json.WriteStartObject(name);
@@ -365,6 +389,7 @@ namespace Sounding
             json.WriteEndObject();
         }
 
+        /// <summary>Writes cumulative frame totals and identifies when percentile ranks cover only retained observations.</summary>
         private void Measurements(Utf8JsonWriter json)
         {
             json.WriteNumber("phase_count", Statistics.Phases.Count);
@@ -450,6 +475,7 @@ namespace Sounding
             json.WriteNumber("trends_overwritten", trendLoss);
         }
 
+        /// <summary>Writes the final's segment catalog or gathers the descriptors needed by the checkpoint.</summary>
         private void Segments(Utf8JsonWriter json)
         {
             // Keep the latest 512 segment descriptions, plus every older segment still
@@ -476,6 +502,7 @@ namespace Sounding
             WriteSegments(json, retained.Values.Select(item => new SegmentInfo(item, clock)));
         }
 
+        /// <summary>Writes segment timing and boundary metadata, flushing at intervals for large catalogs.</summary>
         private static void WriteSegments(Utf8JsonWriter json, IEnumerable<SegmentInfo> items)
         {
             json.WriteStartArray("segments");
@@ -494,6 +521,7 @@ namespace Sounding
             json.WriteEndArray();
         }
 
+        /// <summary>Writes the sampled configuration and provider coverage, including the GPU receipt-only timing limit.</summary>
         private void Capabilities(Utf8JsonWriter json)
         {
             json.WriteStartObject("capabilities");
@@ -566,6 +594,7 @@ namespace Sounding
             json.WriteEndObject();
         }
 
+        /// <summary>Writes a UTF-8 table with CRLF rows and leaves the supplied stream open.</summary>
         private static void Csv(Stream stream, string header, Action<CaptureTables.Row>? emit)
         {
             var text = new StreamWriter(stream, new UTF8Encoding(false, true), 8192, true) { NewLine = "\r\n" };
@@ -574,6 +603,7 @@ namespace Sounding
             text.Flush();
         }
 
+        /// <summary>Merges automatic events and bookmarks by recorded order so equal ticks preserve occurrence order.</summary>
         private void Markers(CaptureTables.Row row)
         {
             int a = 0, u = 0;

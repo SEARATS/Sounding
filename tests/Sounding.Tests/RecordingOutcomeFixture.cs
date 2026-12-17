@@ -1,3 +1,10 @@
+// Sounding · Terminal record publication tests
+//
+// Purpose
+//   Check terminal evidence independently of the measurements that survive.
+// Responsibilities
+//   Exercise offset changes, competing publishers, and failed replacements without losing prior evidence.
+
 using System.Text.Json.Nodes;
 using Sounding;
 using static WriterFixture;
@@ -11,12 +18,14 @@ internal static class RecordingOutcomeFixture
     private static readonly Guid CaptureId = Guid.Parse("83a8426a-985e-40ef-85bc-aaaf2d35f7ac");
     private static readonly DateTimeOffset Anchor = new(2026, 3, 8, 7, 59, 15, TimeSpan.Zero);
 
+    /// <summary>Builds an outcome whose session and capture starts use different UTC offsets.</summary>
     private static RecordingOutcome Record(string outcome = "completed", string publication = "unpublished",
         long? last = 8, long? cutoff = End, Guid? session = null, Guid? capture = null) =>
         new(session ?? SessionId, capture ?? CaptureId, Session, Capture, outcome, Start, cutoff, Hz, Anchor, last,
             publication, publication == "failed" ? "disk_full" : null, publication == "failed" ? Full : null, Origin,
             Anchor.ToOffset(TimeSpan.FromHours(-6)), Anchor.AddTicks(Start - Origin).ToOffset(TimeSpan.FromHours(-5)));
 
+    /// <summary>Checks terminal state, export failures, and preservation of adjacent recording files.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -83,6 +92,7 @@ internal static class RecordingOutcomeFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Checks the temporary GUID prefix, a five-digit checkpoint number, and derived local timestamps.</summary>
     private static void TemporarySession(string root)
     {
         string session = "TMP-" + SessionId.ToString("N")[..12].ToUpperInvariant();
@@ -99,6 +109,7 @@ internal static class RecordingOutcomeFixture
             "Lost a temporary reference or computed local time.");
     }
 
+    /// <summary>Checks that an identical retry skips the write and a failed replacement preserves the original bytes.</summary>
     private static void ReplacementFailure(string folder, string path, string stage, RecordingOutcome frozen,
         RecordingOutcome failed)
     {
@@ -126,6 +137,7 @@ internal static class RecordingOutcomeFixture
         Check(File.ReadAllBytes(path).SequenceEqual(original) && !File.Exists(stage), "Damaged prior evidence on failure.");
     }
 
+    /// <summary>Distinguishes readable minor additions from damaged records and protects both against replacement.</summary>
     private static void Validate(string folder, string path, string stage, RecordingOutcome next)
     {
         string original = File.ReadAllText(path);

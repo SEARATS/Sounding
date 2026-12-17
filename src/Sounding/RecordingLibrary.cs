@@ -1,3 +1,11 @@
+// Sounding · Session directory listing
+//
+// Purpose
+//   Find published finals for recovery in one session directory.
+// Responsibilities
+//   Group copies by identity, prefer matching ZIPs, and flag damage, conflicting
+//   inventories, and short references shared by different recordings.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -7,7 +15,7 @@ using System.Text.Json;
 
 namespace Sounding
 {
-    // A listing describes available sources. Only a full read can certify their measurements.
+    // A preferred path is a candidate for a full read. Its payload can still be damaged.
     internal sealed class RecordingEntry
     {
         internal readonly Guid? SessionId, CaptureId;
@@ -16,6 +24,7 @@ namespace Sounding
         internal bool Ambiguous { get; set; }
         internal string? PreferredPath => Problem == null ? Paths[0] : null;
 
+        /// <summary>Keeps all candidate paths, including those that prevent automatic selection.</summary>
         internal RecordingEntry(Guid? sessionId, Guid? captureId, string? reference, string[] paths, string? problem)
         {
             SessionId = sessionId;
@@ -36,6 +45,7 @@ namespace Sounding
             internal string? Reference, Problem;
             internal Dictionary<string, string>? Inventory;
 
+            /// <summary>Retains the filename evidence even if the manifest cannot be read.</summary>
             internal Copy(string path, string name, bool zip, string? reference)
             {
                 Path = path;
@@ -45,6 +55,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Lists recognized finals, optionally limited to a numbered reference, without reading measurement tables.</summary>
         internal static RecordingEntry[] List(string sessionDirectory, string? reference = null)
         {
             var copies = new List<Copy>();
@@ -90,6 +101,7 @@ namespace Sounding
             return rows.OrderBy(row => row.Paths[0], StringComparer.Ordinal).ToArray();
         }
 
+        /// <summary>Compares references and declared digests. Legacy copies are compared by manifest digest alone.</summary>
         private static bool Agree(Copy a, Copy b)
         {
             var one = a.Inventory!;
@@ -98,6 +110,7 @@ namespace Sounding
                 two.TryGetValue(pair.Key, out string? digest) && pair.Value.Equals(digest, StringComparison.OrdinalIgnoreCase));
         }
 
+        /// <summary>Checks the manifest against the name and identity, then verifies its digest when an inventory is required.</summary>
         private static void Describe(Copy copy)
         {
             using var source = RecordingSource.Open(copy.Path);

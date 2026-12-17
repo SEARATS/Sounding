@@ -1,3 +1,16 @@
+// -----------------------------------------------------------------------------
+// Sounding
+// ZIP recording reopen fixture
+// -----------------------------------------------------------------------------
+//
+// Purpose
+//   Verify that a published archive can be read directly and validated without modifying archive bytes.
+//
+// Responsibilities
+//   Detect extraction side effects, misclassified or unsafe entries, and visibility of interrupted staging.
+//
+// -----------------------------------------------------------------------------
+
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
@@ -8,6 +21,7 @@ using static WriterFixture;
 
 internal static class ZipReaderFixture
 {
+    /// <summary>Checks the selected frame, markers, and capabilities directly in a ZIP, then compares identity and timing after extraction.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -36,6 +50,7 @@ internal static class ZipReaderFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Checks classification of damaged, incompatible, and inaccessible archives while preserving the tested bytes.</summary>
     private static void Damage(string root, string path, byte[] original)
     {
         string copy = Path.Combine(root, Path.GetFileName(path));
@@ -112,6 +127,7 @@ internal static class ZipReaderFixture
         }
     }
 
+    /// <summary>Verifies publication visibility after terminating the child while writing or around the archive rename.</summary>
     private static void Interrupt(string root, string moment)
     {
         string destination = Path.Combine(root, moment);
@@ -137,6 +153,7 @@ internal static class ZipReaderFixture
                 CaptureReader.Validate(item) == RecordingValidity.Invalid, "Staged ZIP appeared published.");
     }
 
+    /// <summary>Runs a disposable ZIP writer configured to exit at the selected interruption point.</summary>
     internal static void InterruptChild(string stage, string moment)
     {
         using var session = Recording(2048);
@@ -144,11 +161,14 @@ internal static class ZipReaderFixture
         Save(session, stage, writer: new CaptureWriter(new ExitFiles(moment)), selection: null);
     }
 
+    /// <summary>Routes the selected interruption through the output stream or the final rename.</summary>
     private sealed class ExitFiles(string moment) : PublicationFiles
     {
+        /// <summary>Uses an exit-capable stream only for the mid-write interruption.</summary>
         internal override Stream Create(string path) =>
             moment == "during" ? new ExitFile(path) : base.Create(path);
 
+        /// <summary>Exits on the selected side of the staged archive rename.</summary>
         internal override void Publish(string partial, string final)
         {
             if (moment == "before") Environment.Exit(83);
@@ -157,8 +177,10 @@ internal static class ZipReaderFixture
         }
     }
 
+    /// <summary>Opens the child process's archive staging file for the mid-write interruption.</summary>
     private sealed class ExitFile(string path) : FileStream(path, FileMode.CreateNew, FileAccess.Write)
     {
+        /// <summary>Flushes partial archive bytes before terminating the child.</summary>
         public override void Write(ReadOnlySpan<byte> buffer)
         {
             base.Write(buffer);

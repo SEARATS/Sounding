@@ -63,7 +63,7 @@ internal sealed class RecordingPart(string path, string location)
         InvalidDataException or JsonException or FormatException or OverflowException or ArgumentException or
         NotSupportedException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException;
 
-    /// <summary>Uses original offsets when present. Earlier managed recordings retain local time in the session folder.</summary>
+    /// <summary>Checks both stored instants and keeps their individual offsets for calendar filters.</summary>
     private void ReadClock()
     {
         var anchor = Metadata.GetProperty("utc_anchor").GetDateTimeOffset();
@@ -86,6 +86,8 @@ internal sealed class RecordingPart(string path, string location)
             LocalKnown = true;
             return;
         }
+        // Older manifests can lack both offsets. A recognizable folder gives us only the session
+        // offset, so a later daylight saving change cannot be reconstructed from its name.
         string folder = System.IO.Path.GetFileName(SessionFolder);
         int offset = (SessionRef?.Length ?? 0) + 1;
         if (SessionRef == null || !folder.StartsWith(SessionRef + "_", StringComparison.Ordinal) ||
@@ -100,7 +102,7 @@ internal sealed class RecordingPart(string path, string location)
         LocalKnown = true;
     }
 
-    /// <summary>Checks compact manifest and inventory identity, leaving measurement bytes and capability reports unopened.</summary>
+    /// <summary>Reads manifest identity and any declared digests for grouping. Payload verification belongs to Validate.</summary>
     internal void Read()
     {
         try
