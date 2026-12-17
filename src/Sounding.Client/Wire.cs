@@ -172,7 +172,21 @@ internal static class Wire
         {
             if (command is "status" or "capabilities")
                 Require(Session(result).SessionId == request.GetProperty("session_guid").GetGuid());
-            if (command == "start") Require(OptionalId(result, "capture_guid").HasValue);
+            if (command is "start" or "mark" or "stop" or "finish")
+            {
+                // Validate the affected recording before consuming a reply or retiring its pending record.
+                var capture = OptionalId(result, "capture_guid");
+                string? state = data.GetProperty("recorder_state").GetString();
+                Require(OptionalId(result, "session_guid") == OptionalId(request, "session_guid") &&
+                    capture.HasValue && (command == "start" || capture == OptionalId(request, "capture_guid")));
+                Require(command switch
+                {
+                    "start" => state == "armed" && OptionalId(result, "controller_guid") == OptionalId(request, "controller_guid"),
+                    "mark" => state is "armed" or "tail" && !string.IsNullOrWhiteSpace(result.GetProperty("marker_ref").GetString()),
+                    "stop" => state == "frozen" && !string.IsNullOrWhiteSpace(result.GetProperty("destination").GetString()),
+                    _ => state == "idle"
+                });
+            }
         }
         if (command == "recover")
         {

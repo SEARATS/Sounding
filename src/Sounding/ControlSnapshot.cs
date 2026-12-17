@@ -56,7 +56,8 @@ namespace Sounding
         private readonly long transitions, totalFrames, lostEvents, lostBookmarks, lostFrames;
         private readonly bool shortPrehistory;
         private readonly long checkpointVersion;
-        private readonly int phaseVersion;
+        private readonly int phaseVersion, completedPhases, truncatedPhases;
+        internal bool MeasurementWarning { get; }
         private readonly bool unsaved;
         private readonly long annotationVersion;
         private readonly string? annotationError;
@@ -121,6 +122,11 @@ namespace Sounding
             annotationNative = annotations?.NativeError;
             var history = session.History;
             phaseVersion = history?.Phases.Version ?? 0;
+            if (frozen != null)
+            {
+                truncatedPhases = frozen.History.Phases.Truncated;
+                completedPhases = frozen.History.Phases.Count - truncatedPhases;
+            }
             activePhases = history?.Phases.Snapshot() ?? Array.Empty<PhaseStart>();
             mode = session.Mode;
             manualMode = session.ManualMode;
@@ -161,6 +167,15 @@ namespace Sounding
                 samples = new[] { f.MainThread, f.RenderThread, gpu.Count > 0 ? gpu[gpu.Count - 1].Duration : default,
                     f.DrawCalls, f.Batches, f.Triangles, m.GcUsed, m.GcReserved, m.TotalUsed, m.TotalReserved,
                     m.Graphics, m.Audio, m.Collections, m.PrivateBytes, m.WorkingSet };
+                if (totalFrames == 0 && session.ActiveCounters is CounterSet counters)
+                {
+                    MeasurementWarning = limitation != null;
+                    for (int i = 0; i < samples.Length; i++)
+                    {
+                        samples[i] = counters.Initial((Metric)i);
+                        if (samples[i].Reason != Missing.NoSample) MeasurementWarning = true;
+                    }
+                }
             }
         }
 
@@ -255,6 +270,11 @@ namespace Sounding
         {
             json.WriteBoolean("short_prehistory", shortPrehistory);
             json.WriteNumber("tail_frame_drops", tailDrops);
+            if (state == CaptureState.Frozen)
+            {
+                json.WriteNumber("completed_phases", completedPhases);
+                json.WriteNumber("truncated_phases", truncatedPhases);
+            }
         }
 
         /// <summary>Writes the capture, owner, counters, and storage state from the observation.</summary>
@@ -418,6 +438,22 @@ namespace Sounding
             json.WriteNumber("frame_capacity", CaptureHistory.FrameCapacity);
             json.WriteNumber("bookmark_capacity", MarkerHistory.Capacity);
             json.WriteNumber("automatic_event_capacity", MarkerHistory.Capacity);
+            Providers(json, detailed);
+            json.WriteEndObject();
+        }
+
+        /// <summary>Reports initialization evidence without claiming that a frame has already been sampled.</summary>
+        internal void StartCoverage(Utf8JsonWriter json)
+        {
+            json.WriteString("measurement_state", "unverified");
+            json.WriteString("measurement_reason", "no_frame_observed");
+            json.WriteString("gpu_timing_issue", limitation);
+            Providers(json, false);
+        }
+
+        /// <summary>Serializes only copied counter values and catalog metadata on the file worker.</summary>
+        private void Providers(Utf8JsonWriter json, bool detailed)
+        {
             if (detailed || samples != null)
             {
                 json.WriteStartArray("providers");
@@ -444,7 +480,6 @@ namespace Sounding
                 }
                 json.WriteEndArray();
             }
-            json.WriteEndObject();
         }
 
         /// <summary>Screens a prior handshake for replacement using its schema, session fields, and recorder state.</summary>

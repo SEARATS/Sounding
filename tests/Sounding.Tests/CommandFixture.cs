@@ -133,6 +133,8 @@ internal static class CommandFixture
         Receive(Submit("capabilities", owner: observer));
         Check(session.SessionRef == null && Snapshot().GetProperty("state_revision").GetInt64() == 1 &&
             initial.GetProperty("ready").GetBoolean(), "Observation armed or revised the recorder.");
+        foreach (string name in new[] { "Log `/var/log/game`", "Log (/var/log/game)" })
+            Receive(Submit("start", new { name }), "invalid_parameters");
         Receive(Submit("start", new { mode = "unsupported" }), "invalid_parameters");
         Receive(Submit("start", new { mode = "freeze-on-hitch", preset = "focused" }), "preset_unavailable");
         Receive(Submit("start", new { mode = "freeze-on-hitch" }, expired: true), "request_expired");
@@ -143,6 +145,8 @@ internal static class CommandFixture
             Snapshot().GetProperty("pending_operation").GetProperty("request_guid").GetGuid() == start,
             "Start ran before publishing pending progress.");
         var active = Receive(start);
+        Check(active.GetProperty("measurement_reason").GetString() == "no_frame_observed" &&
+            active.GetProperty("providers").GetArrayLength() == 15, "Start lost the initial provider states.");
         Guid id = active.GetProperty("capture_guid").GetGuid();
         Check(session.IsSampling && session.CaptureId == id && session.Controller == controller &&
             !session.Cancel() && !session.Freeze() && !session.Stop() && !session.Mark() &&
@@ -154,8 +158,12 @@ internal static class CommandFixture
         Receive(Submit("mark", target: Guid.NewGuid()), "capture_mismatch");
         Receive(Submit("mark", revision: 1), "state_revision_mismatch");
         Receive(Submit("mark", new { label = new string('a', 97) }), "invalid_parameters");
-        var mark = Receive(Submit("mark", new { label = "=1, 海", category = "UI", note = "café" }));
+        var mark = Receive(Submit("mark", new { label = "=1, 海", category = "Air/Sea", note = "café" }));
         Check(mark.GetProperty("marker_ref").GetString() == "M0001", "Rejected bookmark consumed a reference.");
+        Check(mark.GetProperty("origin").GetString() == "external" && mark.GetProperty("segment").GetInt64() == 1 &&
+            mark.GetProperty("frame").ValueKind == JsonValueKind.Null &&
+            new[] { "created_at", "received_at", "applied_at" }.All(key => mark.GetProperty(key).TryGetDateTimeOffset(out _)),
+            "Lost external bookmark context or timestamps.");
         Receive(Submit("finish"), "invalid_recorder_state");
         var stop = Submit("stop");
         WaitFor(() => session.State == CaptureState.Writing);
@@ -185,13 +193,17 @@ internal static class CommandFixture
         string path = Path.Combine(root, destination);
         var data = CaptureReader.Open(path).Manifest;
         Check(data.Scenario == "Mer Baltique" && data.CaptureName == "Test 1" && data.SessionName == "Series" &&
-            data.Bookmarks is [{ Label: "=1, 海", Category: "UI", Note: "café", Received: not null, Created: not null }],
+            data.Bookmarks is [{ Label: "=1, 海", Category: "Air/Sea", Note: "café", Received: not null, Created: not null }],
             "Lost recording metadata.");
         Check(Receive(Submit("stop")).GetProperty("destination").GetString() == destination, "Repeated export changed location.");
         Directory.Move(path, path + ".moved");
+        Receive(Submit("stop"), "publication_moved");
+        Check(!Directory.Exists(path) && Directory.Exists(path + ".moved"), "Relocated publication changed.");
+        string outside = Path.Combine(root, "outside-session");
+        Directory.Move(path + ".moved", outside);
         Receive(Submit("stop"), "path_not_found");
-        Check(!Directory.Exists(path), "Missing publication recreated.");
-        Directory.Move(path + ".moved", path);
+        Check(!Directory.Exists(path) && Directory.Exists(outside), "Missing publication recreated.");
+        Directory.Move(outside, path);
         string manifest = Path.Combine(path, "manifest.json");
         var original = File.ReadAllText(manifest);
         File.WriteAllText(manifest, original.Replace(id.ToString("D"), Guid.NewGuid().ToString("D")));

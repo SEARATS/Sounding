@@ -199,7 +199,7 @@ public sealed partial class ControlClient
     internal static TimeSpan DefaultWait(string command) =>
         TimeSpan.FromSeconds(command is "stop" or "export" ? 120 : 30);
 
-    /// <summary>Holds the original lock across submission and result processing. Mutations remain internal.</summary>
+    /// <summary>Holds the original lock across submission and result processing. Public commands validate intent first.</summary>
     internal async Task<Exchange> SendAsync(SessionSnapshot target, string command, JsonElement? parameters = null,
         TimeSpan? responseTimeout = null, CancellationToken cancellationToken = default, RequestInfo? original = null)
     {
@@ -310,6 +310,7 @@ public sealed partial class ControlClient
         ClientException? diagnostic = null;
         int retries = 0;
         TimeSpan retryAt = TimeSpan.Zero;
+        bool replayed = false;
         while (clock.GetElapsedTime(start) < wait)
         {
             token.ThrowIfCancellationRequested();
@@ -362,7 +363,7 @@ public sealed partial class ControlClient
                 }
                 return new Exchange(request, Publication.Published, outcome,
                     reply.GetProperty("reason_code").GetString(), reply.GetProperty("message").GetString()!,
-                    diagnostic, reply);
+                    diagnostic, reply, replayed);
             }
             if (pending != null && bytes == null)
             {
@@ -390,6 +391,7 @@ public sealed partial class ControlClient
                         var replay = Publication.Unpublished;
                         if (files.TryPublish(request, () => clock.GetElapsedTime(start) >= wait || token.IsCancellationRequested, ref replay))
                         {
+                            replayed = true;
                             retries++;
                             retryAt = clock.GetElapsedTime(start) + TimeSpan.FromSeconds(1);
                         }

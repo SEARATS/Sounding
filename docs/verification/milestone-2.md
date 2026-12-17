@@ -272,3 +272,12 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | Sounding.dll | `6d58871fb61829e6f891c470035fec59f8d6033771508f97d199e04a6e1c4644` |
 | Windows x64 CLI | `fe8e8a4b4956f4e5ab69621784a518d5c22fc8b4728cfa0f530e00df3e0b38b5` |
 | Linux x64 CLI | `519ba39867358ba14b704e6c53bf841256db9b2379dfc6e75381f4680ba03c66` |
+
+## Storage and publication documentation
+
+[Task #151](https://github.com/SEARATS/Sounding/issues/151) · [PR #162 and evidence](https://github.com/SEARATS/Sounding/pull/162) · [caee1c8](https://github.com/SEARATS/Sounding/commit/caee1c818d7dc9b2df4d3c7f2f026962f56d66d4) against [f043abb](https://github.com/SEARATS/Sounding/commit/f043abb51eeadeab7dd35347777b3a851feef96c) · Build `0.2.23.4`
+
+- SDK 10.0.402 built Release and staged the package without warnings or errors. Six XML outputs parsed. All 401 methods and constructors in 43 reviewed files had summaries. Both reader configurations preserved tokens and directives. All 7,900 compiled methods matched in name, signature, and body across six assemblies.
+- Both revisions passed 49 Windows recorder checks, eight client groups per OS, and the framework-dependent CLI suites on Windows and Ubuntu under WSL. Linux exercised the directory link probe skipped on Windows. The ZIP reopened directly with two frames, one hitch, selected frame 2, and four markers. Damage to required data failed validation. Damage to the supplementary capability report warned.
+- Exiting before the checkpoint rename recovered 0003. Exiting after it recovered 0004. The missing tail and outcome stayed unknown without independent evidence. A separate known end established 120 missing seconds. Simulated writes peaked at 4,821,440 bytes in one second and 13,078,976 bytes over ten seconds.
+- All three Workshop files matched. Sounding.dll SHA-256 was `6d58871fb61829e6f891c470035fec59f8d6033771508f97d199e04a6e1c4644`. This documentation pass required no standalone publication, new retail run, or pacing qualification.

@@ -17,6 +17,7 @@ internal sealed class ControllerStore
 {
     internal Installation Installation { get; }
     internal Guid Id { get; }
+    internal string Name => name;
     internal string Pending { get; }
     private readonly string name, directory, identity;
 
@@ -57,7 +58,7 @@ internal sealed class ControllerStore
     }
 
     /// <summary>Rejects names that would select another directory or a Windows device on either platform.</summary>
-    private static void ValidateName(string name)
+    internal static void ValidateName(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name != name.Trim() || name.EndsWith('.') ||
             name.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c)) ||

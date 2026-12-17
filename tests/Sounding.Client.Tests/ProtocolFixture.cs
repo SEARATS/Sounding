@@ -216,7 +216,7 @@ internal sealed class ProtocolFixture : TimeProvider
             Check(request["session_guid"]!.GetValue<Guid>() == session && request["controller_guid"]!.GetValue<Guid>() == controller &&
                 request["expected_state_revision"]?.GetValue<int>() == (command == "start" ? 7 : null), "Wrong target.");
             var response = Reply(request);
-            response["result"] = new JsonObject { ["capture_guid"] = Guid.NewGuid() };
+            if (command != "start") response["result"] = new JsonObject { ["capture_guid"] = Guid.NewGuid() };
             prepare(request, response);
             reply = ResponsePath(request);
             File.Delete(slot);
@@ -242,6 +242,11 @@ internal sealed class ProtocolFixture : TimeProvider
         {
             var invalid = await RespondAsync((_, reply) => reply[key] = value, retained: true);
             Check(invalid.Outcome == "unconfirmed" && invalid.RecoveryRequired, "Bad reply confirmed execution.");
+        }
+        foreach (string field in new[] { "session_guid", "controller_guid" })
+        {
+            var mismatch = await RespondAsync((_, reply) => reply["result"]![field] = Guid.NewGuid(), retained: true);
+            Check(mismatch.Outcome == "unconfirmed" && mismatch.RecoveryRequired, "Trusted a contradictory Start result.");
         }
         var success = await RespondAsync((_, reply) =>
         {

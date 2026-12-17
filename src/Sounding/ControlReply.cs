@@ -98,6 +98,17 @@ namespace Sounding
             json.WriteBoolean("recovery_required", outcome == "unconfirmed" || inferred == "in_progress");
             json.WriteStartArray("warnings");
             warning?.Write(json);
+            if (outcome == "succeeded" && Request.Command == "start" && Snapshot.MeasurementWarning)
+            {
+                json.WriteStartObject();
+                json.WriteString("code", "measurement_limited");
+                json.WriteString("source", "recorder");
+                json.WriteString("message", "Some optional measurements are unavailable or unverified.");
+                json.WriteString("guidance", "Check the provider details before interpreting measurements.");
+                json.WriteStartObject("details");
+                json.WriteEndObject();
+                json.WriteEndObject();
+            }
             json.WriteEndArray();
             json.WriteStartArray("errors");
             if (native.HasValue)
@@ -131,8 +142,16 @@ namespace Sounding
                 {
                     ControlSnapshot.PhaseIdentity(json, phase.Value);
                     json.WriteString("phase_action", Request.Phase == PhaseAction.Begin ? "begin" : "end");
-                    json.WriteNumber("segment", mark.Segment);
                 }
+                json.WriteNumber("segment", mark.Segment);
+                json.WriteString("origin", mark.Origin);
+                json.WriteString("mission_status", mark.Context);
+                if (mark.Frame.HasValue) json.WriteNumber("frame", mark.Frame.Value);
+                else json.WriteNull("frame");
+                if (mark.Mission.HasValue) json.WriteNumber("mission_seconds", mark.Mission.Value);
+                else json.WriteNull("mission_seconds");
+                if (mark.Compression.HasValue) json.WriteNumber("requested_compression", mark.Compression.Value);
+                else json.WriteNull("requested_compression");
                 json.WriteString("marker_ref", mark.Reference);
                 json.WriteString("label", mark.Label);
                 json.WriteString("category", mark.Category);
@@ -148,6 +167,7 @@ namespace Sounding
                 (Request.Command == "stop" || Request.Command == "export") && outcome == "failed"))
             {
                 Snapshot.Recording(json);
+                if (Request.Command == "start") Snapshot.StartCoverage(json);
                 if (Request.Command == "freeze" || Request.Command == "export" || Request.Command == "stop")
                     Snapshot.Coverage(json);
                 if (Request.Command == "export")
