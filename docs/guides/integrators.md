@@ -584,7 +584,7 @@ During submission only, a matching completed operation with a missing acknowledg
 
 ## Discover installed commands
 
-[Build the CLI](../building.md#build-and-test-the-standalone-cli) and run `sounding-cli help --json` without Steam, a game installation, or a controller. Check the process status and parse stdout as a single UTF-8 document. In [schema 1.0](../design/wire-format.md#92--common-cli-json-structure), `result.version` is the product version and `result.commands` describes the registered commands. The development build lists `help`, `status`, `capabilities`, `wait`, `recover`, `doctor`, and `version`. The following Python example works with a published executable on PATH.
+[Build the CLI](../building.md#build-and-test-the-standalone-cli) and run `sounding-cli help --json` without Steam, a game installation, or a controller. Check the process status and parse stdout as a single UTF-8 document. In [schema 1.0](../design/wire-format.md#92--common-cli-json-structure), `result.version` is the product version and `result.commands` describes the registered commands. The development build lists 19 commands. Run remains planned. The following Python example works with a published executable on PATH.
 
 ```python
 import json
@@ -748,7 +748,30 @@ Start defaults to continuous baseline recording with checkpoints disabled. Use `
 
 Stop waits up to 120 seconds by default. A confirmed publication failure permits an explicit new Stop. Repeating Stop after success checks the existing file without rewriting it. If the original path is missing, Sounding checks up to four similarly named siblings among the first 64 entries in that session folder. Only a verified matching recording establishes relocation. Otherwise the missing path remains the diagnosis. Resolve any discrepancy before release.
 
-The CLI versions of Freeze and explicit Export are planned. For performance comparisons, restart between runs to isolate retained game state.
+For performance comparisons, restart between runs to isolate retained game state.
+
+## Freeze and export separately
+
+After Start, substitute the returned GUID for `CAPTURE_GUID`. Check each result before continuing.
+
+```text
+sounding-cli freeze --controller benchmark --capture CAPTURE_GUID --json
+sounding-cli export --controller benchmark --capture CAPTURE_GUID --verbose --json
+sounding-cli validate --capture CAPTURE_GUID --strict --json
+sounding-cli finish --controller benchmark --capture CAPTURE_GUID --json
+```
+
+Freeze keeps the original two-second deadline in either mode. A Tail acknowledgement frees the request slot. The CLI waits for a matching Frozen observation and checks ownership. Another invocation can mark, stop, or cancel in the meantime. Check `result.target`, `result.recorder`, and `result.requests`. A successful Freeze can report a publication if Stop intervened. Inspect `short_prehistory`, `tail_frame_drops`, and `truncated_phases` at cutoff.
+
+The default response wait is 30 seconds for Freeze, Cancel, and Discard, and 120 seconds for Export. Override it with `--timeout` in seconds. On exit 7, use Recover if `recovery_required` is true. A recovered Freeze can establish initiation alone. If initiation was acknowledged and cutoff is unconfirmed, check the same owner and use `sounding-cli wait --for frozen --capture CAPTURE_GUID`. Stop automation if ownership changes or the target disappears.
+
+Export requires the current owned Frozen recording. Check `destination`, `format`, `checksums_generated`, and `annotation_error` separately. A successful final publication can leave unsaved edits. Preserve the recording and resolve the edits before Finish. On a confirmed write failure, fix access and retry with Export or Stop. Both keep the original format and destination. Both verify existing output without rewriting it. Resolve missing, moved, or mismatched output before release.
+
+Use `sounding-cli cancel --controller benchmark --capture CAPTURE_GUID --yes --json` to abandon live data before cutoff. A sealed checkpoint can finish first. Check `checkpoints_preserved`, `failed_checkpoints`, and `last_checkpoint_error`. Use `sounding-cli discard --controller benchmark --capture CAPTURE_GUID --yes --json` to release a Frozen recording even after a failed export. This abandons unsaved annotations. Check `annotations_discarded`, `publication`, and `ownership_released`. Saved files survive both commands.
+
+Without `--yes`, JSON or redirected input returns `confirmation_required` (2). In a terminal, No or Enter returns `confirmation_declined` (3). Handled Ctrl+C during the prompt returns `user_interrupted` (9). These decisions submit no request. On a changed target or revision, inspect again and get fresh confirmation. Closing returns busy (4). Writing blocks Freeze and Export as busy and rejects Cancel and Discard (3).
+
+In .NET, `await client.FreezeAsync(snapshot)` returns the initiation exchange. Check the selected GUIDs and controller on fresh observations until Frozen, then use `await client.ExportAsync(frozen)`. Pass the snapshot you presented before consent to `CancelAsync(snapshot, confirmed: true)` or `DiscardAsync(snapshot, confirmed: true)`. The recorder checks the original revision again at application.
 
 ## Handle failures without duplicating work
 

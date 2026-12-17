@@ -2,7 +2,7 @@
 
 **Proposed Keel companion · Windows and Linux through Steam Proton · December 2026**
 
-This is the **planned v1 specification**. See the [M1](../verification/milestone-1.md) and [M2](../verification/milestone-2.md) verification records for available functionality and the [numbered contracts](README.md) for detailed acceptance criteria. The development build includes External Control for controlled tests and [CLI recording controls, inspection, waits, and request recovery](../building.md#build-and-test-the-standalone-cli). Method timing and the remaining CLI commands are planned. Numeric budgets require measured evidence. [Architecture overview](architecture-overview.md)
+This is the **planned v1 specification**. See the [M1](../verification/milestone-1.md) and [M2](../verification/milestone-2.md) verification records for available functionality and the [numbered contracts](README.md) for detailed acceptance criteria. The development build includes External Control for controlled tests and [CLI recording controls, inspection, waits, and request recovery](../building.md#build-and-test-the-standalone-cli). Method timing and the Run command are planned. Numeric budgets require measured evidence. [Architecture overview](architecture-overview.md)
 
 ## What the first release delivers
 
@@ -216,7 +216,7 @@ With control enabled, one installation owner publishes `Sounding/Control/session
 | Cancel or Discard | Confirm loss before abandoning active or frozen data, respectively. Retain published output. |
 | Run | Schedule a continuous recording on the recorder clock, verify publication, and release when eligible. |
 
-Use [all 20 commands](controls.md#14--approved-v1-command-inventory) through the standalone client. For an uncertain outcome, recover the original request before considering another mutation. A known publication failure permits an explicit retry against the same frozen capture. [Automation walkthrough](../guides/integrators.md)
+The standalone client provides 19 of the [20 planned commands](controls.md#14--approved-v1-command-inventory). For an uncertain outcome, recover the original request before considering another mutation. A known publication failure permits an explicit retry against the same frozen capture. [Automation walkthrough](../guides/integrators.md)
 
 Checkpoints are optional. Seal bounded, cumulative summaries at a consistent cutoff while recording continues. Count skipped, failed, and completed writes separately. Recover completed checkpoints after interruption and report the missing tail. Use [phase accounting](investigation-tasks.md) and [publication rules](storage.md). A measured hitch retains its coverage, heartbeat source, measured contributors, and unexplained interval. Attribute a collection to a frame only with frame-level evidence.
 

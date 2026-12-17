@@ -364,6 +364,8 @@ namespace Sounding
             json.WriteString("session_started_at", start);
             json.WriteString("observed_at", observed);
             Recording(json);
+            // A Freeze acknowledgement can precede cutoff. Its final counts belong to live Status.
+            if (detailed && state == CaptureState.Frozen) Coverage(json);
             if (OutcomeWarning != null)
             {
                 json.WritePropertyName("outcome_warning");

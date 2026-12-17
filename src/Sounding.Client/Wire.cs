@@ -172,7 +172,7 @@ internal static class Wire
         {
             if (command is "status" or "capabilities")
                 Require(Session(result).SessionId == request.GetProperty("session_guid").GetGuid());
-            if (command is "start" or "mark" or "stop" or "finish")
+            if (command is "start" or "mark" or "stop" or "finish" or "freeze" or "cancel" or "discard" or "export")
             {
                 // Validate the affected recording before consuming a reply or retiring its pending record.
                 var capture = OptionalId(result, "capture_guid");
@@ -183,6 +183,14 @@ internal static class Wire
                 {
                     "start" => state == "armed" && OptionalId(result, "controller_guid") == OptionalId(request, "controller_guid"),
                     "mark" => state is "armed" or "tail" && !string.IsNullOrWhiteSpace(result.GetProperty("marker_ref").GetString()),
+                    "freeze" => state is "tail" or "frozen" &&
+                        OptionalId(result, "controller_guid") == OptionalId(request, "controller_guid"),
+                    "cancel" or "discard" => state == "idle" && result.GetProperty("ownership_released").GetBoolean() &&
+                        (command == "cancel" ? result.GetProperty("publication").GetString() == "unpublished" :
+                            result.GetProperty("publication").GetString() is "unpublished" or "failed" or "published"),
+                    "export" => state == "frozen" &&
+                        !string.IsNullOrWhiteSpace(result.GetProperty("destination").GetString()) &&
+                        result.GetProperty("format").GetString() is "zip" or "directory" && result.GetProperty("checksums_generated").GetBoolean(),
                     "stop" => state == "frozen" && !string.IsNullOrWhiteSpace(result.GetProperty("destination").GetString()),
                     _ => state == "idle"
                 });
