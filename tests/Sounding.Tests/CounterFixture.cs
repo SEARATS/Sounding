@@ -55,6 +55,10 @@ internal static class CounterFixture
             s.Counters = set;
         });
         session.StartCapture();
+        var initial = new ControlSnapshot(session, 1);
+        Require(initial.MeasurementWarning && set.Initial(Metric.MainThread).Reason == Missing.WrongUnit &&
+            set.Initial(Metric.Batches).Reason == Missing.NoSample && draws + batches + privateReads + memory + graphics == 0,
+            "Initial coverage lost a binding failure or polled a counter.");
         void Pulse()
         {
             now += 10;

@@ -1,3 +1,10 @@
+// Sounding · Counter observations
+//
+// Purpose
+//   Keep measured values distinct from missing or unverified observations.
+// Responsibilities
+//   Describe providers, expose binding failures, and read active counters on their sampling cadence.
+
 using System;
 
 namespace Sounding
@@ -162,6 +169,10 @@ namespace Sounding
             readers[(int)metric] = null;
             failures[(int)metric] = reason;
         }
+
+        /// <summary>Returns the binding result before the first sample without invoking the provider.</summary>
+        internal CounterValue Initial(Metric metric) =>
+            CounterValue.Absent(readers[(int)metric] == null ? failures[(int)metric] : Missing.NoSample);
 
         internal CounterValue Read(Metric metric)
         {
