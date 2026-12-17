@@ -20,7 +20,7 @@ internal sealed class ControllerStore
     internal string Pending { get; }
     private readonly string name, directory, identity;
 
-    /// <summary>Creates a candidate once. A competing writer always adopts the winning file.</summary>
+    /// <summary>Reads the installed identity after any creation race and refuses a malformed winner.</summary>
     internal ControllerStore(Installation installation, string name)
     {
         ValidateName(name);

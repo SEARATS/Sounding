@@ -1,7 +1,16 @@
+// Sounding · Recording text validation fixture
+//
+// Purpose
+//   Exercise the boundaries for shareable recording and investigation text.
+// Responsibilities
+//   Check empty fields, Unicode text elements, and the storage limit. Exercise
+//   rejection of common paths, local identifiers, line breaks, and malformed UTF-16.
+
 using Sounding;
 
 internal static class RecordingTextFixture
 {
+    /// <summary>Tests both length limits and the specific character and privacy checks applied at input.</summary>
     internal static void Run()
     {
         Check(RecordingText.Valid("", 64, allowEmpty: true), "Optional empty input was rejected.");
@@ -16,6 +25,7 @@ internal static class RecordingTextFixture
             Check(!RecordingText.Valid(boundary + combined, limit, allowEmpty: false),
                 $"Accepted more than {limit} text elements.");
         }
+        // Keep the text-element count at one while crossing the separate storage limit.
         string longElement = "\u6d77" + new string('\u0301', 7);
         Check(RecordingText.Valid(longElement, 1, allowEmpty: false), "Rejected one text element at the storage bound.");
         Check(!RecordingText.Valid(longElement + "\u0301", 1, allowEmpty: false), "Exceeded the text storage bound.");
@@ -46,6 +56,7 @@ internal static class RecordingTextFixture
             }
     }
 
+    /// <summary>Fails the fixture with the case-specific message when an expectation is unmet.</summary>
     private static void Check(bool valid, string message)
     {
         if (!valid) throw new InvalidDataException(message);

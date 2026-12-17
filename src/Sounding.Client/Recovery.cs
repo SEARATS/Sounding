@@ -52,8 +52,12 @@ public sealed partial class ControlClient
     /// <param name="responseTimeout">Positive recovery wait, or null for 30 seconds. It does not renew admission.</param>
     /// <param name="cancellationToken">Stops local waiting. The original operation may still complete.</param>
     /// <returns>The original outcome and evidence source. A missing record gives <see cref="RecoveryResult.NothingPending"/>.
-    /// An interrupted, busy, or inconclusive attempt preserves unresolved evidence. A confirmed result retires the
-    /// pending record and consumes its validated response, even if the session has since changed.</returns>
+    /// Lock contention or cancellation can return <c>unconfirmed</c> with the record still pending.
+    /// A confirmed terminal result retires the record. Response cleanup failures appear in
+    /// <see cref="RecoveryResult.LocalDiagnostic"/>.</returns>
+    /// <remarks>A saved reply can settle the request after a restart. Otherwise, a lookup in the
+    /// original session can consume a new sequence. Its success does not imply the mutation succeeded.
+    /// Retry recovery with the same ID if the outcome is still uncertain.</remarks>
     /// <exception cref="ArgumentException">The request GUID is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The supplied wait is not positive.</exception>
     /// <exception cref="ClientException">The client was created without persistent storage.</exception>
@@ -185,7 +189,7 @@ public sealed partial class ControlClient
         result.GetProperty("outcome").GetString() is "succeeded" or "failed" or "expired" or "rejected" or "busy" &&
         (!result.TryGetProperty("recovery_required", out var recover) || !recover.GetBoolean());
 
-    /// <summary>Processes the result under the original lock. A crash before retirement leaves a readable reply.</summary>
+    /// <summary>Retires the pending record under lock before attempting to remove any matching reply.</summary>
     private RecoveryResult Resolve(PendingRecord pending, RequestInfo original, JsonElement result, string source,
         Exchange? lookup, byte[]? bytes = null)
     {

@@ -60,7 +60,8 @@ public sealed class Installation
     }
 
     /// <summary>Verifies an explicitly selected Sea Power installation without loading it.</summary>
-    /// <param name="gameDirectory">Absolute native directory containing Sea Power.exe.</param>
+    /// <param name="gameDirectory">Absolute native game directory containing Sea Power.exe,
+    /// the managed game scripts, and BepInEx. Use the installed spelling without traversal.</param>
     /// <param name="protonGameDirectory">Observed Windows path to the same game in Proton, or null
     /// if unavailable. Used only to check the player's path length.</param>
     /// <returns>Paths for that installation, even if External Control has never run.</returns>
