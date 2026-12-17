@@ -724,6 +724,8 @@ Use `sounding-cli run --duration 300` for five minutes. Supply positive whole se
 
 The in-game monotonic clock starts when sampling succeeds. Simulation speed, mission rewinds, and acknowledgement delays leave the deadline unchanged. Pauses and loading count. A late update can extend the actual duration. Compare `result.actual_duration_seconds` and `overshoot_seconds` with `measurements.observed_ticks`, `gap_ticks`, and `frequency_hz`. A communication timeout applies per response, normally 30 seconds or 120 for publication. It never shortens the recording.
 
+If the session snapshot disappears or becomes inaccessible after Start succeeds, Run can lose contact while the recorder is still sampling. When the outcome is unknown, expect `unconfirmed` (exit 7). A `path_not_found` or `permission_denied` entry in `errors` can describe the failed snapshot read. Check the original capture's live status and available checkpoints before retrying. Use Recover only if `recovery_required` is true.
+
 This Python example assumes a repeatable workload is already active. The game schedules cutoff. The client verifies Frozen, publishes, validates the returned ZIP or directory and its SHA-256 checksums, and confirms release and Idle. Avoid an unconditional Finish in a cleanup block.
 
 ```python

@@ -26,6 +26,9 @@ public sealed class Installation
     public long BytesRead => Interlocked.Read(ref readBytes);
     public long BytesWritten => Interlocked.Read(ref writtenBytes);
 
+    // A fixture can retire a checked document on this installation without racing a timer.
+    internal Action<string>? BeforeDocumentOpen { get; set; }
+
     /// <summary>Reads the assembly identity of the local StreamingAssets package without loading the plugin.</summary>
     /// <returns>The Sounding assembly version, or null when this installation has no identifiable local package.
     /// This cannot establish which mod is enabled or running.</returns>

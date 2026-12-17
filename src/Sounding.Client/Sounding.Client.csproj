@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Sounding.Client.Tests" />
+    <InternalsVisibleTo Include="Sounding.Cli.Tests" />
     <InternalsVisibleTo Include="sounding-cli" />
     <Compile Include="../Sounding/PhaseTable.cs" Link="Recordings/PhaseTable.cs" />
     <Compile Include="../Sounding/SessionAllocation.cs" Link="Recordings/SessionAllocation.cs" />
