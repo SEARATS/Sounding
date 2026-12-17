@@ -98,7 +98,7 @@ internal sealed class TimedRun(Invocation call, Installation game, ControlClient
                 c.Identity.CaptureId == target.CaptureGuid);
             var numbers = saved?.Parts.Where(p => p.Problem == null && p.Sequence != null)
                 .Select(p => p.Sequence!.Value).Distinct().Order().ToArray() ?? [];
-            fields["available_checkpoints"] = JsonSerializer.SerializeToNode(numbers);
+            fields["available_checkpoints"] = JsonSerializer.SerializeToNode(numbers, Report.Json.Int64Array);
             if (index.Complete) fields["completed_checkpoints"] = numbers.Length;
         }
         catch (Exception e) when (e is ClientException || RecordingPart.Expected(e))
@@ -218,7 +218,7 @@ internal sealed class TimedRun(Invocation call, Installation game, ControlClient
         var saved = save.Response!.Value.GetProperty("result");
         if (call.Verbose) call.Progress("Checking identity, timing, measurement tables, and SHA-256 checksums.");
         var validation = Verify(saved);
-        fields["validation"] = JsonSerializer.SerializeToNode(validation.Result, Report.Json);
+        fields["validation"] = JsonSerializer.SerializeToNode(validation.Result, Report.Json.Object);
         if (validation.Outcome != Outcome.Succeeded) return validation;
         warnings.AddRange(validation.Warnings);
         fields["checksums_verified"] = true;
@@ -283,18 +283,18 @@ internal sealed class TimedRun(Invocation call, Installation game, ControlClient
                 part.Text("mode") != "continuous" || part.Text("preset") != options.Preset)) return Invalid();
             var report = RecordingReport.Describe(call, new(), capture, part);
             if (report.Outcome == Outcome.Succeeded)
-                fields["measurements"] = JsonSerializer.SerializeToNode(RecordingInspection.CaptureTiming(part, null), Report.Json);
+                fields["measurements"] = JsonSerializer.SerializeToNode(RecordingInspection.CaptureTiming(part, null), Report.Json.CaptureMeasurements);
             return report;
         }
         catch (Exception e) when (e is ClientException or IOException or UnauthorizedAccessException)
         {
             var cause = e as ClientException ?? ClientException.FromFile(e);
             return Report.Failure(cause.Code, "Unable to validate", "client", guidance: "Check the publication path and access.") with
-                { Result = new { Classification = "Unable to validate" } };
+                { Result = new ClassificationResult(Classification: "Unable to validate") };
         }
         catch (Exception e) when (RecordingPart.Expected(e)) { return Invalid(); }
 
         static Report Invalid() => Report.Failure("recording_invalid", "The publication does not match the timed recording.", "client") with
-            { Result = new { Classification = "Invalid" } };
+            { Result = new ClassificationResult(Classification: "Invalid") };
     }
 }

@@ -2,6 +2,8 @@
 
 The [development package](user-guide.md#run-the-packaged-tools) contains all 20 commands. Use [Run](#one-timed-recording) for a fixed duration, [separate invocations](#bracket-a-workload-yourself) to bracket a workload, or the [standalone library](#read-a-session-from-net) for a .NET integration. Leave External Control off for offline inspection.
 
+The Windows and native Linux executables each include a trimmed, compressed runtime. Neither depends on Steam’s redistributables or Unity’s embedded runtime. Allow for process startup and decompression when setting an outer timeout. For frequent polling, use `wait` or keep a `Sounding.Client` instance in your .NET program.
+
 ## Protocol and file versions
 
 | Boundary | How to read it |
@@ -757,7 +759,7 @@ report = invoke("inspect", "--capture", capture)
 print(report["result"])
 ```
 
-The [complete Armed snapshot](examples/session-timed.json) came from this script with the copied Linux executable and a Proton player at the main menu on 0.2.27.2. The session had already allocated 20 captures. The new Start used sequence 115, a null request target, and controller `benchmark`. The resulting capture was `S0001-C0021`. Its first snapshot has zero frames and unverified measurements. At 10,000,000 ticks per second, the next checkpoint is 300,000,000 ticks after Start. The saved checkpoint covered 30.0008305 seconds. The final covered 60.0130925 seconds, passed strict validation, and returned to Idle. Use the returned GUID to select the recording.
+The [complete Armed snapshot](examples/session-timed.json) came from this script with the copied Linux executable and a Proton player at the main menu on 0.2.27.9. The session had already allocated 20 captures. The new Start used sequence 115, a null request target, and controller `benchmark`. The resulting capture was `S0001-C0021`. Its first snapshot has zero frames and unverified measurements. At 10,000,000 ticks per second, the next checkpoint is 300,000,000 ticks after Start. The saved checkpoint covered 30.0143484 seconds. The final covered 60.0150614 seconds. Both passed strict validation, and the recorder returned to Idle. Use the returned GUID to select the recording.
 
 Compare the [successful Run](examples/run.json) and [interrupted Run](examples/run-interrupted.json) results. The original recording stays identified by `target` after `recorder` returns to Idle. Valid and Valid with warnings allow Finish when the same owner still holds the recording and there are no unsaved edits. Check the warnings and coverage even on success.
 

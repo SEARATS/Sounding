@@ -181,6 +181,8 @@ Manual Control needs neither tool. Leave External Control off for ordinary play.
 
 If Linux reports permission denied, check `ls -l ./CLI/Linux/sounding-cli`. Run `chmod u+x ./CLI/Linux/sounding-cli` on a writable copy and retry. If the volume disallows execution, copy the executable to a location that allows it. No separate .NET installation, game DLLs, or companion files are needed beside the executable.
 
+Each tool contains a compressed copy of the runtime it needs. Run it directly. The first launch can take longer while the runtime extracts native files to a per-user location. Manual Control works without launching either tool.
+
 Use the full path, or put the copy on PATH and use `sounding-cli` as below. When updating, close the tool, replace the mod folder from the new complete package with the game closed, and copy the new executable over your standalone copy. Compare both `--version` results. Check `Get-Command sounding-cli` or `command -v sounding-cli` if a shell still finds an older version. There is no separate CLI download.
 
 ## CLI reference

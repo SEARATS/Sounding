@@ -7,6 +7,9 @@
 
 using System;
 using System.Collections.Generic;
+#if SOUNDING_READER
+using System.Diagnostics.CodeAnalysis;
+#endif
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -113,6 +116,28 @@ namespace Sounding
         internal JsonElement? FinalManifest { get; }
         internal IReadOnlyList<PhaseSummary> Phases { get; } = Array.Empty<PhaseSummary>();
 
+        /// <summary>Reads the closed 1.x data contract with the original missing-field and item-limit behavior.</summary>
+#if SOUNDING_READER
+        // Only the standalone reader is trimmed. The historical graph has no arbitrary object or known-type
+        // extensions. Keep every field on its eight contracts, including fields only read by the serializer.
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(CaptureManifest))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(SegmentInfo))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(CounterDefinition))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(TableInfo))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Bookmark))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(RecordingInfo))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ContextInfo))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(EventDetail))]
+        [UnconditionalSuppressMessage("Trimming", "IL2026",
+            Justification = "All historical contract types are preserved above. Other leaves are primitives and arrays.")]
+#endif
+        private static CaptureManifest ReadLegacy(Stream file)
+        {
+            var serializer = new DataContractJsonSerializer(typeof(CaptureManifest),
+                new DataContractJsonSerializerSettings { MaxItemsInObjectGraph = 200_000 });
+            return serializer.ReadObject(file) as CaptureManifest ?? throw new InvalidDataException("No manifest.");
+        }
+
         /// <summary>Validates the captured identities, timing, and table relationships before exposing results.</summary>
         private CaptureReader(RecordingSource source, bool distinguishSchema, bool transferred, bool verify)
         {
@@ -144,9 +169,7 @@ namespace Sounding
                     if (major != 1) Unsupported(major);
                     Require(!source.Compressed, "Historical captures use a directory.");
                     file.Position = 0;
-                    var serializer = new DataContractJsonSerializer(typeof(CaptureManifest),
-                        new DataContractJsonSerializerSettings { MaxItemsInObjectGraph = 200_000 });
-                    Manifest = serializer.ReadObject(file) as CaptureManifest ?? throw new InvalidDataException("No manifest.");
+                    Manifest = ReadLegacy(file);
                 }
 
                 void Unsupported(int major)
