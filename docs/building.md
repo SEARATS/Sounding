@@ -1,6 +1,6 @@
 # Build and verify Sounding
 
-Use the .NET 10 SDK selected by [`global.json`](../global.json). The plugin targets .NET Standard 2.1 for the Sea Power player, and the offline fixture targets .NET 10. Open `Sounding.slnx` in Rider to work on both projects.
+Use the .NET 10 SDK selected by [`global.json`](../global.json). The plugin targets .NET Standard 2.1 for the Sea Power player, and the client, CLI, and offline fixtures target .NET 10. Open `Sounding.slnx` in Rider to work on all six projects.
 
 ## Find the installed references
 
@@ -45,6 +45,31 @@ dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Soundin
 On Windows, expect 49 `PASS` lines followed by the SHA-256 of `Sounding.dll`. The [offline runner](../tests/Sounding.Tests/Program.cs) checks startup, External Control, recording and recovery, phase review, annotations, UI behavior, and the Workshop payload. Record the source revision and DLL hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
 
 When comparing packages, use the same checkout line endings for both builds. The plugin embeds XAML as bytes. A change from LF to CRLF in a view can change the DLL hash even if the rendered text is identical.
+
+## Build and test the standalone CLI
+
+Build [Sounding.Cli](../src/Sounding.Cli/Sounding.Cli.csproj) independently with the .NET 10 SDK. The CLI references Sounding.Client and needs no game assemblies. It currently registers only `help`. The [fixture runner](../tests/Sounding.Cli.Tests/Program.cs) owns the controlled actions used to exercise [the shared rules](design/client-tasks.md#145--task-222c--cli-foundations-output-conventions-and-help).
+
+```sh
+dotnet run --project src/Sounding.Cli -c Release -- help
+dotnet run --project src/Sounding.Cli -c Release -- help help --json
+dotnet run --project tests/Sounding.Cli.Tests -c Release
+```
+
+Compare the overview from no arguments, `help`, `--help`, and `-h`. For one definition, compare `help help`, `help --help`, and `help -h`. The [discovery example](guides/integrators.md#discover-installed-commands) reads the JSON form. Help works offline even when External Control is disabled.
+
+To check the standalone executable, publish for the host platform. The first publish needs the matching runtime packs. For Windows, substitute `win-x64` and `sounding-cli.exe`. On Linux, use native .NET and check execute permission after copying the file.
+
+```sh
+dotnet publish src/Sounding.Cli -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o artifacts/cli-linux
+dotnet run --project tests/Sounding.Cli.Tests -c Release -- artifacts/cli-linux/sounding-cli
+```
+
+Copy just the executable into an empty directory and repeat the second command with its new path. The .NET runtime extracts native libraries on first use. Provide a writable extraction location. XML documentation and the fixture runner stay outside the standalone directory.
+
+Expect passing checks for validation, confirmation, exit statuses, diagnostics, evidence, native interruptions, and help. The tests capture both streams from child processes. A Windows child uses an isolated console for Ctrl+C. Check for a reported skip if Windows cannot isolate the console. Linux children send themselves SIGINT and SIGQUIT. Both handled signals return 9, with native codes 2 and 3, respectively. The observing process checks forced termination separately.
+
+The fixtures also simulate partial writes, failed flushes, and a prompt that cannot be displayed. On Linux they use `/bin/sh` and `/dev/full` to exercise the actual executable. Run `sounding-cli help --json > /dev/full` and check `$?` immediately. Expect 16 and a short diagnostic on stderr. Repeat without `--json`. A typo with failed diagnostics (`sounding-cli hepl 2> /dev/full`) retains exit 2 and leaves stdout empty. Keep these tests outside the game. [#113](https://github.com/SEARATS/Sounding/issues/113) owns the complete Workshop package.
 
 ## Build and test the independent client
 
@@ -364,7 +389,7 @@ Expect three fixture passes and two `Valid` results. In a new recording, compare
 
 Use disposable copies for damage checks. A missing checksum list, incomplete inventory, changed measurement, or changed manifest must give `Invalid`. A missing or damaged capability report alone gives `Valid with warnings`, with exit code 0 normally and 1 under `--strict`. A future major gives `Incompatible`. An access failure gives `Unable to validate`. Check original file hashes after reading. Schema 1.0 and 1.1 recordings retain their original validation rules.
 
-On each rig, record continuously beyond 4,096 frames with a Unicode bookmark and two 30-second checkpoints. Freeze, repeat the [failed export and explicit retry](#check-recording-recovery), and verify both the retained details and the end time beyond the last checkpoint. Repeat with a short recording and checkpoints off. Measure writes across all paths, inspect diagnostics, and check teardown. The public CLI remains planned.
+On each rig, record continuously beyond 4,096 frames with a Unicode bookmark and two 30-second checkpoints. Freeze, repeat the [failed export and explicit retry](#check-recording-recovery), and verify both the retained details and the end time beyond the last checkpoint. Repeat with a short recording and checkpoints off. Measure writes across all paths, inspect diagnostics, and check teardown. The CLI currently provides [offline help](#build-and-test-the-standalone-cli). Recording commands are planned.
 
 [Task 2.2d](https://github.com/SEARATS/Sounding/issues/96) · [Format and coverage](../tests/Sounding.Tests/FinalFormatFixture.cs) · [Integrity](../tests/Sounding.Tests/FinalIntegrityFixture.cs) · [Capabilities](../tests/Sounding.Tests/FinalCapabilitiesFixture.cs)
 
