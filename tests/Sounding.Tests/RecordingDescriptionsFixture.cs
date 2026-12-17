@@ -1,8 +1,17 @@
+// Sounding · Recording description fixture
+//
+// Purpose
+//   Exercise manual description edits, scenario detection, and destination planning offline.
+// Responsibilities
+//   Check that skipped attempts leave names editable, failed writes preserve their
+//   locks, and publication uses the previewed path for both recording formats.
+
 using Sounding;
 using static WriterFixture;
 
 internal static class RecordingDescriptionsFixture
 {
+    /// <summary>Verifies detection preference changes, stale edit rejection, and name and format locks across retries.</summary>
     internal static void Run()
     {
         var host = SeapowerUI.WindowHostManager.Instance;
@@ -43,6 +52,7 @@ internal static class RecordingDescriptionsFixture
             session.PollScenario();
             Check(detections == 0 && saved.SequenceEqual(new[] { false }) &&
                 session.History!.Scenario == "Briefing", "Detection ignored the saved preference or manual override.");
+            // Advance through one due checkpoint with invalid text and another after the edit is corrected.
             Edit("CaptureName", new string('a', 65));
             Check(session.DescriptionError != null && session.PreviewPath == null, "Preview advertised invalid input.");
             now = 30000;
@@ -91,6 +101,7 @@ internal static class RecordingDescriptionsFixture
                 Check(recording.Describe(target, title, title, "Review") && recording.Shortened &&
                     recording.Frozen!.History.CaptureName == title, "Frozen review lost the full Unicode name.");
                 string expected = recording.PreviewPath!;
+                // Fail after the attempt locks the destination, then change the format before retrying.
                 Throws<InvalidOperationException>(() => Save(recording, root, "Review",
                     new CaptureWriter(enqueue: _ => false), null));
                 recording.Outcomes.Latest?.GetAwaiter().GetResult();

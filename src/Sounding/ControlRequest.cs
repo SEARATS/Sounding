@@ -1,3 +1,16 @@
+// Sounding · External Control request intake
+//
+// Purpose
+//   Identify and parse requests from the shared slot before recorder admission.
+// Responsibilities
+//   Preserve exact file contents for slot release and replay, and distinguish a
+//   recognizable request with invalid parameters from an unparseable request.
+// Threading and performance
+//   The file worker parses once and hands the request to the game thread. The
+//   caller keeps the supplied bytes unchanged for the lifetime of the request.
+// Design references
+//   §§09, 13, 52–56, 65, and 73 of the development specification.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -5,7 +18,6 @@ using System.Text.Json;
 
 namespace Sounding
 {
-    // Parsed and validated once on the intake worker. Leave unrecognizable files in place.
     internal sealed class ControlRequest
     {
         internal readonly byte[] Bytes;
@@ -22,14 +34,15 @@ namespace Sounding
         internal readonly bool Confirmed;
         internal readonly RecordingMode Mode;
         internal readonly CheckpointOptions Checkpoints;
+        // Intake can attach a destination access failure without changing the request identity.
         internal Exception? StorageError { get; set; }
         internal readonly OriginalOperation? Original;
         internal bool Observer => Command == "status" || Command == "capabilities" || Command == "recover";
 
-        // Automatic retries resubmit the immutable file, including its original deadline,
-        // parameters, target, revision, and any compatible additional fields.
+        /// <summary>Matches exact file bytes, including the deadline, parameters, and any compatible additional fields.</summary>
         internal bool SameContents(ControlRequest other) => Bytes.AsSpan().SequenceEqual(other.Bytes);
 
+        // Recover supplies an identity reference without the original command parameters.
         internal sealed class OriginalOperation
         {
             private readonly JsonElement fields;
@@ -39,6 +52,7 @@ namespace Sounding
             internal readonly long Sequence;
             internal readonly DateTimeOffset Expires;
 
+            /// <summary>Validates and copies the five lookup fields, requiring an identity distinct from the query.</summary>
             internal OriginalOperation(JsonElement value, Guid query)
             {
                 fields = value.Clone();
@@ -57,19 +71,23 @@ namespace Sounding
                     throw new FormatException();
             }
 
+            /// <summary>Matches the referenced fields and the querying controller after session validation.</summary>
             internal bool Matches(ControlRequest original, Guid controller) =>
                 Request == original.Request && Sequence == original.Sequence && Command == original.Command &&
                 Capture == original.Capture && Expires == original.Expires && controller == original.Controller;
 
+            /// <summary>Echoes the original lookup fields as received.</summary>
             internal void Write(Utf8JsonWriter json) => fields.WriteTo(json);
         }
 
+        /// <summary>Reads a required, nonempty GUID.</summary>
         private static Guid Identifier(JsonElement value, string key)
         {
             var id = value.GetProperty(key).GetGuid();
             return id != Guid.Empty ? id : throw new FormatException();
         }
 
+        /// <summary>Reads a timestamp with an explicit offset or UTC designator.</summary>
         private static DateTimeOffset Timestamp(JsonElement root, string key)
         {
             var value = root.GetProperty(key);
@@ -80,6 +98,7 @@ namespace Sounding
             return value.GetDateTimeOffset();
         }
 
+        /// <summary>Returns null when the file lacks a recognizable envelope or identity, leaving intake to handle the file.</summary>
         internal static ControlRequest? Parse(byte[] bytes, DateTimeOffset received)
         {
             try
@@ -94,6 +113,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Reads the envelope and records command validation failures for a response when identity is available.</summary>
         private ControlRequest(byte[] bytes, JsonElement root, DateTimeOffset received)
         {
             Bytes = bytes;
@@ -138,6 +158,7 @@ namespace Sounding
                 return;
             }
 
+            // Track unconsumed command keys so extra or incompatible parameters can be rejected.
             keys.Clear();
             foreach (var item in parameters.EnumerateObject())
                 if (!keys.Add(item.Name)) { Invalid = "invalid_parameters"; return; }
@@ -218,6 +239,7 @@ namespace Sounding
             catch (FormatException) { Invalid = "invalid_parameters"; }
         }
 
+        /// <summary>Writes the submitted identity, including a null target when the request names no existing capture.</summary>
         internal void WriteIdentity(Utf8JsonWriter json)
         {
             json.WriteString("command", Command);

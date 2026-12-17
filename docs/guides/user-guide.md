@@ -23,7 +23,7 @@ The panel shows the best available game context beside the recording number. Use
 
 ### Name a recording and mark phases
 
-Open the panel with **Ctrl+Shift+F9**. On **Capture**, leave either name blank to use its generated reference. A session name lasts through successive captures. A capture name lasts for one recording. Each accepts up to 64 characters. Avoid paths, personal details, and line breaks. After Arm, check the destination preview. Hover to see the full path, any checkpoint folder, and whether Sounding shortened the names to fit. The full descriptions stay in the recording.
+Open the panel with **Ctrl+Shift+F9**. On **Capture**, leave either name blank to use its generated reference. A session name lasts through successive captures. A capture name lasts for one recording. Each accepts up to 64 characters. Avoid paths, personal details, and line breaks. Review the text before sharing. The input check can miss a path enclosed in backticks. After Arm, check the destination preview. Hover to see the full path, any checkpoint folder, and whether Sounding shortened the names to fit. The full descriptions stay in the recording.
 
 The first checkpoint or export attempt locks both names and the destination, even if the write fails. A skipped checkpoint leaves them editable. Correct any invalid field before the next checkpoint. Without an attempt, you can still rename a frozen capture before exporting. Finish keeps the session name and clears the capture name.
 

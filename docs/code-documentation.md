@@ -40,7 +40,7 @@ For a shorter XML example, see [Directory.Build.props](../Directory.Build.props)
 
 ## Methods and callers
 
-**Give an integration method a full XML contract** if another developer is expected or likely to call it when integrating with Sounding. Check the intended audience, examples, and actual call sites. A public method on an internal test helper can still need only a summary. Review the planned [Sounding.Client entry points](design/client-tasks.md#143--task-222a--soundingclient-foundations-and-protocol-communication) from the caller’s perspective.
+**Give an integration method a full XML contract** if another developer is expected or likely to call it when integrating with Sounding. Check the intended audience, examples, and actual call sites. A public method on an internal test helper can still need only a summary. Review the [Sounding.Client entry points](guides/integrators.md#read-a-session-from-net) from the caller’s perspective. For example, [RecoverAsync](../src/Sounding.Client/Recovery.cs) distinguishes a successful lookup from the outcome of the original request.
 
 - Write a `<summary>`, a `<param>` for every parameter, a `<typeparam>` for every generic type parameter, and a `<returns>` for a returned value.
 - Describe relevant units, accepted ranges, nulls, side effects, and failures. Say what remains true after a timeout or cancellation when a caller might retry.

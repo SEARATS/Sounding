@@ -1,6 +1,6 @@
 # Automate a capture and integrate the results
 
-**Design preview for developers.** The development build writes schema 2.0 checkpoints and [ZIP or directory finals](../building.md#check-compressed-recordings). The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. The [development client](#read-a-session-from-net) supports installation discovery and read-only observations. The CLI remains planned. Verify the examples below against the packaged version before using them in a rig.
+**Design preview for developers.** The development build writes schema 2.0 checkpoints and [ZIP or directory finals](../building.md#check-compressed-recordings). The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. The [development client](#read-a-session-from-net) supports installation discovery, read-only observations, and [recovery of pending requests](#recover-a-persistent-request). The CLI remains planned. Verify the examples below against the packaged version before using them in a rig.
 
 ## Initial session snapshot
 
@@ -52,7 +52,9 @@ This complete [#25](https://github.com/SEARATS/Sounding/issues/25) example comes
 
 Here `can_arm` describes recorder availability. Manual input still follows the focus and Keel gates. `ready` describes command handling. Build `0.2.3.1` published snapshots only. The empty command list and unverified measurement state keep planned features and unobserved counters out of the capability claims.
 
-Use the GUIDs to identify the enabled session and its current capture. Returning to Idle clears the capture fields. The session reference remains assigned. A new enable gets a new session GUID and starts at sequence 1. A stale file can survive an interruption. Neither its presence nor a lock filename proves that the owner is running. The [protocol](../design/external-control.md#61--external-control--on-demand-live-verification) requires a matching response for live verification.
+Use the GUIDs to identify the enabled session and its current capture. Returning to Idle clears the capture fields. The session reference remains assigned. A new enable gets a new session GUID and starts at sequence 1. The [controller GUID](#recover-a-persistent-request) survives a restart if its identity file stays with the installation. The next session normally reserves its number on the first recording. See [allocation and fallback](../design/recording.md#04--identity-allocation-persistence-and-recovery) for gaps and temporary references. Saved descriptions remain in their recordings. A new session does not inherit them.
+
+A stale file can survive an interruption. Neither its presence nor a lock filename proves that the owner is running. The [protocol](../design/external-control.md#61--external-control--on-demand-live-verification) requires a matching response for live verification.
 
 ## Controlled command verification
 
@@ -486,13 +488,13 @@ Use `Installation.Open(gameDirectory)` for a known game root. `Installation.Disc
 
 Neither call creates controller state. Catch `ClientException` for discovery or snapshot failures. Use `Code` for reporting and keep path-bearing inner exceptions local.
 
-This short-lived controller only observes. Reading a snapshot sends no request and proves no liveness. Set `includeCapabilities: true` on `ObserveAsync` to request Capabilities. A fresh reply must match all six request fields and the original session. Check the outcome separately from `Verified`. The complete response includes the result, warnings, and errors. The client removes its own validated reply after reading it.
+This short-lived controller only observes. Reading a snapshot sends no request and proves no liveness. Set `includeCapabilities: true` on `ObserveAsync` to request Capabilities. A fresh reply must match all six request fields and the original session. Check the outcome separately from `Verified`. The complete response includes the result, warnings, and errors. The client tries to remove its validated reply after reading it. Check `LocalDiagnostic` for a cleanup error even when `Verified` is true.
 
-The shared slot wait is five seconds. A new request expires after ten seconds if the recorder has yet to accept it. The default response wait is 30 seconds for observations and 120 seconds for commands that export. A shorter response wait changes neither admission nor execution. A timeout leaves the original request available on the exchange and cannot prove failure. Mutation submission stays in controlled verification through acceptance and merge of [#105](https://github.com/SEARATS/Sounding/issues/105).
+The shared slot wait is five seconds. A new request expires after ten seconds if the recorder has yet to accept it. The default response wait is 30 seconds for observations and 120 seconds for commands that export. A shorter response wait changes neither admission nor execution. A timeout leaves the original request available on the exchange and cannot prove failure. Mutation submission is internal to the [verified development build](../verification/milestone-2.md#persistent-controllers-and-request-recovery). Public recording commands are [planned](../design/client-tasks.md#149--task-222g--primary-recording-commands).
 
 ## Recover a persistent request
 
-Use one name per independent workflow. `ControlClient.Open(installation)` selects `default`. All OS users with access to the same installation and name share its identity and pending requests. The name must be one portable directory component with the stored casing. Keep the entire `BepInEx/Sounding/` directory together when moving the installation. A different capture destination does not move client state.
+Use one name per independent workflow. `ControlClient.Open(installation)` selects `default`. All OS users with access to the same installation and name share its identity and pending requests. Use one portable directory name with the stored casing and no leading or trailing whitespace. The name must fit in 255 UTF-8 bytes. The [240-unit limit](../design/storage.md#110--cross-platform-path-length-measurement) applies to the complete generated paths. Keep the entire `BepInEx/Sounding/` directory together when moving the installation. A different capture destination does not move client state.
 
 ```csharp
 using Sounding.Client;
@@ -561,8 +563,8 @@ During submission only, a matching completed operation with a missing acknowledg
 
 | Goal | Start with |
 |---|---|
-| Run a benchmark from a shell, Python, or CI agent | Invoke the native CLI as a child process and consume JSON. |
-| Build a .NET orchestrator | Use [Sounding.Client](#read-a-session-from-net) for discovery, snapshots, and live queries. Persistent controllers, retries, and recovery are planned. [Library delivery](../design/client-tasks.md#153--task-222j--package-document-and-verify-the-client-library-and-cli) |
+| Run a benchmark from a shell, Python, or CI agent | The planned native CLI will run as a child process and return JSON. |
+| Build a .NET orchestrator | Use [Sounding.Client](#read-a-session-from-net) for discovery, snapshots, and live queries. Use a [persistent controller](#recover-a-persistent-request) to check an unresolved request without submitting the mutation again. [Library delivery](../design/client-tasks.md#153--task-222j--package-document-and-verify-the-client-library-and-cli) |
 | Read data in a spreadsheet, dashboard, or trace viewer | Validate a saved item, then import the manifest and applicable CSVs. Reading offline requires no control of a running game. |
 | Implement another transport client | Follow the [filesystem protocol](../design/external-control.md) and [file contracts](../design/wire-format.md). Preserve controller state across process restarts. |
 

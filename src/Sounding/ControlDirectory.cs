@@ -1,3 +1,19 @@
+// Sounding · External Control directory
+//
+// Purpose
+//   Coordinate the files shared by the player and external clients in one BepInEx installation.
+// Responsibilities
+//   Acquire the installation lock, publish and retire the session handshake, inspect and release
+//   the shared request slot, and publish replies without replacing a conflicting response.
+// Threading and performance
+//   One worker at a time handles control files. Teardown waits for it before releasing the lock.
+//   Handshake writers must honor session.lock. A writer that ignores it can change the path
+//   between the byte comparison and replacement or deletion. Slot release uses a file handle.
+// Related components
+//   ControlHousekeeping.cs implements quarantine, retention, and native file operations.
+// Design references
+//   Sections 03, 07, 52, 55, 56, 62, 63, 71, and 72 of the development specification.
+
 using System;
 using System.IO;
 using System.Linq;
@@ -5,12 +21,13 @@ using System.Runtime.InteropServices;
 
 namespace Sounding
 {
+    // Retry keeps the current lock owner active. Busy reports contention during acquisition.
     internal enum ControlResult { Published, Busy, Inaccessible, Protected, Retry }
 
-    // Used serially by the publication worker, then by teardown once the last operation has finished.
     internal sealed partial class ControlDirectory : IDisposable
     {
         private readonly string root;
+        // The open lock handle grants ownership. Its on-disk name can outlive the owner.
         private FileStream? lease;
         private byte[]? published;
         private string path = "";
@@ -19,8 +36,10 @@ namespace Sounding
         internal bool Owned => lease != null;
         internal string? SlotNotice { get; private set; }
 
+        /// <summary>Stores the active installation root and defers filesystem work until publication.</summary>
         internal ControlDirectory(string bepInExRoot) => root = bepInExRoot;
 
+        /// <summary>Joins forward-slash path components under the absolute BepInEx root and enforces the 240-code-unit budget.</summary>
         internal static string Resolve(string root, string relative)
         {
             if (!Path.IsPathFullyQualified(root) || relative.Length == 0 || relative.Contains('\\') ||
@@ -38,6 +57,7 @@ namespace Sounding
             return path;
         }
 
+        /// <summary>Checks an existing entry's exact casing and type and rejects reparse points.</summary>
         private static bool Entry(string path, bool directory = false)
         {
             string name = Path.GetFileName(path);
@@ -55,6 +75,7 @@ namespace Sounding
             return found;
         }
 
+        /// <summary>Checks both Sounding directories and creates missing entries only during acquisition.</summary>
         private void CheckFolders(bool create)
         {
             foreach (string relative in new[] { "Sounding", "Sounding/Control" })
@@ -67,6 +88,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Reserves space for generated paths and opens the installation lock, returning false on contention.</summary>
         private bool Acquire()
         {
             path = Resolve(root, "Sounding/Control/session.json");
@@ -93,8 +115,10 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Reads the current handshake or returns null if it is absent.</summary>
         private byte[]? Read() => Read(path);
 
+        /// <summary>Reads one bounded handshake while allowing replacement by another handle.</summary>
         private static byte[]? Read(string path)
         {
             if (!Entry(path)) return null;
@@ -113,8 +137,11 @@ namespace Sounding
 
         private string Slot => Resolve(root, "Sounding/Control/request.json");
         private string Responses => Resolve(root, "Sounding/Control/Responses");
+
+        /// <summary>Derives a response path from the validated request GUID.</summary>
         private string Response(Guid id) => Resolve(root, "Sounding/Control/Responses/" + id.ToString("D") + ".json");
 
+        /// <summary>Inspects the owner's slot, remembering the parsed request and file identity for release.</summary>
         internal ControlRequest? Poll()
         {
             SlotNotice = null;
@@ -142,6 +169,7 @@ namespace Sounding
                     polled = request;
                     return request;
                 }
+                // Ordinary rejections have a parsed request. Only recognizable files without one can be quarantined.
                 if (RecognizableRequest(bytes)) Quarantine(file, received);
                 else SlotNotice = "External Control blocked. Back up Sounding/Control/request.json and check its format and version.";
             }
@@ -152,6 +180,7 @@ namespace Sounding
             return null;
         }
 
+        /// <summary>Deletes the inspected slot only if the reopened file has the same identity and bytes.</summary>
         internal void Release(ControlRequest request)
         {
             if (!Owned || polled != request) throw new InvalidDataException();
@@ -164,6 +193,7 @@ namespace Sounding
             polled = null;
         }
 
+        /// <summary>Reads the response for a request, allowing the client to consume it concurrently.</summary>
         internal byte[]? ReadReply(Guid id)
         {
             if (!Owned) throw new InvalidOperationException();
@@ -179,8 +209,10 @@ namespace Sounding
             catch (FileNotFoundException) { return null; } // The client can consume a reply between discovery and open.
         }
 
+        /// <summary>Publishes a new response or accepts an identical one already in place.</summary>
         internal void Reply(Guid id, byte[] bytes)
         {
+            // The same reply can already be present after a retry or replay.
             bool AlreadyPublished()
             {
                 var existing = ReadReply(id);
@@ -198,6 +230,7 @@ namespace Sounding
             catch (IOException) { if (!AlreadyPublished()) throw; }
         }
 
+        /// <summary>Publishes the handshake atomically, checking stale files on first publication and matching prior bytes thereafter.</summary>
         internal ControlResult Publish(byte[] bytes)
         {
             try
@@ -237,8 +270,8 @@ namespace Sounding
                         }
                         catch (IOException error) when ((error.HResult & 0xffff) == 1175 && retry < 2)
                         {
-                            // Windows ERROR_UNABLE_TO_REMOVE_REPLACED can clear within milliseconds.
-                            // Revalidate the destination each time. Longer outages use the five-second retry.
+                            // Retry ERROR_UNABLE_TO_REMOVE_REPLACED after 500 ms and one second.
+                            // Revalidate each time, then let the caller handle a longer outage.
                             System.Threading.Thread.Sleep(500 << retry);
                         }
                     }
@@ -259,6 +292,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Closes cleanup scans, retires the handshake if its bytes still match, and releases the lock last.</summary>
         public void Dispose()
         {
             if (lease == null) return;

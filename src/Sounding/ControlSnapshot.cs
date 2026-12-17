@@ -1,3 +1,16 @@
+// Sounding · External Control session observations
+//
+// Purpose
+//   Provide coherent recorder state for the handshake, live queries, and command replies.
+// Responsibilities
+//   Resolve the effective launch settings, capture recorder observations, and
+//   distinguish descriptive updates from changes to the command revision.
+// Threading and performance
+//   Read recorder state and history on the game thread. The file worker serializes
+//   copied values alongside the request progress supplied for that publication.
+// Design references
+//   §§07, 09, 53, and 68 of the development specification.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,6 +26,7 @@ namespace Sounding
 
         internal int Interval { get; }
 
+        /// <summary>Resolves launch flags against saved settings, disables control on conflict, and selects a 100 or 200 ms poll.</summary>
         internal ControlSettings(bool saved, string[] arguments, int interval = 100)
         {
             Saved = saved;
@@ -24,7 +38,6 @@ namespace Sounding
         }
     }
 
-    // Take only immutable values across the worker boundary. No Unity, loader, or history reads there.
     internal sealed class ControlSnapshot
     {
         private const string FileType = "sounding.external_control.session";
@@ -67,6 +80,7 @@ namespace Sounding
         internal CaptureFormat Format { get; }
         internal string State => state.ToString().ToLowerInvariant();
 
+        /// <summary>Copies a single observation of ownership, capture state, and counters at the supplied revision.</summary>
         internal ControlSnapshot(CaptureSession session, long revision)
         {
             OutcomeWarning = session.Outcomes.Warning;
@@ -146,6 +160,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Copies checkpoint totals and the last storage error from the game thread's schedule.</summary>
         private void ReadCounts(CheckpointSchedule schedule)
         {
             completedCheckpoints = schedule.Completed;
@@ -155,7 +170,7 @@ namespace Sounding
             checkpointNative = schedule.NativeError;
         }
 
-        // Complete a pending release without changing a previously published observation.
+        /// <summary>Copies the release observation with final checkpoint totals after draining.</summary>
         internal ControlSnapshot AfterCheckpoints(CheckpointSchedule schedule)
         {
             var copy = (ControlSnapshot)MemberwiseClone();
@@ -163,6 +178,7 @@ namespace Sounding
             return copy;
         }
 
+        /// <summary>Detects descriptive changes that can refresh the snapshot at the same command revision.</summary>
         internal bool SameDescription(CaptureSession session) =>
             OutcomeWarning == session.Outcomes.Warning &&
             checkpointVersion == (session.Checkpoints?.Version ?? 0) &&
@@ -172,6 +188,7 @@ namespace Sounding
             latest?.Kind == (session.Frozen?.LatestContext ?? session.History?.LatestContext)?.Kind &&
             latest?.Title == (session.Frozen?.LatestContext ?? session.History?.LatestContext)?.Title;
 
+        /// <summary>Checks whether the state used to pin a mutation still belongs to the same revision.</summary>
         internal bool Matches(CaptureSession session) =>
             state == session.State && captureId == session.CaptureId && sessionRef == session.SessionRef &&
             controller == session.Controller && generation == session.ExportGeneration &&
@@ -180,6 +197,7 @@ namespace Sounding
             phaseVersion == (session.History?.Phases.Version ?? 0) &&
             (destination != null) == (session.Frozen?.PublishedPath != null) && exportError == session.Frozen?.ExportError;
 
+        /// <summary>Serializes the observation and protocol progress as the standalone session file.</summary>
         internal byte[] Encode(ControlSettings settings, string keel, string game, string unity,
             long next = 1, ControlRequest? pending = null, ControlReply? last = null)
         {
@@ -193,6 +211,7 @@ namespace Sounding
             return buffer.ToArray();
         }
 
+        /// <summary>Writes a phase identifier and its position in the active hierarchy.</summary>
         internal static void PhaseIdentity(Utf8JsonWriter json, PhaseStart phase)
         {
             json.WriteString("phase_id", phase.Id);
@@ -200,6 +219,7 @@ namespace Sounding
             json.WriteNumber("depth", phase.Depth);
         }
 
+        /// <summary>Writes observed session and capture identities, with human-readable names and references.</summary>
         internal void Target(Utf8JsonWriter json)
         {
             json.WriteString("session_guid", sessionId);
@@ -210,6 +230,7 @@ namespace Sounding
             json.WriteString("capture_name", captureName);
         }
 
+        /// <summary>Reports the released capture's saved output and uses the duration at cancellation when supplied.</summary>
         internal void Released(Utf8JsonWriter json, double? cancelledDuration)
         {
             Target(json);
@@ -225,12 +246,14 @@ namespace Sounding
             json.WriteBoolean("annotations_discarded", unsaved);
         }
 
+        /// <summary>Writes coverage indicators for prehistory and dropped Tail frames.</summary>
         internal void Coverage(Utf8JsonWriter json)
         {
             json.WriteBoolean("short_prehistory", shortPrehistory);
             json.WriteNumber("tail_frame_drops", tailDrops);
         }
 
+        /// <summary>Writes the capture, owner, counters, and storage state from the observation.</summary>
         internal void Recording(Utf8JsonWriter json)
         {
             Target(json);
@@ -306,6 +329,7 @@ namespace Sounding
             json.WriteString("controller_name", controllerName);
         }
 
+        /// <summary>Writes session state, supplied request progress, and detailed provider status for live queries.</summary>
         internal void Write(Utf8JsonWriter json, ControlSettings settings, string keel, string game, string unity,
             long next, ControlRequest? pending, ControlReply? last, bool detailed = false)
         {
@@ -410,7 +434,7 @@ namespace Sounding
             json.WriteEndObject();
         }
 
-        // Only a recognizable complete snapshot may be replaced on a new enable. A header alone is insufficient.
+        /// <summary>Screens a prior handshake for replacement using its schema, session fields, and recorder state.</summary>
         internal static bool CanReplace(byte[] bytes)
         {
             try
@@ -439,6 +463,9 @@ namespace Sounding
                     !Field("external_control_enabled").GetBoolean() ||
                     !NullableString("controller_guid") || !NullableString("readiness_reason") ||
                     !NullableString("launch_override")) return false;
+                // This replacement check accepts null or an object for progress and
+                // permits a null controller ID for an external owner. Wire.Session
+                // also checks the progress contents and requires the owner's GUID.
                 foreach (string key in new[] { "pending_operation", "last_completion" })
                     if (Field(key).ValueKind != JsonValueKind.Null && Field(key).ValueKind != JsonValueKind.Object) return false;
                 var capabilities = Field("capabilities");
@@ -466,10 +493,12 @@ namespace Sounding
                 error is KeyNotFoundException || error is FormatException) { return false; }
         }
 
+        /// <summary>Accepts an allocated session reference or the temporary reference derived from its GUID.</summary>
         private static bool ValidSession(string reference, Guid id) =>
             reference == "TMP-" + id.ToString("N").Substring(0, 12).ToUpperInvariant() ||
             reference.StartsWith("S", StringComparison.Ordinal) && Number(reference.Substring(1));
 
+        /// <summary>Checks that a positive reference number is in its canonical format with at least four digits.</summary>
         private static bool Number(string digits) =>
             long.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
                 out long n) && n > 0 && digits == n.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);

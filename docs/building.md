@@ -57,7 +57,7 @@ dotnet run --project tests/Sounding.Client.Tests -c Release
 
 Expect eight passing groups covering installation discovery, snapshots, response validation, deadlines, competing publishers, controller storage, recovery evidence, and process locks. The lock fixture starts separate copies of the runner and terminates its own submitting child after publication. The fixtures use temporary files and simulated deadlines. They report any link or permission check the current account cannot perform. For a standalone check, copy the runner’s Release output to a host with the .NET 10 runtime and run `dotnet Sounding.Client.Tests.dll`.
 
-The [integration example](guides/integrators.md#read-a-session-from-net) uses the public observation API. [Persistent controllers](guides/integrators.md#recover-a-persistent-request) also support read-only recovery. Keep mutation submission in controlled verification through acceptance and merge of [#105](https://github.com/SEARATS/Sounding/issues/105). The later command tasks own their public entry points.
+The [integration example](guides/integrators.md#read-a-session-from-net) uses the public observation API. [Persistent controllers](guides/integrators.md#recover-a-persistent-request) also support read-only recovery. The [#105 checks](verification/milestone-2.md#persistent-controllers-and-request-recovery) use internal mutation methods. Public command methods are [planned](design/client-tasks.md#149--task-222g--primary-recording-commands).
 
 For the [controlled recovery fixture](../tests/Sounding.Client.Tests/RetailRecoveryFixture.cs), use a disposable installation with a fresh session, External Control enabled, and the separate writer gate described in the task PR. Run `dotnet Sounding.Client.Tests.dll --verify-recovery <steam-root> <running-game-root>` in native .NET. Expect three final writers for three captures. Restart the player with the same data, and run the same command with `--verify-restart`. Expect a retained Finish, one unresolved request from the previous session, and a new session still at sequence 1. Keep test assemblies and the gate outside the Workshop package.
 
@@ -92,7 +92,7 @@ On each retail rig, use three starts with the same package. Compare a manual cap
 
 ## Check recording recovery
 
-Build `0.2.9.1` adds a read-only [recovery reader](../src/Sounding/RecordingRecovery.cs) and [supplementary outcome records](design/storage.md#104--terminal-outcome-file-placement). Run these **test harness** commands on a copy of a recording. The client and public CLI remain planned.
+Build `0.2.9.1` adds a read-only [recovery reader](../src/Sounding/RecordingRecovery.cs) and [supplementary outcome records](design/storage.md#104--terminal-outcome-file-placement). Run these **test harness** commands on a copy of a recording. The public client and CLI interfaces for offline inspection are [planned](design/client-tasks.md#148--task-222f--capture-discovery-offline-inspection-and-validation).
 
 ```powershell
 dotnet run --project tests/Sounding.Tests -c Release -- --recovery
@@ -475,7 +475,7 @@ dotnet $tests --review $final P0001 M0003 jump next
 dotnet $tests --review $checkpoint P0001
 ```
 
-The offline test executable accepts an ordered list of actions after the path. Use `~P0001` to toggle a branch, a phase ID to select it, `inclusive`, `exclusive`, or `whole` for scope, and `30`, `60`, or `120` for the budget. Select a bookmark by ID before `jump`. Frame actions are `previous`, `next`, `slowest`, and `latest`. An unavailable action returns 2. The standalone client and CLI remain planned.
+The offline test executable accepts an ordered list of actions after the path. Use `~P0001` to toggle a branch, a phase ID to select it, `inclusive`, `exclusive`, or `whole` for scope, and `30`, `60`, or `120` for the budget. Select a bookmark by ID before `jump`. Frame actions are `previous`, `next`, `slowest`, and `latest`. An unavailable action returns 2. These navigation arguments belong to the fixture. The [independent client](#build-and-test-the-independent-client) currently supports live observations and request recovery.
 
 Compare the 120-second accounting fixture before export and after reopening. Check that Exclusive steps from frame 300 to 601 and back, that an empty scope clears frame details, and that unavailable bookmarks keep their explanations. After losing the entire raw window, preserve only exact full-scope ranks. Check model allocations and text formatting separately with 256 phases, depth eight, 512 bookmarks, and a full frame ring. Count shared updates over 100 simulated seconds with the overlay hidden and visible.
 

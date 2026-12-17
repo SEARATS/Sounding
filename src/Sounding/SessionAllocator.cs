@@ -1,19 +1,31 @@
+// Sounding · Durable session numbering
+//
+// Purpose
+//   Reserve an installation-wide number before the first recording can start.
+// Responsibilities
+//   Reconcile both state files with recording history under one exclusive lock.
+//   Preserve compatible fields and damaged copies when publishing the new counter.
+// Threading and performance
+//   CaptureSession reuses a successful allocation. Idle polls and sampling
+//   callbacks never scan the library or flush numbering state.
+
 using System;
 using System.IO;
 using System.Text.Json;
 
 namespace Sounding
 {
-    // One reservation per recording session. Never called from a sampling callback or idle poll.
     internal sealed class SessionAllocator
     {
         private readonly string root;
 
+        /// <summary>Scopes numbering and history to the active BepInEx installation.</summary>
         internal SessionAllocator(string bepInExRoot) => root = bepInExRoot;
 
+        /// <summary>Reserves the next number above every known allocation, allowing gaps after failures.</summary>
         internal SessionAllocation Reserve() => Reserve(null);
 
-        // The offline interruption fixture stops a separate process at this publication boundary.
+        /// <summary>Lets the interruption fixture stop after the primary commits while the lock is held.</summary>
         internal SessionAllocation Reserve(Action? primaryPublished)
         {
             try
@@ -65,9 +77,10 @@ namespace Sounding
             }
         }
 
-        // Exists() also returns false for inaccessible paths. Only a successful listing proves absence.
+        /// <summary>Checks the exact name and type, returning false only for a confirmed absence.</summary>
         private static bool CheckEntry(string parent, string name, bool directory = false)
         {
+            // Exists() can also return false for inaccessible paths.
             bool found = false;
             foreach (var entry in Directory.EnumerateFileSystemEntries(parent))
             {
@@ -92,12 +105,14 @@ namespace Sounding
             internal bool Valid => original.ValueKind == JsonValueKind.Object;
             internal bool Damaged => exists && !Valid;
 
+            /// <summary>Records whether publication must replace an entry or create a new file.</summary>
             private StateFile(string path, bool exists)
             {
                 this.path = path;
                 this.exists = exists;
             }
 
+            /// <summary>Distinguishes missing or damaged state from incompatible data that must block a write.</summary>
             internal static StateFile Read(string data, string name)
             {
                 var state = new StateFile(Path.Combine(data, name), CheckEntry(data, name));
@@ -142,6 +157,7 @@ namespace Sounding
                 return state;
             }
 
+            /// <summary>Stages and flushes one reservation before making it visible at the state path.</summary>
             internal void Publish(long next, StateFile other)
             {
                 string temporary = Path.Combine(Path.GetDirectoryName(path)!, Guid.NewGuid().ToString("N") + ".tmp");
@@ -163,6 +179,7 @@ namespace Sounding
                 }
             }
 
+            /// <summary>Replaces existing state and retains a damaged predecessor for inspection.</summary>
             private void Replace(string temporary)
             {
                 // Windows can briefly refuse removal of the old destination (ERROR_UNABLE_TO_REMOVE_REPLACED).
@@ -182,6 +199,7 @@ namespace Sounding
                 }
             }
 
+            /// <summary>Charges the serialized state to the write budget and flushes it to disk.</summary>
             private static void Write(FileStream stream, long next, JsonElement source)
             {
                 using var content = new MemoryStream();

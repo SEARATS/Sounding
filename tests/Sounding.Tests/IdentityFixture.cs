@@ -1,3 +1,12 @@
+// Sounding · Recording identity and reservation tests
+//
+// Purpose
+//   Detect reused numbers and identity changes across retries, restarts, and failures.
+// Responsibilities
+//   Exercise recorder transitions, reconcile state with saved recordings, and
+//   interrupt a separate allocator between the two state file publications.
+//   Verify that only manual recording can fall back to a temporary reference.
+
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
@@ -7,6 +16,7 @@ using static WriterFixture;
 
 internal static class IdentityFixture
 {
+    /// <summary>Runs each identity scenario against an isolated installation.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -23,22 +33,28 @@ internal static class IdentityFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Locates the simulated installation’s Sounding data directory.</summary>
     private static string Data(string root) => Path.Combine(root, "Sounding");
+    /// <summary>Locates the primary reservation counter.</summary>
     private static string State(string root) => Path.Combine(Data(root), "state.json");
+    /// <summary>Locates the independently published backup counter.</summary>
     private static string Backup(string root) => State(root) + ".bak";
 
+    /// <summary>Writes a known counter with an extra field to detect lossy updates.</summary>
     private static void Seed(string path, long number, string schema = "1.0") =>
         File.WriteAllText(path, JsonSerializer.Serialize(new
         {
             schema_version = schema, last_session_number = number, extra = new { preserved = true }
         }));
 
+    /// <summary>Reads the persisted counter independently of the allocator.</summary>
     private static long Read(string path)
     {
         using var doc = JsonDocument.Parse(File.ReadAllBytes(path));
         return doc.RootElement.GetProperty("last_session_number").GetInt64();
     }
 
+    /// <summary>Checks one reservation across multiple arms and stable GUIDs through export retries.</summary>
     private static void Lifecycle(string root)
     {
         int reservations = 0;
@@ -92,6 +108,7 @@ internal static class IdentityFixture
         Console.WriteLine("  10,000 idle polls, 10,000 samples, four arms, and one reservation. Export retry retained both GUIDs.");
     }
 
+    /// <summary>Checks gaps after failed setup, recovery from surviving evidence, and preservation of damaged files.</summary>
     private static void Recovery(string root)
     {
         Directory.CreateDirectory(Data(root));
@@ -132,9 +149,11 @@ internal static class IdentityFixture
         Check(allocator.Reserve().Reference == "S0125", "Removing a recording decreased the counter.");
     }
 
+    /// <summary>Creates a dated session directory with a descriptive suffix.</summary>
     private static string Folder(string root, string reference) =>
         Directory.CreateDirectory(Path.Combine(Data(root), "Captures", reference + "_20261214-143000_Renamed")).FullName;
 
+    /// <summary>Creates fresh GUIDs so reused references can model conflicting recordings.</summary>
     private static string Manifest(string reference, string kind = "final") =>
         JsonSerializer.Serialize(new
         {
@@ -142,6 +161,7 @@ internal static class IdentityFixture
             capture_ref = reference + "-C0001", capture_guid = Guid.NewGuid()
         });
 
+    /// <summary>Places a manifest in an unpacked recording or checkpoint directory.</summary>
     private static string Loose(string folder, string name, string json)
     {
         string path = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, name)).FullName, "manifest.json");
@@ -149,6 +169,7 @@ internal static class IdentityFixture
         return path;
     }
 
+    /// <summary>Checks which names and manifests advance numbering without reading or rewriting frame data.</summary>
     private static void History(string root)
     {
         var allocator = new SessionAllocator(root);
@@ -203,6 +224,7 @@ internal static class IdentityFixture
         Console.WriteLine("  State 142/147, folder 150, and manifest 120 yielded S0151. Higher loose, checkpoint, and ZIP references counted.");
     }
 
+    /// <summary>Checks automated refusal and the lifetime of a manual fallback after storage recovers.</summary>
     private static void Unavailable(string root)
     {
         Directory.CreateDirectory(Data(root));
@@ -251,6 +273,7 @@ internal static class IdentityFixture
             new SessionAllocationException("full", new IOException("full", 112)).Reason == "disk_full", "Filesystem mapping lost.");
     }
 
+    /// <summary>Verifies mutual exclusion and skips numbers committed only to the primary file.</summary>
     private static void Interruption(string root)
     {
         var allocator = new SessionAllocator(root);
@@ -292,6 +315,7 @@ internal static class IdentityFixture
         }
     }
 
+    /// <summary>Exits between publications or reports whether a competing reservation was refused.</summary>
     internal static int Child(string root, string mode)
     {
         var allocator = new SessionAllocator(root);

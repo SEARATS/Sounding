@@ -1,3 +1,15 @@
+// Sounding · External Control lifecycle fixture
+//
+// Purpose
+//   Exercise control ownership, handshake publication and recovery, and recorder release without the game.
+// Responsibilities
+//   Check disabled filesystem work, exact paths and atomic updates, per-installation contention,
+//   plugin teardown and fresh identities, and ownership through Tail and Closing.
+//   Fail if a contender changes the owner's snapshot, teardown removes a foreign handshake,
+//   or a recorder command crosses the capture's ownership or release boundary.
+// Design references
+//   Sections 03, 04, 07, 08, 55, 62, 63, and 122 of the development specification.
+
 using System.Diagnostics;
 using System.Reflection;
 using System.Text;
@@ -12,6 +24,7 @@ internal static class ControlFixture
     private const string Relative = "Sounding/Control/session.json";
     private static readonly ControlSettings Enabled = new(false, [On]);
 
+    /// <summary>Runs the lifecycle cases in separate temporary BepInEx installations.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -30,11 +43,14 @@ internal static class ControlFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Creates a controller with fixed version strings, captured diagnostics, and an enabled default.</summary>
     private static ExternalControl Create(string root, List<string> logs, ControlSettings? settings = null) =>
         new(root, settings ?? Enabled, "0.9.0", "0.9.3", "6000.0", logs.Add, logs.Add);
 
+    /// <summary>Resolves the test handshake using the production path rules.</summary>
     private static string PathOf(string root) => ControlDirectory.Resolve(root, Relative);
 
+    /// <summary>Reads one published snapshot generation without blocking replacement.</summary>
     private static JsonElement Read(string root)
     {
         using var file = File.Open(PathOf(root), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -42,12 +58,14 @@ internal static class ControlFixture
         return doc.RootElement.Clone();
     }
 
+    /// <summary>Drives one tick and joins its worker so assertions can inspect the result immediately.</summary>
     private static void Publish(ExternalControl control, CaptureSession session, double now = 0)
     {
         control.Tick(session, now);
         control.Complete(now);
     }
 
+    /// <summary>Checks flag precedence, exact path handling, and zero recurring control work across 10,000 disabled ticks.</summary>
     private static void Configuration(string root)
     {
         foreach (bool saved in new[] { false, true })
@@ -82,6 +100,7 @@ internal static class ControlFixture
         Console.WriteLine("  10,000 disabled frames, zero control attempts, and normal manual numbering.");
     }
 
+    /// <summary>Checks initial readiness without allocation, atomic replacement across recorder transitions, and owned teardown.</summary>
     private static void Transitions(string root)
     {
         var logs = new List<string>();
@@ -136,6 +155,7 @@ internal static class ControlFixture
         Check(!File.Exists(PathOf(root)), "Orderly shutdown retained an owned file.");
     }
 
+    /// <summary>Checks five-second retry boundaries, warning deduplication, and recovery with the latest Frozen state.</summary>
     private static void Recovery(string root)
     {
         var logs = new List<string>();
@@ -167,6 +187,7 @@ internal static class ControlFixture
         Console.WriteLine("  Two publication failures, five-second retries, one warning, and recovery with the current Frozen identity.");
     }
 
+    /// <summary>Exercises protected handshake examples and replacement of a valid stale snapshot regardless of age.</summary>
     private static void Protection(string root)
     {
         var logs = new List<string>();
@@ -210,6 +231,7 @@ internal static class ControlFixture
         Check(session.IsSampling, "Protection interrupted manual recording.");
     }
 
+    /// <summary>Checks ownership across processes, separate manual reservations, and restart after an unclean owner exit.</summary>
     private static void Concurrent(string root, string other)
     {
         var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true,
@@ -251,7 +273,7 @@ internal static class ControlFixture
         Console.WriteLine("  Two processes, one owner, distinct manual reservations, no automatic takeover, and safe stale replacement.");
     }
 
-    // Rig-only second process. Require a published owner before attempting a manual reservation.
+    /// <summary>Runs the rig's second-process check for a manual reservation without changing the live owner's handshake.</summary>
     internal static int Contend(string root)
     {
         var logs = new List<string>();
@@ -274,6 +296,7 @@ internal static class ControlFixture
         return 0;
     }
 
+    /// <summary>Holds the installation lock until signaled, then exits without retiring the handshake.</summary>
     internal static int Child(string root)
     {
         var session = new CaptureSession(new SessionClock(), reserve: new SessionAllocator(root).Reserve);
@@ -286,6 +309,7 @@ internal static class ControlFixture
         return 1;
     }
 
+    /// <summary>Checks fresh session GUIDs across unfocused re-enable and retirement through all three teardown callbacks.</summary>
     private static void PluginLifecycle(string root)
     {
         var plugin = new Plugin();
@@ -331,6 +355,7 @@ internal static class ControlFixture
     {
         internal bool Fail;
         internal int Calls;
+        /// <summary>Counts provider detach attempts and simulates a failed detach when requested.</summary>
         public void Dispose()
         {
             Calls++;
@@ -338,6 +363,7 @@ internal static class ControlFixture
         }
     }
 
+    /// <summary>Checks controller ownership at the exact Tail cutoff and command refusal while failed detachment keeps the capture Closing.</summary>
     private static void ReleaseBoundaries(string root)
     {
         foreach (int offset in new[] { -1, 0, 1, 5000 })
@@ -408,5 +434,6 @@ internal static class ControlFixture
 
     public const string Version = "0.9.0";
     public sealed record State(bool StartupComplete, bool ReportOpen);
+    /// <summary>Supplies the fixture's Keel reflection stub with startup complete and the report closed.</summary>
     public static State GetUiState() => new(true, false);
 }

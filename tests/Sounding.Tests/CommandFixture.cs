@@ -1,9 +1,20 @@
+// Sounding · External Control command fixture
+//
+// Purpose
+//   Exercise command targeting, recorder ownership, and the shared slot lifecycle.
+// Responsibilities
+//   Fail if idle polling rewrites the snapshot, commands bypass their owner or
+//   state checks, or publication, release, and takeover lose recording data.
+// Design references
+//   §§07–09, 47, and 52–55 of the development specification.
+
 using System.Text.Json;
 using Sounding;
 using static WriterFixture;
 
 internal static class CommandFixture
 {
+    /// <summary>Runs the command and takeover checks, using the Windows slot implementation when available.</summary>
     internal static void Run()
     {
         string root = Scratch();
@@ -22,6 +33,7 @@ internal static class CommandFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Counts idle polls and publications with External Control disabled and at both supported intervals.</summary>
     private static void Cadence(string root)
     {
         using var session = new CaptureSession(new SessionClock());
@@ -47,6 +59,7 @@ internal static class CommandFixture
         }
     }
 
+    /// <summary>Exercises admission, owner and target checks, observation during export, publication retry, and release through the slot.</summary>
     private static void Lifecycle(string root)
     {
         long ticks = 0;
@@ -63,6 +76,7 @@ internal static class CommandFixture
         var controller = Guid.NewGuid();
         var observer = Guid.NewGuid();
         double now = 0;
+        // Allow atomic replacement while a snapshot or reply is open for reading.
         JsonElement Read(string file)
         {
             using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -155,6 +169,7 @@ internal static class CommandFixture
         }
         Receive(Submit("finish"), "invalid_recorder_state");
         Receive(Submit("stop"), "export_in_progress");
+        // Obstruct the capture directory after admission to force a write failure.
         string blocked = Path.Combine(root, "Sounding", "Captures");
         File.WriteAllText(blocked, "occupied");
         write!(null);
@@ -204,6 +219,7 @@ internal static class CommandFixture
     private sealed class DelayedRelease : IDisposable
     {
         private bool delayed = true;
+        /// <summary>Fails the first sampling detach so the fixture can exercise cleanup retry.</summary>
         public void Dispose()
         {
             if (!delayed) return;
@@ -212,6 +228,7 @@ internal static class CommandFixture
         }
     }
 
+    /// <summary>Checks that only a retry targeting the closing capture can finish its deferred cleanup.</summary>
     private static void RetryCleanup(string root)
     {
         using var startup = new StartupSession(() => { }, attach: sampling => sampling.Own(new DelayedRelease()),
@@ -229,6 +246,7 @@ internal static class CommandFixture
         Check(!session.External && session.State == CaptureState.Idle, "Panel Retry left external cleanup pending.");
     }
 
+    /// <summary>Checks takeover during closing and after failed or successful publication while preserving the sealed recording.</summary>
     private static void SealedTakeover(string root)
     {
         Directory.CreateDirectory(Path.Combine(root, "PerformanceAnalyzer"));
@@ -280,6 +298,7 @@ internal static class CommandFixture
         }
     }
 
+    /// <summary>Exercises the takeover confirmation and ownership gates across Armed, Tail, Frozen, and Writing.</summary>
     private static void Takeover(string root)
     {
         foreach (var state in new[] { CaptureState.Armed, CaptureState.Tail, CaptureState.Frozen, CaptureState.Writing })
