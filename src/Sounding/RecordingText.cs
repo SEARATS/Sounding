@@ -49,6 +49,6 @@ namespace Sounding
 
         /// <summary>Recognizes selected delimiters before a slash. Other punctuation can hide an embedded path.</summary>
         private static bool StartsPath(char previous) => char.IsWhiteSpace(previous) ||
-            ":=([{\"'\u2018\u201c".IndexOf(previous) >= 0;
+            ":=([{`\"'\u2018\u201c".IndexOf(previous) >= 0;
     }
 }

@@ -80,6 +80,17 @@ internal static class Fixture
         };
         foreach (string key in new[] { "session_guid", "request_guid", "controller_guid", "sequence", "capture_guid", "command" })
             reply[key] = request[key]?.DeepClone();
+        string? command = request["command"]?.ToString();
+        if (outcome == "succeeded" && command is "start" or "mark" or "stop" or "finish")
+        {
+            reply["recorder_state"] = command switch { "finish" => "idle", "stop" => "frozen", _ => "armed" };
+            var result = reply["result"]!.AsObject();
+            result["session_guid"] = request["session_guid"]!.DeepClone();
+            result["capture_guid"] = request["capture_guid"]?.DeepClone() ?? JsonValue.Create(Guid.NewGuid());
+            if (command == "start") result["controller_guid"] = request["controller_guid"]!.DeepClone();
+            if (command == "mark") result["marker_ref"] = "M0001";
+            if (command == "stop") result["destination"] = "Sounding/Captures/S0001/S0001-C0001.zip";
+        }
         return reply;
     }
 

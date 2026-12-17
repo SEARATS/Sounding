@@ -190,7 +190,9 @@ To review saved recordings, run `sounding-cli sessions`, then `sounding-cli capt
 
 Run `sounding-cli validate --path "S0042-C0003_Baseline.zip"` before sharing a copy. To check a whole library’s latest recording, use `--root` with the library folder instead. Keep the damaged file if a final fails. Use `sounding-cli inspect --capture S42-C3 --checkpoint latest` to see what survived. See [filters, selectors, and validation outcomes](integrators.md#inspect-a-saved-recording).
 
-**Planned for M2.** The following package layout and command table describe the complete CLI. Commands that start or change a recording are still planned. Run `CLI\Windows\sounding-cli.exe` from the mod folder on Windows or `./CLI/Linux/sounding-cli` natively on Linux. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
+To [record from a terminal](integrators.md#bracket-a-workload-yourself), enable External Control and run `sounding-cli start`. Wait for Armed, then use `sounding-cli mark --label "Air/Sea"`. Run `sounding-cli stop` to publish and keep the recording open for review. Check the saved file and resolve any unsaved notes before `sounding-cli finish`. Finish returns the recorder to Idle. Use the same controller throughout.
+
+**Planned package.** The table includes the five remaining CLI commands, `freeze`, `cancel`, `discard`, `export`, and `run`. Use `help` for the installed command list. Run `CLI\Windows\sounding-cli.exe` from the mod folder on Windows or `./CLI/Linux/sounding-cli` natively on Linux. Check Linux execute permission. You can copy the one executable to a folder on your PATH and replace it from a newer complete package. Use `sounding-cli` below for that executable. Live commands still need a reachable installation.
 
 For a temporary session, add `--sounding-external-control` to the game’s launch options. For subsequent launches, set `Enabled = true` under `[ExternalControl]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. The disable flag `--sounding-no-external-control` wins if both flags are present. Remove temporary flags when done. Use `status --live` to verify the running game. Use `doctor` for startup problems and `doctor --live` when the recorder is ready.
 
@@ -226,7 +228,7 @@ For example, run `sounding-cli run --duration 120 --checkpoint-interval 30` duri
 | A view is missing | Return focus to the game. Reopen the panel, restore the indicator, or reset placement. Check the mod that owns the position. |
 | Commands are unavailable | Confirm the build, Keel report, controller, launch settings, and live state. Wait for startup. Use `doctor --live` in an automation build. |
 | An export failed | Keep Frozen, restore space or access to the original destination, and retry. A timeout can leave a write in progress. Recover the command first. |
-| A recording is missing | Check the reported folder. Builds from `0.2.8.1` write under `BepInEx/Sounding/Captures/`. The planned CLI accepts `--root` for another library or `--path` for one item. M1 used `BepInEx/PerformanceAnalyzer/Captures/`. |
+| A recording is missing | Check the reported folder. Builds from `0.2.8.1` write under `BepInEx/Sounding/Captures/`. The CLI accepts `--root` for another library or `--path` for one item. M1 used `BepInEx/PerformanceAnalyzer/Captures/`. |
 | You need uncompressed files | Before starting the game, set `CaptureFormat = Uncompressed` under `[Storage]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. The default is `Compressed`. The first checkpoint attempt or final export locks the choice for that recording. Retrying keeps the original format. Existing recordings stay unchanged. |
 
 [Detailed recorder rules](../design/recording.md) · [Storage and recovery](../design/storage.md) · [Planned release coverage](../preview-schedule.md)

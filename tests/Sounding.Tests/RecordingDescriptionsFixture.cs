@@ -43,6 +43,13 @@ internal static class RecordingDescriptionsFixture
             var panel = new CapturePanel();
             void Edit(string field, string text) => panel.Edit(session, CapturePanel.Identity(session), field, text);
             session.ToggleDetection();
+            Edit("SessionName", "Air/Sea");
+            Check(session.SessionName == "Air/Sea" && session.DescriptionError == null, "Lost an ordinary slash.");
+            foreach (string text in new[] { "Log `/var/log/game`", "Log (/var/log/game)" })
+            {
+                Edit("SessionName", text);
+                Check(session.DescriptionError != null && session.SessionName == "Air/Sea", "Accepted a path in the panel.");
+            }
             Edit("SessionName", "Café");
             Edit("CaptureName", "Café");
             Edit("Scenario", "Briefing");

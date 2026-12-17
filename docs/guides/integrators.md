@@ -490,7 +490,30 @@ Neither call creates controller state. Catch `ClientException` for discovery or 
 
 This short-lived controller only observes. Reading a snapshot sends no request and proves no liveness. Set `includeCapabilities: true` on `ObserveAsync` to request Capabilities. A fresh reply must match all six request fields and the original session. Check the outcome separately from `Verified`. The complete response includes the result, warnings, and errors. The client tries to remove its validated reply after reading it. Check `LocalDiagnostic` for a cleanup error even when `Verified` is true.
 
-The shared slot wait is five seconds. A new request expires after ten seconds if the recorder has yet to accept it. The default response wait is 30 seconds for observations and 120 seconds for commands that export. A shorter response wait changes neither admission nor execution. A timeout leaves the original request available on the exchange and cannot prove failure. Mutation submission is internal to the [verified development build](../verification/milestone-2.md#persistent-controllers-and-request-recovery). Public recording commands are [planned](../design/client-tasks.md#149--task-222g--primary-recording-commands).
+The shared slot wait is five seconds. A new request expires after ten seconds if the recorder has yet to accept it. The default response wait is 30 seconds for observations and 120 seconds for commands that export. A shorter response wait changes neither admission nor execution. A timeout leaves the original request available on the exchange and cannot prove failure. Use a persistent controller for the [recording commands](#record-from-net).
+
+## Record from .NET
+
+Use the [public recording methods](../../src/Sounding.Client/RecordingActions.cs) on a controller opened for the selected installation. Check for unresolved requests before beginning a new workflow.
+
+```csharp
+using Sounding.Client;
+
+var client = ControlClient.Open(Installation.Discover(), "benchmark");
+if (client.PendingRequests().Count != 0)
+    throw new InvalidOperationException("Recover the pending request first.");
+var idle = await client.ReadSnapshotAsync();
+var start = await client.StartAsync(idle, new StartOptions(Name: "Transit"));
+if (start.Outcome != "succeeded")
+{
+    Console.Error.WriteLine($"{start.Request.RequestId} {start.ReasonCode} {start.Guidance}");
+    return;
+}
+var capture = start.Response!.Value.GetProperty("result").GetProperty("capture_guid").GetGuid();
+Console.WriteLine(capture);
+```
+
+This example leaves the recording Armed. Keep the session and capture GUIDs. Before each subsequent call, read a new snapshot and check both GUIDs. Use `MarkAsync(snapshot, new MarkOptions(Label: "Transit", Begin: true))`, `MarkAsync(snapshot, new MarkOptions(End: true))`, `StopAsync(snapshot)`, and, after checking publication and annotations, `FinishAsync(snapshot)`. Await and check each exchange. A local `ClientException` can reject an invalid selection before submission. A timeout after publication leaves the request available for [recovery](#recover-a-persistent-request).
 
 ## Recover a persistent request
 
@@ -648,7 +671,7 @@ For pending mutations, use the same [persistent controller](#recover-a-persisten
 
 | Goal | Start with |
 |---|---|
-| Run a benchmark from a shell, Python, or CI agent | Use [Help](#discover-installed-commands) to discover support. Benchmark commands are planned. |
+| Run a benchmark from a shell, Python, or CI agent | Use [Help](#discover-installed-commands) to discover support. Use [separate commands](#bracket-a-workload-yourself) for a workload you control. Timed Run is planned. |
 | Build a .NET orchestrator | Use [Sounding.Client](#read-a-session-from-net) for discovery, snapshots, and live queries. Use a [persistent controller](#recover-a-persistent-request) to check an unresolved request without submitting the mutation again. [Library delivery](../design/client-tasks.md#153--task-222j--package-document-and-verify-the-client-library-and-cli) |
 | Read data in a spreadsheet, dashboard, or trace viewer | Validate a saved item, then import the manifest and applicable CSVs. Reading offline requires no control of a running game. |
 | Implement another transport client | Follow the [filesystem protocol](../design/external-control.md) and [file contracts](../design/wire-format.md). Preserve controller state across process restarts. |
@@ -657,16 +680,16 @@ The player continues to render. Automation controls recording. Arrange the game 
 
 ## Prepare a machine
 
-**Planned workflow.** The package, live commands, and recording scripts below require later [client and CLI tasks](../design/client-tasks.md).
+For a development build, [publish the native executable](../building.md#build-and-test-the-standalone-cli). The combined package and timed Run are [planned](../design/client-tasks.md).
 
-1. Take `CLI/Windows/sounding-cli.exe` or `CLI/Linux/sounding-cli` from the complete mod. Run it in place or copy the executable alone to a directory on PATH. Check execute permission on Linux. Replace that copy when updating. No separate game assemblies are needed beside the tool.
+1. When the combined package ships, take `CLI/Windows/sounding-cli.exe` or `CLI/Linux/sounding-cli` from the complete mod. Run it in place or copy the executable alone to a directory on PATH. Check execute permission on Linux. Replace that copy when updating. No separate game assemblies are needed beside the tool.
 2. Use the actual installation in the Steam library. On Linux, run the native client against the installation used by Proton. Check exact path casing. A Wine drive letter cannot identify a shared directory.
 3. Opt in at game launch with `--sounding-external-control`. See [persistent settings](user-guide.md#publish-recorder-state). Run `sounding-cli version`, `sounding-cli doctor --live`, and `sounding-cli capabilities`. Confirm version compatibility, required measurements, and a responsive recorder. Verify storage separately. Doctor leaves write access untested.
 4. Give each independent workflow a persistent controller name. The example uses `benchmark`. Serialize mutations per controller. A second process using that name can encounter pending work from a previous invocation.
 
 ## One timed recording
 
-This Python example assumes a repeatable workload is already active. It records one minute with periodic checkpoints. Run owns the recorder-clock cutoff, publication, validation, and conditional release. The caller never issues an unconditional Finish in a cleanup block.
+**Planned for [#112](https://github.com/SEARATS/Sounding/issues/112).** This Python example assumes a repeatable workload is already active. It records one minute with periodic checkpoints. Run owns the recorder-clock cutoff, publication, validation, and conditional release. The caller never issues an unconditional Finish in a cleanup block.
 
 ```python
 import json
@@ -709,15 +732,23 @@ Use the following commands one at a time. Check success and the target identity 
 
 ```text
 sounding-cli start --controller benchmark --name "Transit" --mode continuous --json
-sounding-cli mark --controller benchmark --begin --label "Camera pan" --json
-sounding-cli mark --controller benchmark --label "Harbor visible" --json
-sounding-cli mark --controller benchmark --end --json
-sounding-cli stop --controller benchmark --json
+sounding-cli mark --controller benchmark --capture CAPTURE_GUID --begin --label "Camera pan" --json
+sounding-cli mark --controller benchmark --capture CAPTURE_GUID --begin --label "Zoom" --note "Entering" --json
+sounding-cli mark --controller benchmark --capture CAPTURE_GUID --label "Harbor visible" --category Air/Sea --json
+sounding-cli mark --controller benchmark --capture CAPTURE_GUID --end --phase P0002 --note "Done" --json
+sounding-cli mark --controller benchmark --capture CAPTURE_GUID --end --json
+sounding-cli stop --controller benchmark --capture CAPTURE_GUID --json
 sounding-cli validate --capture CAPTURE_GUID --json
-sounding-cli finish --controller benchmark --json
+sounding-cli finish --controller benchmark --capture CAPTURE_GUID --json
 ```
 
-After Stop, confirm publication, validation, and the same owned Frozen recording before Finish. Check Idle before starting the next capture. A fresh capture in the same session has a new GUID. For a short tail, use Freeze, then Export. For performance comparisons, restart between runs to isolate retained game state.
+After Stop, confirm publication, validation, and the same owned Frozen recording before Finish. Check Idle before starting the next capture. A fresh capture in the same session has a new GUID. Use the phase ID returned by Begin in place of `P0002` if it differs. End without a selector, with `--label`, or with `--phase` pins the innermost phase. A changed target fails without closing its replacement. Mark preserves request, receipt, and application times separately. Use the applied elapsed time on the recording timeline.
+
+Start defaults to continuous baseline recording with checkpoints disabled. Use `--session-name`, `--name`, and `--scenario` for descriptions. Choose `--mode freeze-on-hitch` to retain the trigger and tail. `--preset baseline` is the available preset. Use `--checkpoint-interval 30 --checkpoint-limit 1` for one checkpoint. The minimum interval is 30 whole seconds. The optional limit is 1–480 and defaults to 30. Sampling continues after the limit.
+
+Stop waits up to 120 seconds by default. A confirmed publication failure permits an explicit new Stop. Repeating Stop after success checks the existing file without rewriting it. If the original path is missing, Sounding checks up to four similarly named siblings among the first 64 entries in that session folder. Only a verified matching recording establishes relocation. Otherwise the missing path remains the diagnosis. Resolve any discrepancy before release.
+
+The CLI versions of Freeze and explicit Export are planned. For performance comparisons, restart between runs to isolate retained game state.
 
 ## Handle failures without duplicating work
 
@@ -757,7 +788,7 @@ The [1.0 writer](../../src/Sounding/AnnotationFile.cs) emits these fields in ord
 
 The reader limits the file to 8 MiB. Labels, categories, entry notes, and investigation notes use the [recording text rules](../../src/Sounding/RecordingText.cs) with limits of 96, 32, 256, and 1,024 respectively. Ignore absent annotations. Report malformed, conflicting, or incompatible data separately and keep sound original measurements readable. Treat a compatible later 1.x file as read-only to preserve unknown fields.
 
-Control reports `annotation_schema`, `unsaved_annotations`, and `annotation_error`. A failed annotation save may include `annotation_hresult`. Publication can succeed while edits remain unsaved. External Finish then rejects with `unsaved_annotations` and leaves the owner and recording intact. Confirmed Discard reports `annotations_discarded`. The CLI mapping to exit code 3 is planned for [#110](https://github.com/SEARATS/Sounding/issues/110).
+Control reports `annotation_schema`, `unsaved_annotations`, and `annotation_error`. A failed annotation save may include `annotation_hresult`. Publication can succeed while edits remain unsaved. External Finish then rejects with `unsaved_annotations` and leaves the owner and recording intact. Confirmed Discard reports `annotations_discarded`. The CLI returns exit code 3 for this Finish rejection.
 
 ## Import a recording into another tool
 

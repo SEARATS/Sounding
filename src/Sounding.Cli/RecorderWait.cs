@@ -29,8 +29,9 @@ internal sealed class RecorderWait(Invocation call, Func<Installation> discover)
     private string? session, capture;
 
     /// <summary>Normalizes local and combined numbers before the first installation lookup.</summary>
-    private void Select()
+    internal static (string? Session, string? Capture) Select(Invocation call)
     {
+        string? session = null;
         const string hint = "Use a full GUID, current, S42-C3, or --session S42 --capture C3.";
         string Reference(string value, char prefix)
         {
@@ -53,7 +54,7 @@ internal sealed class RecorderWait(Invocation call, Func<Installation> discover)
             return Reference(value, 'C');
         }
         session = Selector("--session");
-        capture = Selector("--capture");
+        return (session, Selector("--capture"));
     }
 
     /// <summary>Locks GUIDs on attachment even when the caller originally supplied short references.</summary>
@@ -110,7 +111,7 @@ internal sealed class RecorderWait(Invocation call, Func<Installation> discover)
     /// <summary>Charges slot admission and reply waiting to the same finite budget as polling.</summary>
     internal async Task<Report> RunAsync(TimeSpan limit, CancellationToken token)
     {
-        Select();
+        (session, capture) = Select(call);
         elapsed.Start();
         ControlClient? client = null;
         (long, DateTimeOffset)? rejected = null;

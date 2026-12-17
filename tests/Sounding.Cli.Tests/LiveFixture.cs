@@ -38,6 +38,8 @@ internal sealed partial class LiveFixture(Installation game)
             await fixture.WaitAsync();
             Console.WriteLine("PASS seven conditions, bounded polling, interruption, cancellation, re-arming, and restart");
             Check(!Directory.Exists(installation.ClientDirectory), "An observer created a controller.");
+            await fixture.ActionsAsync();
+            Console.WriteLine("PASS recording options, pinned phases, controller checks, publication, and release");
             await fixture.RecoverAsync();
             Console.WriteLine("PASS controller isolation, recovery selection, all five sources, and original outcomes");
         }
@@ -51,11 +53,11 @@ internal sealed partial class LiveFixture(Installation game)
         PublishPeer(path, snapshot, replace: true);
     }
 
-    /// <summary>Publishes only a read-only response and checks the actual command on the wire.</summary>
+    /// <summary>Checks the actual command and requires an explicit handler for each mutation.</summary>
     private void Respond(string command, Func<JsonObject, JsonObject>? answer)
     {
         var request = JsonNode.Parse(File.ReadAllText(slot))!.AsObject();
-        Check(request["command"]!.ToString() == command && command is "status" or "capabilities" or "recover",
+        Check(request["command"]!.ToString() == command && (command is "status" or "capabilities" or "recover" || answer != null),
             "Unexpected command or mutation.");
         queries++;
         File.Delete(slot);
@@ -98,6 +100,9 @@ internal sealed partial class LiveFixture(Installation game)
             if (words[0] is "doctor" or "version")
                 Check(text.Contains("Installed Sounding") && text.Contains("protocol 1.0") &&
                     text.Contains(args.Contains("--live") ? "Running at" : "Running versions unverified."), "Version evidence.");
+            else if (words[0] is "start" or "mark" or "stop" or "finish")
+                Check(text.Contains("S0001-C0001") && (!args.Contains("--verbose") || text.Contains(session.ToString())),
+                    "Missing action target or request evidence.");
             else if (words[0] == "recover")
                 Check(text.Contains("export") && text.Contains("response_file") && text.Contains(session.ToString()) &&
                     (reason == null || error.ToString().Contains(reason)), "Missing text recovery evidence.");
