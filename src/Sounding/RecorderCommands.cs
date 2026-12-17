@@ -331,12 +331,12 @@ namespace Sounding
             }
             catch (CheckpointPathException)
             {
-                // This rejection goes through Complete, so it displaces the previous replay result.
-                return Complete(Reject(request, "path_budget_exceeded"));
+                // The new capture never started. Keep the prior release available for recovery.
+                return Refuse(Reject(request, "path_budget_exceeded"));
             }
             catch (ArgumentOutOfRangeException) when (request.Command == "start")
             {
-                return Complete(Reject(request, "invalid_parameters"));
+                return Refuse(Reject(request, "invalid_parameters"));
             }
             catch (SessionAllocationException allocation)
             {

@@ -1,6 +1,6 @@
 # Automate a capture and integrate the results
 
-**Design preview for developers.** The development build writes schema 2.0 checkpoints and [ZIP or directory finals](../building.md#check-compressed-recordings). The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. The [development client](#read-a-session-from-net) supports installation discovery, read-only observations, and [recovery of pending requests](#recover-a-persistent-request). The [development CLI](#discover-installed-commands) currently provides Help. Verify the examples below against the packaged version before using them in a rig.
+**Design preview for developers.** The development build writes schema 2.0 checkpoints and [ZIP or directory finals](../building.md#check-compressed-recordings). The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. The [development client](#read-a-session-from-net) supports installation discovery, read-only observations, and [recovery of pending requests](#recover-a-persistent-request). The [development CLI](#discover-installed-commands) provides Help, [Status, Capabilities, Wait, and Recover](#verify-a-running-session). Verify the examples below against the packaged version before using them in a rig.
 
 ## Initial session snapshot
 
@@ -561,7 +561,7 @@ During submission only, a matching completed operation with a missing acknowledg
 
 ## Discover installed commands
 
-[Build the CLI](../building.md#build-and-test-the-standalone-cli) and run `sounding-cli help --json` without Steam, a game installation, or a controller. Check the process status and parse stdout as a single UTF-8 document. In [schema 1.0](../design/wire-format.md#92--common-cli-json-structure), `result.version` is the product version and `result.commands` describes the registered commands. The development build lists only `help`. The following Python example works with a published executable on PATH.
+[Build the CLI](../building.md#build-and-test-the-standalone-cli) and run `sounding-cli help --json` without Steam, a game installation, or a controller. Check the process status and parse stdout as a single UTF-8 document. In [schema 1.0](../design/wire-format.md#92--common-cli-json-structure), `result.version` is the product version and `result.commands` describes the registered commands. The development build lists `help`, `status`, `capabilities`, `wait`, and `recover`. The following Python example works with a published executable on PATH.
 
 ```python
 import json
@@ -577,6 +577,22 @@ print([command["name"] for command in report["result"]["commands"]])
 Use `sounding-cli help help --verbose --json` to request a single definition and the usage notation. Read `reason_code` and `guidance` on rejection. For example, `sounding-cli hepl --json` exits with 2 and suggests `help`. A suggestion never runs a command. Keep stderr separate from stdout.
 
 Forced termination or a failed write can leave stdout empty or incomplete. Discard partial JSON. The CLI stops writing to a failed stream. If Help succeeds but reporting fails, the process exits with 16 and explains the failure on stderr when possible. An existing nonzero status survives a reporting failure, including 6 for work in progress and 7 for an unknown outcome. Follow the [recovery rules](../design/external-control.md#50--cli-exit-code-precedence) before repeating an action.
+
+## Verify a running session
+
+Use the standalone executable from a terminal on Windows or natively on Linux for a Proton player. The CLI discovers the installation through Steam. Keep [External Control](user-guide.md#publish-recorder-state) restricted to controlled tests. Reading Status, Capabilities, or Wait requires no stored controller. A live query uses the shared slot and a transient identifier. It consumes a sequence without taking ownership.
+
+The complete JSON examples below come from one Windows run of build `0.2.21.3`. Compare `result.recorder.source`, `observed_at`, and `state_revision`. Use the session and capture GUIDs for identity. Names and short references are display and selection aids.
+
+1. [Snapshot Status](examples/status-snapshot.json) came from `sounding-cli status --json` before the first recording. Null references are expected. The command issued no request. A stale file can still be readable.
+2. [Live Status](examples/status-live.json) came from `sounding-cli status --live --verbose --json` in the same Idle session. The command issued one matching request. Idle provider definitions alone leave the measurements unverified. A failed live check can include the last snapshot, with no claim of responsiveness.
+3. [Recover](examples/recover.json) came from `sounding-cli recover --verbose --json` after an Export acknowledgement was withheld. The lookup used sequence 20 and retrieved the result of sequence 15. The original response observed Frozen. Its timestamp predates recovery. The separate Finish that followed released the capture. Reading a matching response file directly would require no lookup.
+
+`capabilities --verbose --json` lists the CLI parameters separately from the in-game commands. A current observation supplies configuration, limits, and measurement evidence. Inspect each provider’s `state` and `reason`. A valid zero is available. Limited readings carry a restriction. Unavailable, unsupported, disabled, and unverified measurements differ as defined in [§30](../design/cli.md#30--inspection-command-2-of-5--capabilities). The active or frozen capture supplies the current samples. Without a session, a local StreamingAssets package can establish its assembly version. Matching metadata identifies known build support. A client-only report leaves plugin and measurement support unverified.
+
+Use `wait --for checkpoint --session S1 --capture C1 --timeout 90 --json` for a published checkpoint. A staged write cannot satisfy the condition. Wait checks immediately, polls snapshots at 250 ms, and asks for a live observation when the condition matches. An unmet deadline returns 8. A handled Ctrl+C returns 9. Check the target again after any session or capture mismatch.
+
+For pending mutations, use the same [persistent controller](#recover-a-persistent-request). With several pending requests, read `result.pending_requests` on exit 2 and select one with `--request`. The original operation determines the status, even if the lookup itself succeeded. Exit 6 indicates confirmed work in progress. Exit 7 leaves the outcome uncertain. Preserve the pending record in either case. A confirmed failed Export requires an explicit retry by its owner.
 
 ## Choose an interface
 

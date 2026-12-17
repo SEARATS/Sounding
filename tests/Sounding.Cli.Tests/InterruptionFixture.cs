@@ -120,7 +120,8 @@ internal static class InterruptionFixture
                 return;
             }
 
-            Require(readiness == "READY", $"{operation} child did not reach its command. First stderr line: {readiness}");
+            Require(readiness?.StartsWith("Waiting for ready", StringComparison.Ordinal) == true,
+                $"{operation} child did not reach Wait. First stderr line: {readiness}");
             if (windowsHandle is not null && !windowsControl)
             {
                 if (!TerminateProcess(windowsHandle, ForcedWindowsStatus))
