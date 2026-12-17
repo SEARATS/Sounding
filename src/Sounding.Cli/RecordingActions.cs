@@ -25,13 +25,10 @@ internal sealed partial class LiveCommands
         Parameter session = new("--session", "Require the current session to match this ID.", "session");
         Parameter capture = new("--capture", "Check the current capture. Local numbers require --session.", "capture");
         const string owned = "Use the controller that started the current recording.";
-        return [
-            new("start", "Recording", "Initialize a recording and wait until it is Armed.",
-                [controller, session, Timeout,
+        Parameter[] settings = [
                  new("--session-name", "Set the session name before its destination locks.", "text", Limits: "64 text elements."),
                  new("--name", "Name this capture.", "text", Limits: "64 text elements."),
                  new("--scenario", "Override automatic scenario detection.", "text", Limits: "128 UTF-16 code units."),
-                 new("--mode", "Choose hitch handling.", "mode", Default: "continuous", Choices: ["continuous", "freeze-on-hitch"]),
                  new("--preset", "Select measurements. M2 provides baseline.", "preset", Default: "baseline",
                      Choices: ["baseline", "discovery", "focused"]),
                  new("--checkpoint-interval", "Enable periodic checkpoints.", "seconds", Unit: "seconds",
@@ -39,7 +36,22 @@ internal sealed partial class LiveCommands
                          CultureInfo.InvariantCulture, out long n) && n >= 30),
                  new("--checkpoint-limit", "Requires --checkpoint-interval. Defaults to 30 when enabled.", "count",
                      Limits: "1 to 480.", Accept: s => int.TryParse(s, NumberStyles.None,
-                         CultureInfo.InvariantCulture, out int n) && n is >= 1 and <= 480)],
+                         CultureInfo.InvariantCulture, out int n) && n is >= 1 and <= 480)];
+        return [
+            new("run", "Convenience", "Record continuously, publish, verify SHA-256 and measurements, and finish in Idle.",
+                [controller, session, Timeout with { Default = null, Description = "Wait per response. Defaults to 30 seconds, or 120 for publication." },
+                 new("--duration", "Record for this many whole seconds on the game recorder clock.", "seconds",
+                     Required: true, Unit: "seconds", Limits: "At least one second within the recorder clock range.",
+                     Accept: s => long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out long n) && n > 0),
+                 .. settings], ["idle"], "The selected controller owns the recording through validation.",
+                ["sounding-cli run --duration 300", "sounding-cli run --duration 60 --checkpoint-interval 30 --verbose --json"],
+                ["Ctrl+C during recording saves a shorter run when possible and returns 9 on successful release.",
+                 "Recover uncertain requests before retrying. A forced exit leaves the in-game cutoff active."],
+                ["start", "recover", "export", "validate", "finish"], MutateAsync),
+            new("start", "Recording", "Initialize a recording and wait until it is Armed.",
+                [controller, session, Timeout,
+                 new("--mode", "Choose hitch handling.", "mode", Default: "continuous", Choices: ["continuous", "freeze-on-hitch"]),
+                 .. settings],
                 ["idle"], "The selected controller takes ownership on success.",
                 ["sounding-cli start", "sounding-cli start --name Transit --checkpoint-interval 60 --checkpoint-limit 5"],
                 ["Wait for success before beginning the workload."], ["mark", "stop", "recover"], MutateAsync),
@@ -99,11 +111,12 @@ internal sealed partial class LiveCommands
         try
         {
             ControllerStore.ValidateName(values["--controller"]);
-            if (command == "start")
+            if (command is "start" or "run")
             {
-                start = new(Get("--session-name"), Get("--name"), Get("--scenario"), values["--mode"], values["--preset"],
+                start = new(Get("--session-name"), Get("--name"), Get("--scenario"), Get("--mode") ?? "continuous", values["--preset"],
                     Get("--checkpoint-interval") is string seconds ? long.Parse(seconds, CultureInfo.InvariantCulture) : null,
-                    Get("--checkpoint-limit") is string count ? int.Parse(count, CultureInfo.InvariantCulture) : null);
+                    Get("--checkpoint-limit") is string count ? int.Parse(count, CultureInfo.InvariantCulture) : null,
+                    Get("--duration") is string duration ? long.Parse(duration, CultureInfo.InvariantCulture) : null);
                 start.Validate();
             }
             if (command == "mark")
@@ -130,6 +143,9 @@ internal sealed partial class LiveCommands
                     throw new ClientException(snapshot.Owner == "manual" ? "manual_control_active" : "controller_mismatch",
                         "Select the current owner before confirming release.")
                 : ControlClient.Open(installation, values["--controller"]);
+            if (command == "run")
+                return await new TimedRun(call, installation, client, start!,
+                    Get("--timeout") == null ? null : Limit(call)).ExecuteAsync(snapshot, token, observePlayer);
             var timeout = Limit(call);
             if (release)
             {

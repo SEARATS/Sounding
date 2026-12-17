@@ -88,7 +88,7 @@ internal static class RecordingInspection
     };
 
     /// <summary>Uses saved cumulative totals and independently scoped percentile samples, including legacy retained-frame summaries.</summary>
-    private static object CaptureTiming(RecordingPart part, CaptureReader? reader)
+    internal static object CaptureTiming(RecordingPart part, CaptureReader? reader)
     {
         var legacy = part.Legacy ? reader?.Statistics : null;
         var ranks = part.Field("percentiles");

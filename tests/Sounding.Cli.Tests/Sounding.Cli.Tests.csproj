@@ -16,6 +16,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Sounding.Cli/Sounding.Cli.csproj" />
+    <ProjectReference Include="../Sounding.Tests/Sounding.Tests.csproj" Aliases="recorder" />
     <Compile Include="../Sounding.Client.Tests/Fixture.cs" Link="ProtocolPeer.cs" />
   </ItemGroup>
 </Project>

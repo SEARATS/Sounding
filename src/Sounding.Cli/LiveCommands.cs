@@ -16,6 +16,7 @@ namespace Sounding.Cli;
 internal sealed partial class LiveCommands
 {
     private readonly Func<Installation> discover;
+    private Func<Installation, System.Diagnostics.Process?> observePlayer = PlayerExit.Find;
     private static readonly Parameter Live = new("--live", "Require a fresh response from the selected session.");
     private static readonly Parameter Timeout = new("--timeout", "Limit elapsed real time.", "seconds",
         Default: "30", Unit: "seconds", Limits: "Positive finite seconds within the supported duration.",
@@ -27,9 +28,11 @@ internal sealed partial class LiveCommands
     private LiveCommands(Func<Installation> discover) => this.discover = discover;
 
     /// <summary>Shares the production definitions with fixtures that supply a disposable installation.</summary>
-    internal static Command[] Create(Func<Installation>? installation = null)
+    internal static Command[] Create(Func<Installation>? installation = null,
+        Func<Installation, System.Diagnostics.Process?>? player = null)
     {
         var live = new LiveCommands(installation ?? (() => Installation.Discover()));
+        if (player != null) live.observePlayer = player;
         const string observer = "No ownership required. A snapshot alone cannot verify responsiveness.";
         return [
             Help.Definition,

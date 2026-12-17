@@ -34,8 +34,10 @@ internal static class HelpFixture
         ("inspect", "Inspection", ["--root", "--session", "--capture", "--checkpoint", "--path", "--phase", "--exclusive",
             "--annotated"], ["--capture", "latest"]),
         ("validate", "Utilities", ["--root", "--session", "--capture", "--checkpoint", "--path", "--strict"], ["--strict"]),
-        ("start", "Recording", ["--controller", "--session", "--timeout", "--session-name", "--name", "--scenario",
-            "--mode", "--preset", "--checkpoint-interval", "--checkpoint-limit"], ["--name", "Trial"]),
+        ("start", "Recording", ["--controller", "--session", "--timeout", "--mode", "--session-name", "--name", "--scenario",
+            "--preset", "--checkpoint-interval", "--checkpoint-limit"], ["--name", "Trial"]),
+        ("run", "Convenience", ["--controller", "--session", "--timeout", "--duration", "--session-name", "--name",
+            "--scenario", "--preset", "--checkpoint-interval", "--checkpoint-limit"], ["--duration", "300"]),
         ("mark", "Recording", ["--controller", "--session", "--capture", "--timeout", "--label", "--category",
             "--note", "--begin", "--end", "--phase"], ["--begin", "--label", "Trial"]),
         ("stop", "Recording", ["--controller", "--session", "--capture", "--timeout"], ["--timeout", "120"]),
@@ -193,14 +195,14 @@ internal static class HelpFixture
                 or "--root" or "--limit" or "--search" or "--since" or "--until" or "--state" or "--availability"
                 or "--mode" or "--preset" or "--has-phases" or "--checkpoint" or "--path" or "--phase"
                 or "--session-name" or "--name" or "--scenario" or "--checkpoint-interval" or "--checkpoint-limit"
-                or "--label" or "--category" or "--note"
+                or "--label" or "--category" or "--note" or "--duration"
                 || name == "captures" && option == "--annotated";
-            Check(!definition.GetProperty("required").GetBoolean() &&
+            Check(definition.GetProperty("required").GetBoolean() == (name == "run" && option == "--duration") &&
                 definition.GetProperty("positional").GetBoolean() == (option == "command") &&
                 !string.IsNullOrWhiteSpace(definition.GetProperty("description").GetString()) &&
                 (takesValue ? !string.IsNullOrWhiteSpace(definition.GetProperty("value").GetString())
                     : definition.GetProperty("value").ValueKind == JsonValueKind.Null),
-                $"Help omitted the optional parameter contract for {name} {option}.");
+                $"Help omitted the parameter contract for {name} {option}.");
         }
         if (name == "wait")
         {
@@ -237,6 +239,14 @@ internal static class HelpFixture
             (["mark", "--note", "Log `/var/log/game`"], null),
             (["stop", "--finish"], null),
             (["export", "--format", "zip"], null),
+            (["run"], null),
+            (["run", "--duration", "0"], null),
+            (["run", "--duration", "-1"], null),
+            (["run", "--duration", "0.5"], null),
+            (["run", "--duration", "2m"], null),
+            (["run", "--duration", "9223372036854775808"], null),
+            (["run", "--duration", "1", "--mode", "continuous"], null),
+            (["run", "--duration", "1", "--mode", "freeze-on-hitch"], null),
             (["export", "--path", "saved"], null),
             (["export", "--capture", "previous"], null),
             (["freeze", "--yes"], null),
