@@ -1,0 +1,219 @@
+{
+  "schema_version": "1.0",
+  "command": "run",
+  "outcome": "failed",
+  "exit_code": 9,
+  "reason_code": "user_interrupted",
+  "message": "Interrupted by the user.",
+  "guidance": null,
+  "recovery_required": false,
+  "warnings": [
+    {
+      "code": "measurement_limited",
+      "source": "recorder",
+      "message": "Some optional measurements are unavailable or unverified.",
+      "guidance": "Check the provider details before interpreting measurements.",
+      "details": {}
+    }
+  ],
+  "errors": [
+    {
+      "code": "user_interrupted",
+      "source": "cli",
+      "message": "Interrupted by the user.",
+      "guidance": null,
+      "details": {
+        "native": {
+          "platform": "windows",
+          "domain": "windows_console_event",
+          "code": 0,
+          "name": "CTRL_C_EVENT",
+          "process": "sounding_cli"
+        }
+      }
+    }
+  ],
+  "result": {
+    "mode": "continuous",
+    "preset": "baseline",
+    "requested_duration_seconds": 60,
+    "actual_duration_seconds": 3.1837916,
+    "overshoot_seconds": 0,
+    "publication": "published",
+    "validation": {
+      "classification": "Valid",
+      "strict": false,
+      "session_ref": "S0001",
+      "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+      "capture_ref": "S0001-C0002",
+      "capture_guid": "f70ed8bf-f9b3-482d-8ac3-07fb740bd756",
+      "checkpoint": null,
+      "cutoff_ticks": 1834772808,
+      "schema": "2.0",
+      "source": "zip",
+      "checks": [
+        {
+          "check": "identity",
+          "status": "PASS",
+          "message": "Manifest identity and selected cutoff agree.",
+          "guidance": null
+        },
+        {
+          "check": "schema",
+          "status": "PASS",
+          "message": "Recognized recording schema 2.0.",
+          "guidance": null
+        },
+        {
+          "check": "measurements",
+          "status": "PASS",
+          "message": "Required tables, sample counts, missing values, timelines, and phase relationships agree.",
+          "guidance": null
+        },
+        {
+          "check": "checksums",
+          "status": "PASS",
+          "message": "Required SHA-256 checks passed.",
+          "guidance": null
+        },
+        {
+          "check": "statistics",
+          "status": "PASS",
+          "message": "Recomputed available retained statistics and compared applicable original observations.",
+          "guidance": null
+        },
+        {
+          "check": "coverage",
+          "status": "INFO",
+          "message": "Coverage is limited. Retained history and gaps are accounted for separately.",
+          "guidance": null
+        },
+        {
+          "check": "annotations",
+          "status": "SKIP",
+          "message": "No applicable annotation file for this selection.",
+          "guidance": null
+        }
+      ]
+    },
+    "checksums_verified": true,
+    "released": true,
+    "idle_confirmed": true,
+    "start_ticks": 1802934892,
+    "frequency_hz": 10000000,
+    "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+    "scenario": "01 Red Sea Breakout - NATO (1988)",
+    "controller_name": "default",
+    "checkpoint_interval": null,
+    "checkpoint_limit": null,
+    "completed_checkpoints": 0,
+    "cutoff_ticks": 1834772808,
+    "run_cutoff_reason": "user_interrupted",
+    "failed_checkpoints": 0,
+    "skipped_checkpoints": 0,
+    "last_checkpoint_error": null,
+    "destination": "Sounding/Captures/S0001_20261217-094824/S0001-C0002_partial.zip",
+    "format": "zip",
+    "checksums_generated": true,
+    "annotation_error": null,
+    "unsaved_annotations": false,
+    "total_frames": 190,
+    "hitches": 0,
+    "measurements": {
+      "observed_frames": 190,
+      "retained_frames": 190,
+      "fps": 59.98878272909053,
+      "average_ms": 16.669783157894738,
+      "maximum_ms": 16.9938,
+      "p50_ms": 16.6674,
+      "p95_ms": 16.6962,
+      "p99_ms": 16.8591,
+      "percentile_scope": "exact",
+      "samples": 190,
+      "hitches": 0,
+      "hitches_per_minute": 0,
+      "observed_ticks": 31672588,
+      "gap_ticks": 165328,
+      "coverage": 0.9948071978077961,
+      "discontinuities": 1,
+      "above30": 0,
+      "above60": 111,
+      "above120": 190,
+      "percent30": 0,
+      "percent60": 58.421052631578945,
+      "percent120": 100
+    },
+    "recording_availability": "validated",
+    "interrupted": true,
+    "target": {
+      "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+      "session_ref": "S0001",
+      "session_name": null,
+      "capture_guid": "f70ed8bf-f9b3-482d-8ac3-07fb740bd756",
+      "capture_ref": "S0001-C0002",
+      "capture_name": "partial"
+    },
+    "recorder": {
+      "recorder_state": "idle",
+      "state_revision": 10,
+      "observed_at": "2026-12-17T09:50:44.8101108-06:00",
+      "source": "live_response",
+      "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+      "session_ref": "S0001",
+      "session_name": null,
+      "capture_guid": null,
+      "capture_ref": null,
+      "capture_name": null
+    },
+    "requests": [
+      {
+        "command": "start",
+        "request_guid": "ad6b1f27-4349-4065-84e8-8722b43095e3",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 10,
+        "capture_guid": null
+      },
+      {
+        "command": "status",
+        "request_guid": "d692b06f-7655-40bc-b78b-afb7f6fb8111",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 11,
+        "capture_guid": null
+      },
+      {
+        "command": "stop",
+        "request_guid": "c1773d06-2f37-461e-84cc-e0accb94b2c2",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 12,
+        "capture_guid": "f70ed8bf-f9b3-482d-8ac3-07fb740bd756"
+      },
+      {
+        "command": "status",
+        "request_guid": "15892023-d6f8-4399-862d-ee63495b728f",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 13,
+        "capture_guid": null
+      },
+      {
+        "command": "finish",
+        "request_guid": "fb052387-2ed1-4e22-9f29-bdfb70768f2b",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 14,
+        "capture_guid": "f70ed8bf-f9b3-482d-8ac3-07fb740bd756"
+      },
+      {
+        "command": "status",
+        "request_guid": "37c22521-0e8b-48f1-9ea1-707590929fc8",
+        "session_guid": "b692e959-dee5-42e8-82ee-f6f9a55beaaa",
+        "controller_guid": "b0b8d52e-c564-41ca-b45b-8e532b7fab77",
+        "sequence": 15,
+        "capture_guid": null
+      }
+    ]
+  }
+}

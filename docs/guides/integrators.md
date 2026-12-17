@@ -584,7 +584,7 @@ During submission only, a matching completed operation with a missing acknowledg
 
 ## Discover installed commands
 
-[Build the CLI](../building.md#build-and-test-the-standalone-cli) and run `sounding-cli help --json` without Steam, a game installation, or a controller. Check the process status and parse stdout as a single UTF-8 document. In [schema 1.0](../design/wire-format.md#92--common-cli-json-structure), `result.version` is the product version and `result.commands` describes the registered commands. The development build lists 19 commands. Run remains planned. The following Python example works with a published executable on PATH.
+[Build the CLI](../building.md#build-and-test-the-standalone-cli) and run `sounding-cli help --json` without Steam, a game installation, or a controller. Check the process status and parse stdout as a single UTF-8 document. In [schema 1.0](../design/wire-format.md#92--common-cli-json-structure), `result.version` is the product version and `result.commands` describes the registered commands. The development build lists 20 commands. The following Python example works with a published executable on PATH.
 
 ```python
 import json
@@ -671,7 +671,7 @@ For pending mutations, use the same [persistent controller](#recover-a-persisten
 
 | Goal | Start with |
 |---|---|
-| Run a benchmark from a shell, Python, or CI agent | Use [Help](#discover-installed-commands) to discover support. Use [separate commands](#bracket-a-workload-yourself) for a workload you control. Timed Run is planned. |
+| Run a benchmark from a shell, Python, or CI agent | Use [Help](#discover-installed-commands) to discover support. Use [separate commands](#bracket-a-workload-yourself) for a workload you control. Use [Run](#one-timed-recording) for a fixed duration. |
 | Build a .NET orchestrator | Use [Sounding.Client](#read-a-session-from-net) for discovery, snapshots, and live queries. Use a [persistent controller](#recover-a-persistent-request) to check an unresolved request without submitting the mutation again. [Library delivery](../design/client-tasks.md#153--task-222j--package-document-and-verify-the-client-library-and-cli) |
 | Read data in a spreadsheet, dashboard, or trace viewer | Validate a saved item, then import the manifest and applicable CSVs. Reading offline requires no control of a running game. |
 | Implement another transport client | Follow the [filesystem protocol](../design/external-control.md) and [file contracts](../design/wire-format.md). Preserve controller state across process restarts. |
@@ -680,7 +680,7 @@ The player continues to render. Automation controls recording. Arrange the game 
 
 ## Prepare a machine
 
-For a development build, [publish the native executable](../building.md#build-and-test-the-standalone-cli). The combined package and timed Run are [planned](../design/client-tasks.md).
+For a development build, [publish the native executable](../building.md#build-and-test-the-standalone-cli). The combined package is [planned](../design/client-tasks.md).
 
 1. When the combined package ships, take `CLI/Windows/sounding-cli.exe` or `CLI/Linux/sounding-cli` from the complete mod. Run it in place or copy the executable alone to a directory on PATH. Check execute permission on Linux. Replace that copy when updating. No separate game assemblies are needed beside the tool.
 2. Use the actual installation in the Steam library. On Linux, run the native client against the installation used by Proton. Check exact path casing. A Wine drive letter cannot identify a shared directory.
@@ -689,7 +689,11 @@ For a development build, [publish the native executable](../building.md#build-an
 
 ## One timed recording
 
-**Planned for [#112](https://github.com/SEARATS/Sounding/issues/112).** This Python example assumes a repeatable workload is already active. It records one minute with periodic checkpoints. Run owns the recorder-clock cutoff, publication, validation, and conditional release. The caller never issues an unconditional Finish in a cleanup block.
+Use `sounding-cli run --duration 300` for five minutes. Supply positive whole seconds, starting at one. Run uses continuous mode. Omit `--mode` even for continuous recording. For a hitch trigger, use `start --mode freeze-on-hitch`. Run shares the session name, capture name, scenario, preset, and checkpoint rules with Start. Checkpoints default to off. Choose an interval of at least 30 seconds and an optional limit of 1 to 480 (default 30). Use `--verbose` for progress on stderr and `--json` for one result on stdout.
+
+The in-game monotonic clock starts when sampling succeeds. Simulation speed, mission rewinds, and acknowledgement delays leave the deadline unchanged. Pauses and loading count. A late update can extend the actual duration. Compare `result.actual_duration_seconds` and `overshoot_seconds` with `measurements.observed_ticks`, `gap_ticks`, and `frequency_hz`. A communication timeout applies per response, normally 30 seconds or 120 for publication. It never shortens the recording.
+
+This Python example assumes a repeatable workload is already active. The game schedules cutoff. The client verifies Frozen, publishes, validates the returned ZIP or directory and its SHA-256 checksums, and confirms release and Idle. Avoid an unconditional Finish in a cleanup block.
 
 ```python
 import json
@@ -723,6 +727,20 @@ print(capture, run["warnings"])
 report = invoke("inspect", "--capture", capture)
 print(report["result"])
 ```
+
+Compare the [successful Run](examples/run.json) and [interrupted Run](examples/run-interrupted.json) results. The original recording stays identified by `target` after `recorder` returns to Idle. Valid and Valid with warnings allow Finish when the same owner still holds the recording and there are no unsaved edits. Check the warnings and coverage even on success.
+
+Both examples come from Sounding 0.2.26.2 on Windows with Red Sea Breakout paused. The first command recorded 35.008997 seconds and completed one checkpoint. The second received Ctrl+C after sampling began and saved 3.1837916 seconds. Both ZIPs passed validation. Only the first command completed its requested duration.
+
+```console
+sounding-cli run --duration 35 --name Transit --checkpoint-interval 30 --checkpoint-limit 1 --timeout 10 --verbose --json
+sounding-cli run --duration 60 --name partial --verbose --json
+```
+
+- Ctrl+C during sampling requests Stop and an early save. Check publication, validation, checksums, and release separately. A partial success returns 9. Disk full takes precedence with 16. An unresolved operation returns 7, or 6 when confirmed active. Check `interrupted` and the original diagnostics in each case.
+- Use `recover` with the same controller for a missing acknowledgement, including Finish. Recovery resolves one request. Check live state before continuing. Never launch a replacement Run to recover an earlier one.
+- After a forced client exit, wait for the same owned capture to freeze. A timer cannot publish or release it. Use [explicit Export and validation](#freeze-and-export-separately), then Finish when eligible. Retry a confirmed failed publication explicitly. Preserve damaged files, unsaved edits, and Frozen ownership on failure. Leave manual control with the person who took over.
+- A confirmed game exit during recording returns 17. Loss of contact alone leaves the result unknown (7). Inspect the reported checkpoints for that capture. A forcibly terminated client may leave only an operating system status.
 
 Save the full responses, diagnostics, native status, and workload metadata with your run. Use the target GUID even after release clears the current recorder identity. If a client dies, a game-side cutoff can still occur. Recover the outcome before changing the recording. A handled interruption can leave a valid shorter recording and exit with code 9. Reject that run from fixed-duration comparisons.
 
