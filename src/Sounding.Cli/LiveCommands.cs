@@ -34,6 +34,7 @@ internal sealed class LiveCommands
         return [
             Help.Definition,
             .. DiagnosticCommands.Create(live.discover, Live),
+            .. RecordingCommands.Create(live.discover),
             new("status", "Inspection", "Show recorder state and current ownership.", [Live], [], observer,
                 ["sounding-cli status", "sounding-cli status --live --json"], [], ["capabilities", "wait"], live.InspectAsync),
             new("capabilities", "Inspection", "Report build features and measurement evidence.", [Live], [], observer,

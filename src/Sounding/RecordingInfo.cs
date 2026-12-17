@@ -1,3 +1,10 @@
+// Sounding · Recording metadata
+//
+// Purpose
+//   Associate runtime context with the original recording.
+// Responsibilities
+//   Map environment and configuration evidence, and check consistency on reopen.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -41,6 +48,7 @@ namespace Sounding
             Details = Array.Empty<EventDetail>();
         }
 
+#if !SOUNDING_READER
         internal RecordingInfo(FrozenCapture data)
         {
             Mode = data.Mode.WireName();
@@ -64,6 +72,7 @@ namespace Sounding
             Details = details.ToArray();
         }
 
+#endif
         internal void Validate(CaptureReader capture)
         {
             var manifest = capture.Manifest;

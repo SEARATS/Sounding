@@ -1,3 +1,10 @@
+// Sounding · Investigation phase table
+//
+// Purpose
+//   Preserve the recorded hierarchy through a saved cutoff.
+// Responsibilities
+//   Encode and verify phase boundaries, scope statistics, and completion.
+
 using System;
 using System.Globalization;
 using System.Text;
@@ -34,6 +41,7 @@ namespace Sounding
             return header.ToString();
         }
 
+#if !SOUNDING_READER
         internal static void Write(CaptureTables.Row row, PhaseSnapshot snapshot, long frequency)
         {
             long captureStart = unchecked(snapshot.CutoffTicks - (long)snapshot.Capture.ElapsedTicks);
@@ -135,5 +143,7 @@ namespace Sounding
                 row.Optional(memory.NetChange);
             }
         }
+#endif
+
     }
 }

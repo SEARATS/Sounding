@@ -243,3 +243,17 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | Windows x64 CLI | `e16d57a007795c2646da803bd21570d2a89dd8bfab67000796030d0d8e1791cd` |
 | Linux x64 CLI | `9182db1ceed4048497da81b28fa5dbc570deb66b06cf3657cd68b1cdfa2211d9` |
 | Sounding.dll | `188ee63ad290e92cf780b057d94de188b72671df2b6361893371165da96c3e62` |
+
+## Installation diagnostics and version reporting
+
+[Task #108](https://github.com/SEARATS/Sounding/issues/108) · [PR #160 and evidence](https://github.com/SEARATS/Sounding/pull/160) · [114c0d5](https://github.com/SEARATS/Sounding/commit/114c0d5661d7a6c943578c295cd8463d001e268a) · Build `0.2.22.3`
+
+- Windows 11 Pro used the default Steam library. Ubuntu 26.04.1 LTS used a registered custom library with spaces, the native CLI, and GE-Proton11-16-x86_64. Both ran Sea Power 0.9.3-261116 x64, Unity 6000.0.85f2, BepInEx 5.4.23.2, HarmonyX 2.9.0.0, and Keel 0.9.0. Game scripts SHA-256 was `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`.
+- Version distinguished client-only and installed evidence. Doctor used the selected library’s Keel. Default checks preserved the session. Two live responses advanced the sequence from 1 to 3 with the recorder idle. All 49 recorder checks, eight client groups per OS, and both standalone suites passed. Diagnostics covered malformed handshakes, owner and pending state, blocked requests, storage, and numbering without reserving an ID or attempting repairs.
+- The committed rebuild matched both native executables and the package. Settings, libraries, and original files were restored on both rigs. No game pacing measurement.
+
+| Artifact | SHA-256 |
+|---|---|
+| Sounding.dll | `8b8fe071a230c95076fcd95ff868f0aaf24e9a8adb479f5de7c57c7b303c64de` |
+| Windows x64 CLI | `d8724001d55aaaf0b66ab4b9d6230c6e7850525682fbe32e69e341c4593fd48a` |
+| Linux x64 CLI | `f80b126a89da1b53e8813b2b8214922aff7aa446601eb0a3455468906f79b6ac` |

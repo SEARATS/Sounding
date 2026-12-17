@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0",
+  "command": "validate",
+  "outcome": "succeeded",
+  "exit_code": 0,
+  "reason_code": null,
+  "message": "Valid",
+  "guidance": null,
+  "recovery_required": false,
+  "warnings": [],
+  "errors": [],
+  "result": {
+    "classification": "Valid",
+    "strict": true,
+    "session_ref": "S0001",
+    "session_guid": "88384faf-9817-4e50-acf7-d362f6c3212a",
+    "capture_ref": "S0001-C0001",
+    "capture_guid": "9fc22498-0e9c-489b-b74a-50718e127ce4",
+    "checkpoint": null,
+    "cutoff_ticks": 614887713,
+    "schema": "2.0",
+    "source": "zip",
+    "checks": [
+      {
+        "check": "identity",
+        "status": "PASS",
+        "message": "Manifest identity and selected cutoff agree.",
+        "guidance": null
+      },
+      {
+        "check": "schema",
+        "status": "PASS",
+        "message": "Recognized recording schema 2.0.",
+        "guidance": null
+      },
+      {
+        "check": "measurements",
+        "status": "PASS",
+        "message": "Required tables, sample counts, missing values, timelines, and phase relationships agree.",
+        "guidance": null
+      },
+      {
+        "check": "checksums",
+        "status": "PASS",
+        "message": "Required SHA-256 checks passed.",
+        "guidance": null
+      },
+      {
+        "check": "statistics",
+        "status": "PASS",
+        "message": "Recomputed available retained statistics and compared applicable original observations.",
+        "guidance": null
+      },
+      {
+        "check": "coverage",
+        "status": "INFO",
+        "message": "Coverage is limited. Retained history and gaps are accounted for separately.",
+        "guidance": null
+      },
+      {
+        "check": "annotations",
+        "status": "SKIP",
+        "message": "No applicable annotation file for this selection.",
+        "guidance": null
+      }
+    ]
+  }
+}
