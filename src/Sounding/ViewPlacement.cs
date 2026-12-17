@@ -1,3 +1,10 @@
+// Sounding · Window transfer and placement
+//
+// Purpose
+//   Keep in-game layout preferences usable across host sizes and transfers.
+// Responsibilities
+//   Bound transfer waiting, migrate preview defaults, and clamp positions without rewriting preferences.
+
 using System;
 using BepInEx.Configuration;
 
@@ -8,6 +15,7 @@ namespace Sounding
     internal struct WindowTransfer
     {
         private bool waited;
+        /// <summary>Allows one refresh for a visible transfer unless immediate recovery was requested.</summary>
         internal bool Wait(bool visible, bool recover)
         {
             if (!visible || recover || waited) return false;
@@ -25,6 +33,7 @@ namespace Sounding
         private readonly ConfigEntry<float> x, y;
         private readonly float defaultX, defaultY;
 
+        /// <summary>Binds the view's layout entries and migrates the previous compact-view defaults.</summary>
         internal ViewPlacement(ConfigFile config, CaptureView view)
         {
             (defaultX, defaultY) = view switch
@@ -44,6 +53,7 @@ namespace Sounding
                 Reset();
         }
 
+        /// <summary>Resolves the right anchor and clamps in host units without updating stored preferences.</summary>
         internal (float X, float Y) Resolve(float hostWidth, float hostHeight, float width, float height)
         {
             float left = x.Value == Right ? hostWidth - width - Inset : x.Value;
@@ -51,12 +61,14 @@ namespace Sounding
                     Math.Max(0, Math.Min(y.Value, hostHeight - height)));
         }
 
+        /// <summary>Persists a completed move as nonnegative in-game coordinates.</summary>
         internal void Save(float left, float top)
         {
             x.Value = Math.Max(0, left);
             y.Value = Math.Max(0, top);
         }
 
+        /// <summary>Restores this view's default coordinates, including any right-edge preference.</summary>
         internal void Reset()
         {
             x.Value = defaultX;

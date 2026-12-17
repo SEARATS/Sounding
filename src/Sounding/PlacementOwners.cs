@@ -1,3 +1,10 @@
+// Sounding · Desktop and placement ownership
+//
+// Purpose
+//   Coordinate in-game position preferences with optional UI mods and monitor changes.
+// Responsibilities
+//   Query the player's desktop and probe each window's placement owner without mandatory mod references.
+
 using System;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -8,8 +15,10 @@ namespace Sounding
     internal static class Desktop
     {
         // The Windows player under Proton also exposes its desktop via user32.
+        /// <summary>Reads a Windows desktop metric through the player's user32 interface.</summary>
         [DllImport("user32.dll")]
         private static extern int GetSystemMetrics(int metric);
+        /// <summary>Returns the visible monitor count or zero when the desktop entry point is unavailable.</summary>
         internal static int MonitorCount()
         {
             const int monitorCount = 80; // SM_CMONITORS
@@ -29,6 +38,7 @@ namespace Sounding
         private readonly MethodInfo? match, pattern;
         internal bool PopOut { get; }
 
+        /// <summary>Discovers optional placement APIs once for this window adapter.</summary>
         internal PlacementOwners()
         {
             foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -51,6 +61,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Checks whether AGI or active Pop-Out memory recognizes this particular game window.</summary>
         internal bool Manages(Window window)
         {
             try

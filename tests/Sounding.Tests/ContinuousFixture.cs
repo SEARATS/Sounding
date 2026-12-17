@@ -1,9 +1,17 @@
+// Sounding · Continuous recording tests
+//
+// Purpose
+//   Catch unintended freezes and intervals that span changes in mission timing.
+// Responsibilities
+//   Replay long recordings, context rollover, fallback observations, and mission clock gaps.
+
 using Sounding;
 using UnityEngine.SceneManagement;
 using static WriterFixture;
 
 internal static class ContinuousFixture
 {
+    /// <summary>Checks continuous sampling and compares scenario transitions in both recording modes.</summary>
     internal static void Run()
     {
         Intervals();
@@ -14,6 +22,7 @@ internal static class ContinuousFixture
         Console.WriteLine("PASS continuous recording, independent retention, scenario transitions, and mission boundaries");
     }
 
+    /// <summary>Exercises frame accounting, hitches, and bounded retention during continuous recording.</summary>
     private static void Intervals()
     {
         const long frequency = 1_000_000;
@@ -99,6 +108,7 @@ internal static class ContinuousFixture
             $"overwrites, 3 bookmark overwrites, and {bytes} managed bytes during continuous rollover.");
     }
 
+    /// <summary>Checks unavailable or unsafe scenario details against the fallback display and recorded evidence.</summary>
     private static void Fallbacks()
     {
         foreach (var (kind, expected) in new[]
@@ -140,6 +150,7 @@ internal static class ContinuousFixture
             session.History.Transitions == 0, "Unavailable detection prevented recording or invented a transition.");
     }
 
+    /// <summary>Exercises confirmed changes and marker rollover without losing the initial or most recent context.</summary>
     private static void Transitions(RecordingMode mode)
     {
         long now = 0;
@@ -221,9 +232,11 @@ internal static class ContinuousFixture
     {
         public static double missionElapsedTime { get; set; }
         public static float TimeCompression { get; set; }
+        /// <summary>Models a paused mission as zero requested compression.</summary>
         public static bool IsPaused() => TimeCompression == 0;
     }
 
+    /// <summary>Checks pausing, scene changes, rewinds, and recovery without timing across gaps.</summary>
     private static void MissionChanges()
     {
         bool previous = SceneManager.InMission;

@@ -1,3 +1,10 @@
+// Sounding · Retail counter adapters
+//
+// Purpose
+//   Translate available Unity and process counters into typed observations for one capture.
+// Responsibilities
+//   Verify units and representation at attachment, drain fresh values, and isolate unavailable sources.
+
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -10,6 +17,7 @@ namespace Sounding
 {
     internal static class RetailCounters
     {
+        /// <summary>Binds supported providers once per arm and registers native handles for capture cleanup.</summary>
         internal static CounterSet Attach(CaptureSampling sampling)
         {
             var counters = new CounterSet();
@@ -86,17 +94,20 @@ namespace Sounding
             private readonly List<ProfilerRecorderSample> latest = new List<ProfilerRecorderSample>(1);
             private readonly bool floatingTiming;
 
+            /// <summary>Retains only the latest Unity sample and remembers how to read fractional timing values.</summary>
             internal Recorder(ProfilerRecorderHandle handle, bool floatingTiming)
             {
                 this.floatingTiming = floatingTiming;
                 recorder = new ProfilerRecorder(handle, 1, ProfilerRecorderOptions.WrapAroundWhenCapacityReached);
             }
 
+            /// <summary>Rejects an invalid handle before starting collection.</summary>
             internal void Start()
             {
                 if (!recorder.Valid) throw new InvalidOperationException();
                 recorder.Start();
             }
+            /// <summary>Drains one fresh observation, restarts a stopped recorder, and rounds valid timings to nanoseconds.</summary>
             internal CounterValue Read()
             {
                 // Drain only fresh samples. Reset() alone stops the recorder.
@@ -111,6 +122,7 @@ namespace Sounding
                     return CounterValue.Absent(Missing.Sentinel);
                 return new CounterValue((long)Math.Round(ns, MidpointRounding.AwayFromZero));
             }
+            /// <summary>Releases the underlying recorder if its handle remains valid.</summary>
             public void Dispose()
             {
                 if (recorder.Valid) recorder.Dispose();
@@ -128,13 +140,17 @@ namespace Sounding
                 Pagefile, PeakPagefile, PrivateUsage;
         }
 
+        /// <summary>Looks up a loaded Windows module without acquiring a reference.</summary>
         [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", CharSet = CharSet.Unicode, ExactSpelling = true)]
         private static extern IntPtr GetModuleHandle(string name);
+        /// <summary>Checks an export by name without calling the returned address.</summary>
         [DllImport("kernel32.dll", ExactSpelling = true)]
         private static extern IntPtr GetProcAddress(IntPtr module, string name);
+        /// <summary>Requests the process memory counters using the supplied structure size in bytes.</summary>
         [DllImport("psapi.dll")]
         private static extern bool GetProcessMemoryInfo(IntPtr process, ref MemoryInfo info, uint size);
 
+        /// <summary>Leaves process metrics unverified unless the 64-bit Windows probe succeeds without a Wine export.</summary>
         internal static void Bind(CounterSet counters)
         {
             counters.Disable(Metric.PrivateBytes, Missing.UnverifiedPlatform);
@@ -156,6 +172,7 @@ namespace Sounding
             catch (Exception) { /* Unconfirmed platform. Do not publish Windows semantics. */ }
         }
 
+        /// <summary>Reads private committed bytes or the resident working set and propagates probe failure.</summary>
         private static CounterValue Read(bool committed)
         {
             var info = new MemoryInfo { Size = (uint)Marshal.SizeOf<MemoryInfo>() };

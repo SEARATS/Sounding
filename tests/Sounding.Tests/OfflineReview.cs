@@ -1,3 +1,10 @@
+// Sounding · Offline review harness
+//
+// Purpose
+//   Replay the panel's phase and frame navigation against verified files without starting Sea Power.
+// Responsibilities
+//   Decode one cutoff, apply scripted selections, and report unavailable actions explicitly.
+
 using Sounding;
 using System.Text.Json;
 
@@ -5,6 +12,10 @@ using System.Text.Json;
 // Selection of a numbered checkpoint never borrows frames from a later final.
 internal static class OfflineReview
 {
+    /// <summary>Opens one verified review source, keeping checkpoint navigation independent of any later final.</summary>
+    /// <param name="recovery">The selected recovery result with checkpoint or final evidence.</param>
+    /// <returns>A fresh review with retained frames only for a final recording.</returns>
+    /// <exception cref="InvalidDataException">Neither source is available.</exception>
     internal static PhaseReview Open(RecordingRecovery recovery)
     {
         var review = new PhaseReview();
@@ -36,6 +47,7 @@ internal static class OfflineReview
         return review;
     }
 
+    /// <summary>Reconstructs whole-capture timing and provider summaries from the selected manifest.</summary>
     private static ScopeStatistics Totals(JsonElement root)
     {
         long Count(string key) => root.GetProperty(key).GetInt64();
@@ -70,6 +82,11 @@ internal static class OfflineReview
         return new ScopeStatistics(totals, Duration("frequency_hz"), totals.Frames.Ticks + gap, gap, Count("segment_count"), ranks, n);
     }
 
+    /// <summary>Prints the selected review after applying the supplied actions in order.</summary>
+    /// <param name="path">Recording or checkpoint path accepted by the recovery reader.</param>
+    /// <param name="actions">Ordered phase IDs, bookmark IDs, navigation commands, view choices, or FPS budgets.</param>
+    /// <returns>Zero on success or two for an unavailable action or target.</returns>
+    /// <remarks>Writes warnings to standard error. Open and parse failures propagate to the fixture runner.</remarks>
     internal static int Show(string path, string[] actions)
     {
         var recovery = RecordingRecovery.Open(path);

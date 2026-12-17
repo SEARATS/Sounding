@@ -1,3 +1,10 @@
+// Sounding · Investigation input
+//
+// Purpose
+//   Keep manual shortcuts and editable descriptions consistent with recorder ownership.
+// Responsibilities
+//   Consume key edges, retain prepared text, and submit validated bookmarks and phase boundaries.
+
 using System;
 using System.Globalization;
 
@@ -9,6 +16,7 @@ namespace Sounding
 
         // A blocked edge is consumed too. Refocusing, ending a text edit, or
         // releasing one of two conflicting keys cannot synthesize another press.
+        /// <summary>Accepts one focused, unambiguous edge outside text entry and latches even a rejected chord.</summary>
         internal bool Press(ViewCommand command, bool conflict, bool focused, bool editing)
         {
             bool down = conflict || command != ViewCommand.None;
@@ -17,6 +25,7 @@ namespace Sounding
             return pressed;
         }
 
+        /// <summary>Normalizes a single phase key and excludes the fixed Mark, Stop, and Discard letters.</summary>
         internal static char? Binding(string value)
         {
             if (value.Length != 1) return null;
@@ -40,6 +49,7 @@ namespace Sounding
         private bool wasExternal;
         private bool initialized;
 
+        /// <summary>Reloads descriptions when the capture or owner changes and clears phase inputs on replacement.</summary>
         internal void SyncDescriptions(CaptureSession session)
         {
             var id = Identity(session);
@@ -54,6 +64,7 @@ namespace Sounding
             Scenario = session.Scenario ?? "";
         }
 
+        /// <summary>Routes a current, editable field to prepared phase text or the recorder description.</summary>
         internal void Edit(CaptureSession session, Guid target, string field, string value)
         {
             if (target != Identity(session) || !session.MayDescribe || Confirmation != ViewCommand.None) return;
@@ -72,11 +83,13 @@ namespace Sounding
             session.Describe(target, SessionText, CaptureText, Scenario);
         }
 
+        /// <summary>Uses prepared text for a manual shortcut when no confirmation owns input.</summary>
         internal void Shortcut(ViewCommand command, CaptureSession session)
         {
             if (Confirmation == ViewCommand.None) Investigate(command, session, true, null);
         }
 
+        /// <summary>Validates prepared input and uses the painted End target when supplied.</summary>
         private void Investigate(ViewCommand command, CaptureSession session, bool keyboard, string? pinnedEnd)
         {
             if (session.External || !session.IsSampling || !(session.CaptureId is Guid id)) return;

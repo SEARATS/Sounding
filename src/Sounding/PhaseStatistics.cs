@@ -1,3 +1,10 @@
+// Sounding · Phase statistics
+//
+// Purpose
+//   Measure pacing and memory independently for the capture and each phase scope.
+// Responsibilities
+//   Accumulate positive intervals, count unavailable samples, and preserve comparable endpoints.
+
 using System;
 
 namespace Sounding
@@ -9,6 +16,7 @@ namespace Sounding
         internal long Valid, Hitches, Above30, Above60, Above120;
         internal ulong Ticks, Minimum, Maximum;
 
+        /// <summary>Adds a positive frame duration in ticks and counts strict overruns at each budget.</summary>
         internal void Add(ulong duration, ulong frequency, bool hitch)
         {
             if (Valid++ == 0 || duration < Minimum) Minimum = duration;
@@ -20,6 +28,7 @@ namespace Sounding
             if (duration > frequency / 120) Above120++;
         }
 
+        /// <summary>Combines frame counts, ticks, and extrema without treating an empty scope as a zero-duration frame.</summary>
         internal void Include(in FrameTotals other)
         {
             if (other.Valid == 0) return;
@@ -50,9 +59,12 @@ namespace Sounding
         internal long? MinimumAt => Valid == 0 ? (long?)null : minimumAt;
         internal long? MaximumAt => Valid == 0 ? (long?)null : maximumAt;
         internal double? Coverage => Valid + Unavailable == 0 ? (double?)null : (double)Valid / (Valid + Unavailable);
+        // A positive child interval interrupts an exclusive run even within a single segment.
+        // Only comparable endpoints yield a net change.
         internal long? NetChange => Valid >= 2 && firstSegment == lastSegment && firstRun == lastRun
             ? last - first : (long?)null;
 
+        /// <summary>Restores recorded endpoints and preserves whether the stored samples permit a delta.</summary>
         internal static MemoryStatistics FromStored(long valid, long unavailable,
             long first, long firstAt, long last, long lastAt, long min, long minAt, long max, long maxAt,
             bool continuous) => new MemoryStatistics
@@ -63,6 +75,7 @@ namespace Sounding
             lastRun = continuous ? 0 : 1
         };
 
+        /// <summary>Counts absent observations separately and retains the first tick of tied extrema.</summary>
         internal void Observe(long ticks, long segment, int run, CounterValue sample)
         {
             if (!(sample.Value is long value))
@@ -82,6 +95,7 @@ namespace Sounding
 
         // Restore continuity when including the child intervals. Preserve the
         // first occurrence of tied extrema regardless of the reduction order.
+        /// <summary>Compares timestamps to recover inclusive endpoints and extrema regardless of merge order.</summary>
         internal void Include(in MemoryStatistics other)
         {
             firstRun = lastRun = 0;
@@ -118,6 +132,7 @@ namespace Sounding
         internal FrameTotals Frames;
         internal readonly MemoryStatistics[] Memory = new MemoryStatistics[Metric.WorkingSet - Metric.GcUsed + 1];
 
+        /// <summary>Applies one timestamp, segment, and run to each memory and collection metric.</summary>
         internal void Observe(long ticks, long segment, int run, in MemoryCounters values)
         {
             Memory[Metric.GcUsed - Metric.GcUsed].Observe(ticks, segment, run, values.GcUsed);
@@ -131,12 +146,14 @@ namespace Sounding
             Memory[Metric.WorkingSet - Metric.GcUsed].Observe(ticks, segment, run, values.WorkingSet);
         }
 
+        /// <summary>Folds the child's frame and memory evidence into the receiving scope.</summary>
         internal void Include(PhaseTotals child)
         {
             Frames.Include(child.Frames);
             for (int i = 0; i < Memory.Length; i++) Memory[i].Include(child.Memory[i]);
         }
 
+        /// <summary>Copies the metric array so snapshot reductions cannot change live counters.</summary>
         internal PhaseTotals Copy()
         {
             var copy = new PhaseTotals { Frames = Frames };
@@ -151,6 +168,7 @@ namespace Sounding
         internal readonly bool Complete;
         internal readonly ulong? Median, P95, P99;
 
+        /// <summary>Retains the rank values in ticks with their actual sample size and coverage flag.</summary>
         internal FramePercentiles(int count, bool complete, ulong median, ulong p95, ulong p99)
         {
             Count = count;
@@ -164,6 +182,7 @@ namespace Sounding
     internal readonly struct ScopeStatistics
     {
         private readonly PhaseTotals totals;
+        /// <summary>Returns independent accumulators for validation or further reduction.</summary>
         internal PhaseTotals CopyTotals() => totals.Copy();
         internal readonly long RetainedFrames;
         private readonly ulong frequency;
@@ -178,6 +197,8 @@ namespace Sounding
         internal ulong ObservedTicks => totals.Frames.Ticks;
         internal ulong? Minimum => Frames == 0 ? (ulong?)null : totals.Frames.Minimum;
         internal ulong? Maximum => Frames == 0 ? (ulong?)null : totals.Frames.Maximum;
+        // Rates use the sum of assigned frame durations. Coverage instead measures
+        // the part of wall time spanned by observations, including partial overlaps.
         internal double? Fps => Frames == 0 ? (double?)null : Frames * (double)frequency / ObservedTicks;
         internal double? MeanTicks => Frames == 0 ? (double?)null : ObservedTicks / (double)Frames;
         internal double? HitchesPerMinute => Frames == 0 ? (double?)null : Hitches * 60d * frequency / ObservedTicks;
@@ -185,8 +206,10 @@ namespace Sounding
         internal double? Percent60 => Frames == 0 ? (double?)null : Above60 * 100d / Frames;
         internal double? Percent120 => Frames == 0 ? (double?)null : Above120 * 100d / Frames;
         internal double? Coverage => ElapsedTicks == 0 ? (double?)null : (ElapsedTicks - GapTicks) / (double)ElapsedTicks;
+        /// <summary>Looks up a memory or collection metric by its offset from the first memory counter.</summary>
         internal MemoryStatistics Memory(Metric metric) => totals.Memory[metric - Metric.GcUsed];
 
+        /// <summary>Associates totals with elapsed time, gaps, segment count, percentile evidence, and raw retention.</summary>
         internal ScopeStatistics(PhaseTotals totals, ulong frequency, ulong elapsed, ulong gaps,
             long segments, FramePercentiles percentiles, long retainedFrames)
         {

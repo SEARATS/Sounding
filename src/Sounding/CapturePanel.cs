@@ -1,3 +1,10 @@
+// Sounding · Capture panel commands
+//
+// Purpose
+//   Keep user decisions tied to the capture and prompt actually displayed.
+// Responsibilities
+//   Refresh shared review state, recheck pending commands, and track asynchronous export results.
+
 using System;
 using System.Threading.Tasks;
 
@@ -31,6 +38,7 @@ namespace Sounding
         private Task<string>? export;
         private Guid exportId;
 
+        /// <summary>Uses the supplied writer for controlled publication tests or the normal recording writer.</summary>
         internal CapturePanel(CaptureWriter? writer = null) => this.writer = writer ?? new CaptureWriter();
         internal bool Placing { get; private set; }
         internal int Budget { get; private set; } = 60;
@@ -42,10 +50,12 @@ namespace Sounding
         internal Guid ConfirmationId { get; private set; }
         private (Guid Session, Guid Capture, CaptureState State, Guid? Controller, long Export, long Edits) confirming;
 
+        /// <summary>Captures the ownership, lifecycle, export, and draft revisions that invalidate a pending decision.</summary>
         private static (Guid, Guid, CaptureState, Guid?, long, long) Context(CaptureSession session) =>
             (session.Id, Identity(session), session.State, session.Controller, session.ExportGeneration,
                 session.Frozen?.Annotations.Version ?? 0);
 
+        /// <summary>Rechecks whether the current owner and recording state allow the proposed confirmation.</summary>
         private static bool Eligible(ViewCommand action, CaptureSession session) => action switch
         {
             ViewCommand.Cancel => !session.External && session.IsSampling,
@@ -56,8 +66,10 @@ namespace Sounding
             _ => false
         };
 
+        /// <summary>Requests explicit confirmation before abandoning a frozen manual capture.</summary>
         internal void RequestDiscard(CaptureSession session) => Prompt(ViewCommand.Discard, session);
 
+        /// <summary>Opens one eligible prompt and assigns a new identity even for a repeated action.</summary>
         private void Prompt(ViewCommand command, CaptureSession session)
         {
             if (Confirmation != ViewCommand.None || !Eligible(command, session)) return;
@@ -68,12 +80,14 @@ namespace Sounding
             ConfirmationId = Guid.NewGuid();
         }
 
+        /// <summary>Invalidates the pending prompt so late clicks cannot confirm it.</summary>
         private void Dismiss()
         {
             Confirmation = ViewCommand.None;
             ConfirmationId = Guid.Empty;
         }
 
+        /// <summary>Describes the affected recording and the consequence of the current decision.</summary>
         internal string Warning(CaptureSession session)
         {
             if (Confirmation == ViewCommand.Finish)
@@ -97,6 +111,7 @@ namespace Sounding
 
         internal bool Visible => Views.PanelVisible || Views.OverlayVisible;
 
+        /// <summary>Expires stale prompts and updates due views, selection state, and matching export messages.</summary>
         internal CaptureView Refresh(CaptureSession session)
         {
             PollNotes(session);
@@ -137,6 +152,7 @@ namespace Sounding
             return due;
         }
 
+        /// <summary>Records visible views closing and leaves recording ownership unchanged.</summary>
         internal void LeaveMission(CaptureSession session)
         {
             if (Views.PanelVisible) session.Mark(MarkerKind.PanelHidden);
@@ -145,13 +161,16 @@ namespace Sounding
             Dismiss();
         }
 
+        /// <summary>Returns the current capture GUID or the empty target when no capture is assigned.</summary>
         internal static Guid Identity(CaptureSession session) =>
             session.CaptureId ?? Guid.Empty;
 
+        /// <summary>Shows the most specific available reference together with any allocation warning.</summary>
         internal static string IdentityLabel(CaptureSession session) =>
             (session.CaptureRef ?? session.SessionRef ?? "Unassigned") +
             (session.IdentityWarning == null ? "" : "  ·  " + session.IdentityWarning);
 
+        /// <summary>Combines checkpoint progress with any outstanding outcome publication warning.</summary>
         internal static string CheckpointLabel(CaptureSession session)
         {
             var status = CheckpointStatus(session);
@@ -160,6 +179,7 @@ namespace Sounding
                 OutcomeWarning.Message;
         }
 
+        /// <summary>Describes invalid manual settings or the current schedule's progress and failures.</summary>
         private static string CheckpointStatus(CaptureSession session)
         {
             if (session.State == CaptureState.Idle && session.ManualError != null) return "\n" + session.ManualError;
@@ -169,6 +189,7 @@ namespace Sounding
                 (s.Error == null ? "" : " · " + s.Error);
         }
 
+        /// <summary>Distinguishes the protected tail and calls out temporary or questionable numbering.</summary>
         internal static string IndicatorLabel(CaptureSession session)
         {
             bool tail = session.State == CaptureState.Tail;
@@ -177,6 +198,14 @@ namespace Sounding
             return tail ? "Recording tail" : "Recording";
         }
 
+        /// <summary>Applies one queued view action after the caller has checked focus.</summary>
+        /// <param name="command">The selected control, close event, or prompt response.</param>
+        /// <param name="target">The displayed capture GUID, empty idle target, or prompt GUID for a response.</param>
+        /// <param name="startup">Enabled session whose recorder and views receive the action.</param>
+        /// <param name="gate">Current Keel input state. Only Ready permits dispatch.</param>
+        /// <param name="exportRoot">Installation root passed to the writer for manual export.</param>
+        /// <param name="pinnedEnd">Displayed phase or bookmark ID, or null when the action supplies no such target.</param>
+        /// <remarks>Dispatch on the game thread. Export starts asynchronously and refresh reports its outcome.</remarks>
         internal void Apply(ViewCommand command, Guid target, StartupSession startup, StartupGate gate,
             string exportRoot, string? pinnedEnd = null)
         {

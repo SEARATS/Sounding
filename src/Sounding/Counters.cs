@@ -22,9 +22,12 @@ namespace Sounding
         // valid reading occupies a negative slot, including zero and long.MaxValue.
         // Nonnegative slots hold missing reasons. A zeroed buffer starts unavailable.
         private readonly long encoded;
+        /// <summary>Preserves nonnegative measurements and classifies negative readings as sentinels.</summary>
         internal CounterValue(long value) => encoded = value < 0 ? (long)Missing.Sentinel : ~value;
+        /// <summary>Stores a missing reason in the same slot as a measurement.</summary>
         private CounterValue(Missing reason) => encoded = (long)reason;
 
+        /// <summary>Creates an absent observation and rejects the reason reserved for valid measurements.</summary>
         internal static CounterValue Absent(Missing reason) => reason == Missing.None
             ? throw new ArgumentException("A missing sample requires a reason.", nameof(reason))
             : new CounterValue(reason);
@@ -36,6 +39,7 @@ namespace Sounding
     internal readonly struct FrameCounters
     {
         internal readonly CounterValue MainThread, RenderThread, DrawCalls, Batches, Triangles;
+        /// <summary>Groups supplied CPU timings and rendering counts for a recorded frame.</summary>
         internal FrameCounters(CounterValue main, CounterValue render, CounterValue draws, CounterValue batches,
             CounterValue triangles)
         {
@@ -46,6 +50,7 @@ namespace Sounding
             Triangles = triangles;
         }
 
+        /// <summary>Samples the five frame providers independently of GPU receipt timing.</summary>
         internal FrameCounters(CounterSet set)
         {
             MainThread = set.Read(Metric.MainThread);
@@ -61,6 +66,7 @@ namespace Sounding
         // Only the time Sounding received this value is known.
         internal readonly long ReceivedTicks;
         internal readonly CounterValue Duration;
+        /// <summary>Associates GPU duration with the receiving tick without assigning it to a rendered frame.</summary>
         internal GpuObservation(long ticks, CounterValue duration)
         {
             ReceivedTicks = ticks;
@@ -73,7 +79,9 @@ namespace Sounding
         internal readonly CounterValue GcUsed, GcReserved, TotalUsed, TotalReserved, Graphics, Audio,
             Collections, PrivateBytes, WorkingSet;
 
+        /// <summary>Retains managed usage alone and leaves other sources unavailable.</summary>
         internal MemoryCounters(CounterValue managed) : this() => GcUsed = managed;
+        /// <summary>Groups memory readings in bytes with the collection count at one observation.</summary>
         internal MemoryCounters(CounterValue used, CounterValue reserved, CounterValue totalUsed, CounterValue totalReserved,
             CounterValue graphics, CounterValue audio, CounterValue collections, CounterValue privateBytes, CounterValue workingSet)
         {
@@ -88,6 +96,7 @@ namespace Sounding
             WorkingSet = workingSet;
         }
 
+        /// <summary>Reads the slower memory and collection providers together when a sample is due.</summary>
         internal MemoryCounters(CounterSet set)
         {
             GcUsed = set.Read(Metric.GcUsed);
@@ -104,6 +113,7 @@ namespace Sounding
 
     internal sealed class CounterInfo
     {
+        /// <summary>Records source, unit, and advertised frame or one-second cadence.</summary>
         internal CounterInfo(string source, string name, string unit, bool perFrame)
         {
             Source = source;
@@ -120,6 +130,7 @@ namespace Sounding
     // Plain metadata can outlive all native handles and delegates.
     internal sealed class CounterCatalog
     {
+        /// <summary>Describes a Unity counter, defaulting to a once-per-second byte reading.</summary>
         private static CounterInfo Unity(string name, string unit = "bytes", bool perFrame = false) =>
             new CounterInfo("Unity ProfilerRecorder", name, unit, perFrame);
 
@@ -134,6 +145,7 @@ namespace Sounding
             new CounterInfo("Windows GetProcessMemoryInfo", "PrivateUsage", "bytes", false),
             new CounterInfo("Windows GetProcessMemoryInfo", "WorkingSetSize", "bytes", false)
         };
+        /// <summary>Looks up provider metadata in metric declaration order.</summary>
         internal static CounterInfo Describe(Metric metric) => Definitions[(int)metric];
         internal string? KeelVersion { get; set; }
         internal string? BepInExVersion { get; set; }
@@ -148,6 +160,7 @@ namespace Sounding
 
         // Wine with Mesa D3D12 reports "D3D12 (<device>)" to this D3D11 player. Its
         // timestamp precision can be too coarse to measure a frame. Preserve raw observations.
+        /// <summary>Flags the known coarse GPU clock configuration without discarding raw observations.</summary>
         internal void CheckGpuClock(string? deviceName)
         {
             GpuTimingIssue = Compatibility == Wine && GraphicsApi == "Direct3D11" &&
@@ -162,8 +175,10 @@ namespace Sounding
         private readonly Func<CounterValue>?[] readers = new Func<CounterValue>?[(int)Metric.WorkingSet + 1];
         private readonly Missing[] failures = new Missing[(int)Metric.WorkingSet + 1];
         internal CounterCatalog Catalog { get; } = new CounterCatalog();
+        /// <summary>Installs the reader for a single metric.</summary>
         internal void Bind(Metric metric, Func<CounterValue> read) => readers[(int)metric] = read;
 
+        /// <summary>Stops future provider calls for this metric and retains the reason.</summary>
         internal void Disable(Metric metric, Missing reason)
         {
             readers[(int)metric] = null;
@@ -174,6 +189,7 @@ namespace Sounding
         internal CounterValue Initial(Metric metric) =>
             CounterValue.Absent(readers[(int)metric] == null ? failures[(int)metric] : Missing.NoSample);
 
+        /// <summary>Filters GPU zeroes and disables only the failing metric when a reader throws.</summary>
         internal CounterValue Read(Metric metric)
         {
             var read = readers[(int)metric];

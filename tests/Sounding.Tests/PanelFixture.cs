@@ -1,3 +1,10 @@
+// Sounding · Panel and layout tests
+//
+// Purpose
+//   Detect broken markup contracts, unreachable controls, and commands applied to stale targets.
+// Responsibilities
+//   Inspect embedded views and replay placement, input gating, export, and confirmation choices.
+
 using System.Reflection;
 using System.Threading;
 using System.Xml.Linq;
@@ -8,6 +15,7 @@ using static WriterFixture;
 
 internal static class PanelFixture
 {
+    /// <summary>Runs layout and input checks alongside isolated publication and release scenarios.</summary>
     internal static void Run()
     {
         CheckMarkup();
@@ -30,6 +38,7 @@ internal static class PanelFixture
         Console.WriteLine("PASS panel markup, placement, gated input, controls, visibility, navigation, export, and stale events");
     }
 
+    /// <summary>Checks named template parts, scrolling layout, command coverage, and compact-view columns.</summary>
     private static void CheckMarkup()
     {
         var assembly = typeof(PanelFixture).Assembly;
@@ -105,6 +114,7 @@ internal static class PanelFixture
         }
     }
 
+    /// <summary>Verifies anchors, viewport clamping, preference migration, and bounded transfer waiting.</summary>
     private static void CheckPlacement()
     {
         var config = new BepInEx.Configuration.ConfigFile();
@@ -141,10 +151,12 @@ internal static class PanelFixture
     public const string Version = "0.9.0";
     public sealed record Report(bool StartupComplete, bool ReportOpen);
     private static bool reportOpen;
+    /// <summary>Supplies a ready startup snapshot with a controllable report gate.</summary>
     public static Report GetUiState() => new Report(true, reportOpen);
 
     private delegate bool ReadKey(out ViewCommand action);
 
+    /// <summary>Exercises configured, disabled, and conflicting phase keys through plugin input.</summary>
     private static void ConfiguredShortcuts()
     {
         var keyboard = Keyboard.current;
@@ -195,6 +207,7 @@ internal static class PanelFixture
         }
     }
 
+    /// <summary>Checks focused input and report ownership against the plugin callbacks.</summary>
     private static void CheckInput()
     {
         var plugin = new Plugin();
@@ -241,6 +254,7 @@ internal static class PanelFixture
         keyboard.HeldKey = Key.F1 + 7;
     }
 
+    /// <summary>Replays panel controls, selection, and export while checking recording and view identity.</summary>
     private static void CheckControls(string root)
     {
         long now = 0;
@@ -347,6 +361,7 @@ internal static class PanelFixture
         Check(session.State == CaptureState.Idle, "Cancel did not return to idle.");
     }
 
+    /// <summary>Checks prompt identity, eligibility changes, and delayed responses to destructive actions.</summary>
     private static void Confirmations(string root)
     {
         long now = 0;

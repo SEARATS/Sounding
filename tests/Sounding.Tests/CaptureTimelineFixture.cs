@@ -1,7 +1,15 @@
+// Sounding · Session timeline tests
+//
+// Purpose
+//   Detect clock reads while idle and drift between recordings or segments.
+// Responsibilities
+//   Replay a known clock across two captures and check exported offsets and invalid inputs.
+
 using Sounding;
 
 internal static class CaptureTimelineFixture
 {
+    /// <summary>Checks shared identity boundaries, elapsed microseconds, and idle clock access.</summary>
     internal static void Run()
     {
         const long origin = 42_000_000;
@@ -78,9 +86,11 @@ internal static class CaptureTimelineFixture
         Console.WriteLine($"PASS capture timeline: session-relative us [{string.Join(", ", exported)}], two captures, and zero idle clock reads");
     }
 
+    /// <summary>Requires a current segment before checking its identity and start tick.</summary>
     private static CaptureSegment Active(CaptureSession session) =>
         session.CurrentSegment ?? throw new InvalidDataException("Expected an active capture segment.");
 
+    /// <summary>Requires the expected exception for an invalid timeline operation.</summary>
     private static void ExpectFailure<T>(Action action) where T : Exception
     {
         try
@@ -94,6 +104,7 @@ internal static class CaptureTimelineFixture
         throw new InvalidDataException($"Expected {typeof(T).Name}.");
     }
 
+    /// <summary>Identifies the failed clock or identity expectation.</summary>
     private static void Check(bool condition, string message)
     {
         if (!condition)

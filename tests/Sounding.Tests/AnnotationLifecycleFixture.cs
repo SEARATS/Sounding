@@ -1,3 +1,10 @@
+// Sounding · Annotation lifecycle tests
+//
+// Purpose
+//   Catch loss of unsaved edits or measured data when an annotation write fails.
+// Responsibilities
+//   Exercise export, retry, stale prompts, and the manual choices for leaving frozen review.
+
 using Sounding;
 using static WriterFixture;
 
@@ -5,6 +12,7 @@ using static WriterFixture;
 // the supplementary save uses a worker, so every release can be checked at its boundary.
 internal static class AnnotationLifecycleFixture
 {
+    /// <summary>Runs draft and release scenarios for both final recording formats.</summary>
     internal static void Run()
     {
         var root = Scratch();
@@ -17,6 +25,7 @@ internal static class AnnotationLifecycleFixture
         Console.WriteLine("PASS draft export, independent save failures, retries, stale prompts, all Finish choices, and Discard");
     }
 
+    /// <summary>Checks independent save failure, retry, Finish choices, and Discard against the original capture.</summary>
     private static void Exercise(string root, CaptureFormat format)
     {
         long now = 0;
