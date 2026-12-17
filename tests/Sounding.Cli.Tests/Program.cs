@@ -38,6 +38,8 @@ internal static class Program
             await RunFixture.RunAsync();
             await LiveFixture.DiagnosticsAsync();
             string cli = args.Length == 1 ? Path.GetFullPath(args[0]) : Path.Combine(AppContext.BaseDirectory, "sounding-cli.dll");
+            await PublishedReaderFixture.RunAsync(cli);
+            Console.WriteLine("PASS historical 1.0 and 1.1 manifests through the executable");
             await HelpFixture.RunAsync(cli);
             Console.WriteLine("PASS offline help, suggestions, privacy, streams, and JSON discovery");
             return 0;

@@ -53,8 +53,9 @@ internal sealed record Invocation(Arguments Arguments, IReadOnlyList<Command> Co
 
 internal static class Program
 {
-    /// <summary>Limits the executable to installed command definitions.</summary>
-    private static Task<int> Main(string[] args) => RunConsoleAsync(args, LiveCommands.Create());
+    /// <summary>Skips the command registry for the version shortcut, which only reads assembly metadata.</summary>
+    private static Task<int> Main(string[] args) =>
+        RunConsoleAsync(args, args is ["--version"] ? [] : LiveCommands.Create());
 
     /// <summary>Registers a process-local handler only while this invocation can report an interruption.</summary>
     internal static async Task<int> RunConsoleAsync(string[] args, IReadOnlyList<Command> commands)

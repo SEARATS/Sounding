@@ -3,7 +3,7 @@
 // Purpose
 //   Exercise the recorder without loading the game.
 // Responsibilities
-//   Route verification modes, generate samples, and report failed checks.
+//   Route verification modes, generate samples, and reject incomplete or unexpected packages.
 
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -351,11 +351,26 @@ try
     GpuClockFixture.Run();
     string package = args[0];
     string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
-        .Select(path => Path.GetRelativePath(package, path))
+        .Select(path => Path.GetRelativePath(package, path).Replace(Path.DirectorySeparatorChar, '/'))
         .Order(StringComparer.Ordinal)
         .ToArray();
-    Require(files.SequenceEqual(new[] { "LICENSE.txt", "Sounding.dll", "_info.ini" }),
+    const string linuxTool = "CLI/Linux/sounding-cli";
+    const string windowsTool = "CLI/Windows/sounding-cli.exe";
+    Require(files.SequenceEqual(new[] { linuxTool, windowsTool, "LICENSE.txt", "Sounding.dll", "_info.ini" }),
         $"Unexpected Workshop payload: {string.Join(", ", files)}.");
+
+    // Inspect both native hosts without executing a foreign binary or loading game references.
+    using (var windows = new PEReader(File.OpenRead(Path.Combine(package, windowsTool))))
+        Require(windows.PEHeaders.CoffHeader.Machine == Machine.Amd64 && !windows.HasMetadata,
+            "Expected a native Windows x64 CLI.");
+    using (var linux = new BinaryReader(File.OpenRead(Path.Combine(package, linuxTool))))
+    {
+        // ELF64, little-endian, with e_machine = EM_X86_64 at offset 18.
+        Require(linux.ReadUInt32() == 0x464c457f && linux.ReadByte() == 2 && linux.ReadByte() == 1,
+            "Expected a 64-bit Linux CLI.");
+        linux.BaseStream.Position = 18;
+        Require(linux.ReadUInt16() == 62, "Expected a Linux x64 CLI.");
+    }
 
     string[] descriptor = File.ReadAllLines(Path.Combine(package, "_info.ini"));
     Require(ContainsEntry(descriptor, "[Language_en]", "Name=Sounding"),

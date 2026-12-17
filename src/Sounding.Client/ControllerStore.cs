@@ -47,11 +47,8 @@ internal sealed class ControllerStore
         {
             if (!create)
                 throw new ClientException("conflicting_evidence", "The controller directory has no identity.");
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                file_type = "sounding.client.controller", schema_version = "1.0",
-                controller_name = name, controller_guid = Guid.NewGuid()
-            });
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(new ControllerIdentity(
+                "sounding.client.controller", "1.0", name, Guid.NewGuid()), ClientJson.Default.ControllerIdentity);
             ControlFiles.Save(installation, identity, bytes, replace: false);
         }
         Id = ReadIdentity();

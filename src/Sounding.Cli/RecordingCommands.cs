@@ -123,9 +123,9 @@ internal sealed class RecordingCommands(Func<Installation> discover)
         }
         catch (SelectionFailure failure)
         {
-            var choices = failure.Candidates.Select(c => new { SessionRef = c.Session, SessionGuid = c.Identity.SessionId,
-                SessionName = c.Identity.Text("session_name"), CaptureRef = c.Reference, CaptureGuid = c.Identity.CaptureId,
-                Name = c.Identity.Text("capture_name"), c.Start }).ToArray();
+            var choices = failure.Candidates.Select(c => new SelectionCandidate(SessionRef: c.Session, SessionGuid: c.Identity.SessionId,
+                SessionName: c.Identity.Text("session_name"), CaptureRef: c.Reference, CaptureGuid: c.Identity.CaptureId,
+                Name: c.Identity.Text("capture_name"), c.Start)).ToArray();
             string message = failure.Reason switch
             {
                 "ambiguous_target" => "Multiple recorded identities match this selector.",
@@ -135,7 +135,7 @@ internal sealed class RecordingCommands(Func<Installation> discover)
             return Report.Failure(failure.Reason, message, "client", guidance:
                 "List sessions and captures, then select a full GUID or a published --path.") with
             {
-                Result = new { Candidates = choices },
+                Result = new SelectionResult(Candidates: choices),
                 Text = choices.Length == 0 ? null : string.Join(Environment.NewLine, choices.Select(c =>
                     $"{c.SessionRef} {c.SessionName} {c.SessionGuid} • {c.CaptureRef} {c.Name} {c.CaptureGuid} • {c.Start:O}"))
             };
@@ -150,8 +150,8 @@ internal sealed class RecordingCommands(Func<Installation> discover)
             const string guidance = "Check the native path, its permissions, and storage availability.";
             return Report.Failure(cause.Code, "Unable to validate", "os", NativeError.FromHResult(error.HResult), guidance) with
             {
-                Result = new { Classification = "Unable to validate", Strict = Get("strict") != null,
-                    Checks = new[] { new { Check = "access", Status = "FAIL", Message = cause.Message, Guidance = guidance } } }
+                Result = new AccessResult(Classification: "Unable to validate", Strict: Get("strict") != null,
+                    Checks: new[] { new Finding(Check: "access", Status: "FAIL", Message: cause.Message, Guidance: guidance) })
             };
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException)

@@ -16,10 +16,10 @@ namespace Sounding.Client;
 internal static class Wire
 {
     internal const int MaxBytes = 1024 * 1024;
-    private static readonly JsonSerializerOptions Strict = new() { AllowDuplicateProperties = false, MaxDepth = 32 };
+    private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false, MaxDepth = 32 };
 
     /// <summary>Rejects missing, ambiguous, or malformed data before exposing a document.</summary>
-    internal static JsonElement Parse(byte[] bytes) => JsonSerializer.Deserialize<JsonElement>(bytes, Strict);
+    internal static JsonElement Parse(byte[] bytes) => JsonElement.Parse(bytes, Strict);
 
     /// <summary>Requires the expected protocol family and numeric major and minor components.</summary>
     internal static void Header(JsonElement data, string type, string family = "external_control")
@@ -225,12 +225,10 @@ internal static class Wire
     private static JsonElement OriginalIdentity(JsonElement query)
     {
         var original = query.GetProperty("original_request");
-        return JsonSerializer.SerializeToElement(new
-        {
-            session_guid = query.GetProperty("session_guid"), controller_guid = query.GetProperty("controller_guid"),
-            command = original.GetProperty("command"), sequence = original.GetProperty("sequence"),
-            capture_guid = original.GetProperty("capture_guid"), request_guid = original.GetProperty("request_guid")
-        });
+        return JsonSerializer.SerializeToElement(new LookupIdentity(
+            query.GetProperty("session_guid"), query.GetProperty("controller_guid"),
+            original.GetProperty("command"), original.GetProperty("sequence"),
+            original.GetProperty("capture_guid"), original.GetProperty("request_guid")), ClientJson.Default.LookupIdentity);
     }
 
     /// <summary>Signals invalid wire data without including private file contents.</summary>

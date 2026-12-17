@@ -314,3 +314,20 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | Linux x64 CLI | `a2039e911d19fdb7037602ddc5610c0f949c68f10391c2f3205fca3fd81afd0d` |
 | Seapower-Scripts.dll | `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44` |
 | Separate delay probe | `066d48bdf1c21051c0e66a0db05a6ed0e4009407275d7f2d0d65b84c9f986f98` |
+
+## Timed recording and automated completion
+
+[#112](https://github.com/SEARATS/Sounding/issues/112) · [PR #165](https://github.com/SEARATS/Sounding/pull/165) · [8cbe4ba](https://github.com/SEARATS/Sounding/commit/8cbe4ba8c4554da068a3934ad146d6978a8bdfd9) against [9a51151](https://github.com/SEARATS/Sounding/commit/9a5115196b47a87cada24e3034e7ceda4ab51850) · **0.2.26.2**
+
+- SDK 10.0.402 built Release and the three-file Workshop stage with zero warnings and errors. The final head reproduced the retail binaries from [e506d24](https://github.com/SEARATS/Sounding/commit/e506d24ba614443c21b420c3b1f68a115d0fe468). Six XML files, 1,074 relative links, 49 Windows recorder checks, and eight client groups per OS passed. Framework-dependent and isolated standalone CLI suites each passed 11 Windows and 12 WSL Ubuntu groups.
+- Corrected the first build’s Help expectation and a fixture race that hid a busy request read behind a cleanup error. The peer retries only before admission and drains the invocation on failure. All 21 Run scenarios passed with 26 forced conflicts. The 60-second recording checkpointed once at 30 seconds. An update delayed from 59.5 to 62 seconds produced two seconds of overshoot and no cutoff checkpoint. Both Run examples matched complete Windows JSON results.
+- Windows 11 Pro build 26300 and Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64 ran Sea Power 0.9.3-261116 x64, BepInEx 5.4.23.2, and Keel 0.9.0 with 100 ms polling. With Red Sea Breakout paused, focus elsewhere, and the panel closed, Windows ZIP and Ubuntu directory recordings lasted 35.008997 and 35.0038072 seconds with one checkpoint each. Ctrl+C and SIGINT saved 3.1837916 and 2.3925509 seconds with exit 9.
+- Forced client exits left owned Frozen recordings at 8.0003324 and 8.0129534 seconds. Explicit Export, strict Validate, Finish, and live Idle passed. The opposite formats at the menu took 1.0093373 and 1.0135969 seconds. Across both rigs, eight finals, two checkpoints, 70 independent digest checks, and no pending requests. Keel logged startup and release alongside the known Unity log-writer error.
+- Compared with #111, Arm allocated 40 B more, and maximum cutoff and dispatch allocated 24 B more. Warmed steady sampling allocated zero bytes. Simulated aggregate write peaks stayed unchanged. Retail pacing was unmeasured.
+
+| Artifact | SHA-256 |
+|---|---|
+| Sounding.dll | `8f9e4792b2006d32b07cc044a8c9ee617ec1f74fe72e1abc3c215a01cf406ee1` |
+| Windows x64 CLI | `04ea018e9486e5db5b30d51590cac1d73dbf25c5cfd33c957c226b1b9150d335` |
+| Linux x64 CLI | `1b28cbb2a7f67330292feacf4f2dae507095c85449bd377c845ec979f7ebb3fd` |
+| Seapower-Scripts.dll | `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44` |
