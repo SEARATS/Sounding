@@ -45,6 +45,8 @@ public sealed class Exchange
     public bool Verified => Response.HasValue;
     /// <summary>True when the matching result was received after an exact retransmission.</summary>
     public bool Replayed { get; }
+    /// <summary>Time spent awaiting the reply after publication, excluding contention for the request slot.</summary>
+    internal TimeSpan ResponseElapsed { get; init; }
     /// <summary>One validated live observation for a successful Status or Capabilities exchange.</summary>
     public SessionSnapshot? Observation => Outcome == "succeeded" && Response is JsonElement reply &&
         Request.Payload.GetProperty("command").GetString() is "status" or "capabilities"

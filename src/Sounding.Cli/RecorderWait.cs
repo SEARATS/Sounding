@@ -6,7 +6,7 @@
 //   Check immediately, poll snapshots on the client clock, and require a fresh
 //   matching reply before success. Never issue a recording command.
 // Design references
-//   Sections 33, 38, 61, 78, and 146.
+//   Sections 23, 33, 38, 61, 78, 146, and 150.
 
 using System.Diagnostics;
 using System.Globalization;
@@ -16,12 +16,13 @@ using static Sounding.Cli.WireReport;
 
 namespace Sounding.Cli;
 
-internal sealed class RecorderWait(Invocation call, Func<Installation> discover)
+internal sealed class RecorderWait(Invocation call, Func<Installation> discover,
+    SessionSnapshot? original = null, Exchange? freeze = null)
 {
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(250);
-    private readonly string condition = call.Arguments.Values["--for"];
+    private readonly string condition = original == null ? call.Arguments.Values["--for"] : "frozen";
     private readonly Stopwatch elapsed = new();
-    private Target? pinned;
+    private Target? pinned = original == null ? null : TargetOf(original.Data);
     private SessionSnapshot? last;
     private bool lastLive;
     private Exchange? confirmation;
@@ -78,6 +79,9 @@ internal sealed class RecorderWait(Invocation call, Func<Installation> discover)
                 cancelled ? "The targeted recording was cancelled." : "The targeted capture ended or was replaced.",
                 "Check Status before selecting a different capture.");
         }
+        if (original != null && snapshot.ControllerId != original.ControllerId)
+            return new Report(Outcome.Rejected, snapshot.Owner == "manual" ? "manual_control_active" : "controller_mismatch",
+                "Ownership changed while waiting for Frozen.", "Check the current owner before continuing.");
         if (snapshot.CaptureId == null) return null;
         if (capture is not (null or "current") && capture != target.CaptureRef &&
             capture != target.CaptureRef?.Split('-').Last() && capture != snapshot.CaptureId.Value.ToString("D"))
@@ -180,6 +184,10 @@ internal sealed class RecorderWait(Invocation call, Func<Installation> discover)
             await Task.Delay(Interval, token);
         } while (elapsed.Elapsed < limit);
         token.ThrowIfCancellationRequested();
+        if (freeze != null)
+            return Finish(new Report(Outcome.Unconfirmed, "response_timeout",
+                "Freeze was acknowledged, but the targeted Frozen state is unconfirmed.",
+                $"Check ownership and run sounding-cli wait --for frozen --capture {original!.CaptureId:D}."));
         return Finish(Report.Failure("wait_condition_timeout", $"Could not verify {condition} before the deadline.",
             "client", guidance: "Check the current recorder state. The wait did not change the recording."));
     }
@@ -188,7 +196,25 @@ internal sealed class RecorderWait(Invocation call, Func<Installation> discover)
     private Report Finish(Report report)
     {
         var observation = last == null ? null : Inspection.ObservationOf(last, lastLive);
-        var evidence = new Evidence(pinned, observation, Requests(confirmation));
+        var evidence = new Evidence(pinned, observation, Requests(freeze).Concat(Requests(confirmation)));
+        if (freeze != null)
+        {
+            // The acknowledgement is final for recovery. Only a matching live observation supplies cutoff data.
+            var fields = report.Outcome == Outcome.Succeeded ? Inspection.Recording(last!.Data) : new System.Text.Json.Nodes.JsonObject();
+            fields["freeze_acknowledged"] = true;
+            fields["snapshot_reads"] = reads;
+            fields["live_queries"] = queries;
+            var result = evidence.Compose(fields);
+            return report with
+            {
+                Result = result,
+                Text = report.Outcome == Outcome.Succeeded
+                    ? $"{pinned!.CaptureRef} • frozen • {LiveCommands.FrozenSummary(fields)}"
+                    : $"{pinned!.CaptureRef} • Freeze acknowledged",
+                VerboseText = call.Verbose ? Inspection.Verbose(result) : null,
+                Warnings = [.. FromExchange(freeze).Warnings, .. report.Warnings]
+            };
+        }
         return report with
         {
             Result = evidence.Compose(new { Condition = condition, ElapsedMs = elapsed.ElapsedMilliseconds,

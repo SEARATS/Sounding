@@ -1,12 +1,12 @@
 // Sounding · Recording commands
 //
 // Purpose
-//   Start, mark, publish, and release one recording across independent invocations.
+//   Control one recording across independent invocations, including confirmed release.
 // Responsibilities
 //   Check local arguments and selectors, submit one pinned operation, and report
 //   its evidence independently of the recorder's current capture.
 // Design references
-//   Sections 15–18, 24–25, 33, 57, 93–94, and 149.
+//   Sections 15–18, 23–27, 33, 47, 57, 83, 93–94, 149, and 150.
 
 using System.Globalization;
 using System.Text.Json;
@@ -18,7 +18,7 @@ namespace Sounding.Cli;
 
 internal sealed partial class LiveCommands
 {
-    /// <summary>Shares options with help and keeps the longer publication wait specific to Stop.</summary>
+    /// <summary>Shares options with help and reserves the longer wait for publication.</summary>
     private Command[] RecordingActions()
     {
         Parameter controller = new("--controller", "Persistent workflow name.", "name", Default: "default");
@@ -55,13 +55,33 @@ internal sealed partial class LiveCommands
                  new("--phase", "Require this phase ID on End.", "P0001")],
                 ["armed", "tail"], owned, ["sounding-cli mark", "sounding-cli mark --begin --label Transit",
                  "sounding-cli mark --end --phase P0001"], ["Use IDs for repeated labels."], ["status", "stop"], MutateAsync),
+            new("freeze", "Recording", "Start or retain the two-second tail and wait for this capture to reach Frozen.",
+                [controller, session, capture, Timeout], ["armed", "tail", "frozen"], owned,
+                ["sounding-cli freeze", "sounding-cli freeze --capture S42-C3 --json"],
+                ["Freeze keeps ownership and does not export. A timeout leaves the tail running."],
+                ["export", "stop", "cancel", "wait"], MutateAsync),
             new("stop", "Recording", "Stop immediately and publish, retry a failure, or verify existing output.",
                 [controller, session, capture, Timeout with { Default = "120" }], ["armed", "tail", "frozen"], owned,
                 ["sounding-cli stop --timeout 180"], ["Stop retains ownership. Recover an uncertain result before retrying."],
                 ["finish", "recover", "validate"], MutateAsync),
             new("finish", "Recording", "Release a published recording and wait for Idle.",
                 [controller, session, capture, Timeout], ["frozen"], owned, ["sounding-cli finish --capture S42-C3"],
-                ["Resolve all annotation edits before release."], ["stop", "recover", "start"], MutateAsync)
+                ["Resolve all annotation edits before release."], ["stop", "recover", "start"], MutateAsync),
+            new("cancel", "Recording", "Abandon an active recording before cutoff and wait for cleanup.",
+                [controller, session, capture, Timeout], ["armed", "tail"], owned,
+                ["sounding-cli cancel", "sounding-cli cancel --capture S42-C3 --yes --json"],
+                ["Unsaved data is lost. Completed checkpoints remain. JSON and redirected input require --yes."],
+                ["freeze", "discard", "recover"], MutateAsync, RequiresConfirmation: true),
+            new("discard", "Recording", "Release a Frozen recording and abandon unsaved annotation edits.",
+                [controller, session, capture, Timeout], ["frozen"], owned,
+                ["sounding-cli discard", "sounding-cli discard --capture S42-C3 --yes --json"],
+                ["Saved files remain. JSON and redirected input require --yes. Prefer Finish after saving."],
+                ["export", "finish", "cancel"], MutateAsync, RequiresConfirmation: true),
+            new("export", "Convenience", "Publish the owned Frozen capture or verify its existing publication.",
+                [controller, session, capture, Timeout with { Default = "120" }], ["frozen"], owned,
+                ["sounding-cli export", "sounding-cli export --capture S42-C3 --verbose --json"],
+                ["Recover an uncertain result before retrying. Validate and Finish separately."],
+                ["freeze", "validate", "finish", "recover"], MutateAsync)
         ];
     }
 
@@ -102,16 +122,41 @@ internal sealed partial class LiveCommands
             if (capture is not (null or "current") && capture != target.CaptureRef &&
                 capture != target.CaptureRef?.Split('-').Last() && capture != snapshot.CaptureId?.ToString("D"))
                 throw new ClientException("capture_mismatch", "The current capture does not match the selection.");
-            var client = ControlClient.Open(installation, values["--controller"]);
+            bool release = call.Arguments.Command.RequiresConfirmation;
+            if (release && snapshot.State == "idle")
+                throw new ClientException("invalid_recorder_state", "No current capture.");
+            var client = release
+                ? ControlClient.OpenExisting(installation, values["--controller"]) ??
+                    throw new ClientException(snapshot.Owner == "manual" ? "manual_control_active" : "controller_mismatch",
+                        "Select the current owner before confirming release.")
+                : ControlClient.Open(installation, values["--controller"]);
             var timeout = Limit(call);
+            if (release)
+            {
+                client.CheckAction(snapshot, command);
+                string warning = values.ContainsKey("--yes") ? "" : ReleaseWarning(command, snapshot);
+                return await call.ConfirmAsync(warning, async consent =>
+                {
+                    var result = command == "cancel"
+                        ? await client.CancelAsync(snapshot, true, timeout, consent)
+                        : await client.DiscardAsync(snapshot, true, timeout, consent);
+                    return ActionReport(command, snapshot, result, call.Verbose);
+                }, token);
+            }
             var exchange = await (command switch
             {
                 "start" => client.StartAsync(snapshot, start, timeout, token),
                 "mark" => client.MarkAsync(snapshot, mark, timeout, token),
+                "freeze" => client.FreezeAsync(snapshot, timeout, token),
+                "export" => client.ExportAsync(snapshot, timeout, token),
                 "stop" => client.StopAsync(snapshot, timeout, token),
                 "finish" => client.FinishAsync(snapshot, timeout, token),
                 _ => throw new InvalidOperationException()
             });
+            if (command == "freeze" && exchange.Outcome == "succeeded" &&
+                exchange.Response is { } reply && (Text(reply, "recorder_state") != "frozen" || exchange.Replayed))
+                return await new RecorderWait(call, () => installation, snapshot, exchange)
+                    .RunAsync(timeout - exchange.ResponseElapsed, token);
             return ActionReport(command, snapshot, exchange, call.Verbose);
         }
         catch (ClientException e) when (e.Code == "invalid_parameters")
@@ -123,14 +168,50 @@ internal sealed partial class LiveCommands
         {
             return Unavailable(e.Code);
         }
+        catch (ClientException e) when (snapshot != null && e.Code is "finalization_in_progress" or "export_in_progress")
+        {
+            return Inspection.LastKnown(snapshot, new Report(Outcome.Busy, e.Code, e.Message));
+        }
         catch (ClientException e) when (snapshot != null && e.Code is "session_mismatch" or "capture_mismatch" or
             "invalid_recorder_state" or "manual_control_active" or "controller_mismatch" or "recorder_not_ready" or
-            "phase_mismatch" or "no_active_phase")
+            "phase_mismatch" or "no_active_phase" or "state_revision_mismatch")
         {
             return Inspection.LastKnown(snapshot, new Report(Outcome.Rejected, e.Code, e.Message,
                 "Check sounding-cli status --live before selecting a new target."));
         }
     }
+
+    /// <summary>Describes the pinned observation without prompting on missing loss information.</summary>
+    private static string ReleaseWarning(string command, SessionSnapshot snapshot)
+    {
+        var data = snapshot.Data;
+        if (!data.TryGetProperty("elapsed_seconds", out var time) || time.ValueKind != JsonValueKind.Number ||
+            !time.TryGetDouble(out double seconds) || !double.IsFinite(seconds) || seconds < 0 ||
+            !data.TryGetProperty("completed_checkpoints", out var count) || count.ValueKind != JsonValueKind.Number ||
+            !count.TryGetInt32(out int saved) || saved < 0)
+            throw new ClientException("invalid_session_data", "Missing recording duration or checkpoint count.");
+        string description = $"{TargetOf(data).CaptureRef} • {seconds:0.###} s • {saved} completed checkpoints preserved.";
+        if (command == "cancel")
+        {
+            if (!data.TryGetProperty("active_phases", out var phases) || phases.ValueKind != JsonValueKind.Array)
+                throw new ClientException("invalid_session_data", "Missing active phases.");
+            var active = phases.EnumerateArray().Select(p => Text(p, "phase_id") + " " + Text(p, "label"));
+            string list = phases.GetArrayLength() == 0 ? "none" : string.Join(", ", active);
+            return $"Cancel {description} Active phases • {list}. " +
+                "All unsaved recording data will be lost without a final export.";
+        }
+        bool dirty = ControlClient.HasEdits(snapshot);
+        string publication = Text(data, "destination") != null
+            ? "The published recording stays on disk." + (dirty ? "" : " Prefer Finish.")
+            : (Text(data, "export_error") != null ? "Export failed." : "Unpublished.") + " The unsaved recording will be lost.";
+        string edits = dirty ? "Unsaved annotations will be lost." : "No unsaved annotations.";
+        return $"Discard {description} {publication} {edits} Saved annotations remain.";
+    }
+
+    /// <summary>Summarizes the verified cutoff independently of when the tail was initiated.</summary>
+    internal static string FrozenSummary(JsonObject fields) =>
+        $"{fields["elapsed_seconds"]} s • short prehistory {fields["short_prehistory"]} • " +
+        $"{fields["tail_frame_drops"]} tail frames dropped • {fields["truncated_phases"]} phases truncated";
 
     /// <summary>Keeps released targets, historical observations, and uncertain submissions distinct.</summary>
     private static Report ActionReport(string command, SessionSnapshot snapshot, Exchange exchange, bool verbose)
@@ -165,6 +246,12 @@ internal sealed partial class LiveCommands
                     (fields["checkpoint_interval"] is { } interval ? $" • checkpoints every {interval} s, limit {fields["checkpoint_limit"]}" : " • checkpoints off"),
                 "mark" => $" • {fields["marker_ref"]} {fields["label"]} • {fields["elapsed_seconds"]} s" +
                     (fields["phase_id"] is { } phase ? $" • {fields["phase_action"]} {phase} at depth {fields["depth"]}" : ""),
+                "freeze" => " • " + FrozenSummary(fields),
+                "cancel" or "discard" => $" • {fields["elapsed_seconds"]} s • {fields["publication"]} • ownership released" +
+                    $" • {fields["checkpoints_preserved"]} checkpoints preserved • {fields["failed_checkpoints"]} failed" +
+                    (command == "discard" ? $" • unsaved annotations discarded {fields["annotations_discarded"]}" : ""),
+                "export" => $" • {fields["elapsed_seconds"]} s • {fields["format"]} • {fields["destination"]}" +
+                    $" • checksums generated {fields["checksums_generated"]} • owner {fields["owner"]}",
                 "stop" => $" • {fields["destination"]} • {fields["completion"]} • {fields["total_frames"]} frames, " +
                     $"{fields["hitches"]} hitches, {fields["bookmarks"]} bookmarks, {fields["completed_phases"]} completed phases, " +
                     $"{fields["truncated_phases"]} truncated phases, and {fields["completed_checkpoints"]} checkpoints",

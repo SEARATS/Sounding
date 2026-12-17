@@ -40,6 +40,8 @@ internal sealed partial class LiveFixture(Installation game)
             Check(!Directory.Exists(installation.ClientDirectory), "An observer created a controller.");
             await fixture.ActionsAsync();
             Console.WriteLine("PASS recording options, pinned phases, controller checks, publication, and release");
+            await fixture.CutoffAsync();
+            Console.WriteLine("PASS targeted Freeze, takeover, replacement, confirmation, release, and explicit Export");
             await fixture.RecoverAsync();
             Console.WriteLine("PASS controller isolation, recovery selection, all five sources, and original outcomes");
         }
@@ -77,17 +79,23 @@ internal sealed partial class LiveFixture(Installation game)
 
     /// <summary>Runs through parsing, the real client, reporting, and process status translation.</summary>
     private async Task<JsonObject> Run(string args, int expected = 0, string? reason = null, bool json = true,
-        Func<JsonObject, JsonObject>? answer = null, CancellationToken token = default)
+        Func<JsonObject, JsonObject>? answer = null, CancellationToken token = default,
+        TextReader? input = null, string? prompt = null, string? warning = null)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
         var words = (json ? args + " --json" : args).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var task = Host.RunAsync(words, LiveCommands.Create(() => game), TextReader.Null, output, error, false, token);
+        var task = Host.RunAsync(words, LiveCommands.Create(() => game), input ?? TextReader.Null, output, error,
+            input != null, token);
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (!task.IsCompleted)
         {
             if (File.Exists(slot) && (words[0] is not ("doctor" or "version") || args.Contains("--live")))
-                Respond(words[0] switch { "wait" or "inspect" or "validate" or "captures" => "status", "doctor" or "version" => "capabilities", _ => words[0] }, answer);
+            {
+                bool observing = words[0] == "freeze" && JsonNode.Parse(File.ReadAllText(slot))!["command"]!.ToString() == "status";
+                if (observing) Respond("status", null);
+                else Respond(words[0] switch { "wait" or "inspect" or "validate" or "captures" => "status", "doctor" or "version" => "capabilities", _ => words[0] }, answer);
+            }
             await Task.WhenAny(task, Task.Delay(5, limit.Token));
             limit.Token.ThrowIfCancellationRequested();
         }
@@ -95,12 +103,21 @@ internal sealed partial class LiveFixture(Installation game)
         string text = output.ToString();
         Check(code == expected, $"{args} returned {code}, expected {expected}. {text} {error}");
         Check(!text.Contains("PRIVATE") && !error.ToString().Contains("PRIVATE"), "Private path in report.");
+        if (prompt != null)
+            Check(error.ToString().Contains(prompt) && error.ToString().Contains("[y/N]") &&
+                error.ToString().Contains("S0001-C0001") && error.ToString().Contains("2 completed checkpoints"),
+                "Missing targeted confirmation information.");
+        else Check(!error.ToString().Contains("[y/N]"), "Unexpected confirmation.");
         if (!json)
         {
-            if (words[0] is "doctor" or "version")
+            if (reason == "confirmation_declined")
+                Check(text.Contains("skipped"), "Decline was not acknowledged.");
+            else if (reason != null && words[0] != "recover")
+                Check(error.ToString().Contains(reason), "Missing refusal diagnostic.");
+            else if (words[0] is "doctor" or "version")
                 Check(text.Contains("Installed Sounding") && text.Contains("protocol 1.0") &&
                     text.Contains(args.Contains("--live") ? "Running at" : "Running versions unverified."), "Version evidence.");
-            else if (words[0] is "start" or "mark" or "stop" or "finish")
+            else if (words[0] is "start" or "mark" or "stop" or "finish" or "cancel" or "discard" or "freeze" or "export")
                 Check(text.Contains("S0001-C0001") && (!args.Contains("--verbose") || text.Contains(session.ToString())),
                     "Missing action target or request evidence.");
             else if (words[0] == "recover")
@@ -111,6 +128,8 @@ internal sealed partial class LiveFixture(Installation game)
             return new();
         }
         var report = JsonNode.Parse(text)!.AsObject();
+        if (warning != null)
+            Check(report["warnings"]!.AsArray().Any(item => item!["code"]!.ToString() == warning), "Missing warning.");
         Check(report["exit_code"]!.GetValue<int>() == code && report["reason_code"]?.ToString() == reason, text);
         return report["result"]!.AsObject();
     }

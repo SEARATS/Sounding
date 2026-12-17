@@ -281,3 +281,19 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 - Both revisions passed 49 Windows recorder checks, eight client groups per OS, and the framework-dependent CLI suites on Windows and Ubuntu under WSL. Linux exercised the directory link probe skipped on Windows. The ZIP reopened directly with two frames, one hitch, selected frame 2, and four markers. Damage to required data failed validation. Damage to the supplementary capability report warned.
 - Exiting before the checkpoint rename recovered 0003. Exiting after it recovered 0004. The missing tail and outcome stayed unknown without independent evidence. A separate known end established 120 missing seconds. Simulated writes peaked at 4,821,440 bytes in one second and 13,078,976 bytes over ten seconds.
 - All three Workshop files matched. Sounding.dll SHA-256 was `6d58871fb61829e6f891c470035fec59f8d6033771508f97d199e04a6e1c4644`. This documentation pass required no standalone publication, new retail run, or pacing qualification.
+
+## Primary recording commands
+
+[Task #110](https://github.com/SEARATS/Sounding/issues/110) · [PR #163 and evidence](https://github.com/SEARATS/Sounding/pull/163) · [fb10ff0](https://github.com/SEARATS/Sounding/commit/fb10ff0f6f592e8096c937a6abfc0527820814e4) against [fd20118](https://github.com/SEARATS/Sounding/commit/fd201185ef534370ed5e301c9a772f3d0b79b804) · Build `0.2.24.1`
+
+- SDK 10.0.402 built Release and staged the package with zero warnings and errors. Six XML outputs, 1,049 relative links, 49 Windows recorder checks, and eight client groups per OS passed. Framework-dependent and standalone CLI suites each passed nine groups on Windows and ten on Ubuntu under WSL. Linux covered the directory link probe skipped on Windows. Manual and automated text checks rejected absolute paths in backticks and parentheses while preserving `Air/Sea`.
+- On Windows 11 Pro build 26300 and Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64, each native client ran 51 invocations in one paused Red Sea Breakout process with the panel closed. The same package ran with the x64 player, Sea Power 0.9.3-261116, BepInEx 5.4.23.2, and Keel 0.9.0. Keel logged startup and release despite the known Unity log-writer error on both guests.
+- Windows recorded 2,145 and 340 frames. Ubuntu recorded 1,274 and 170. Each first recording had nine markers, three completed phases, one truncated phase, and a checkpoint. Each second recording had five markers and two completed phases. All 28 external labels and timestamp triples matched the CSVs. Four ZIPs and two checkpoints passed strict validation.
+- Repeated Stop preserved hashes and timestamps. Recovery returned the first Finish reply while the second recording remained Armed. Each guest ran two publication workers and ended with zero pending requests. Polling counts and allocation checks matched the baseline. Game pacing was unmeasured.
+
+| Artifact | SHA-256 |
+|---|---|
+| Sounding.dll | `3e6e235941539921647f3faafc627cae37678582e86dac1b4f0917b4175279a5` |
+| Windows x64 CLI | `ef913daad7dc6f368f4eaa31eb061f1819a1d711d758c4de7d151ecb60b4044b` |
+| Linux x64 CLI | `5eaf93a45616dc7716aeef14271a9a9904d4fc300969163071188e906e0ccd13` |
+| Seapower-Scripts.dll | `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44` |

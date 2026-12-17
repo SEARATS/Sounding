@@ -48,7 +48,7 @@ When comparing packages, use the same checkout line endings for both builds. The
 
 ## Build and test the standalone CLI
 
-Build [Sounding.Cli](../src/Sounding.Cli/Sounding.Cli.csproj) independently with the .NET 10 SDK. The CLI references Sounding.Client and needs no game assemblies. It registers `start`, `mark`, `stop`, `finish`, `help`, `status`, `capabilities`, `wait`, `recover`, `doctor`, `version`, `sessions`, `captures`, `inspect`, and `validate`. The [fixture runner](../tests/Sounding.Cli.Tests/Program.cs) owns the controlled actions used to exercise [the shared rules](design/client-tasks.md#145--task-222c--cli-foundations-output-conventions-and-help).
+Build [Sounding.Cli](../src/Sounding.Cli/Sounding.Cli.csproj) independently with the .NET 10 SDK. The CLI references Sounding.Client and needs no game assemblies. It registers `start`, `mark`, `freeze`, `stop`, `finish`, `cancel`, `discard`, `export`, `help`, `status`, `capabilities`, `wait`, `recover`, `doctor`, `version`, `sessions`, `captures`, `inspect`, and `validate`. The [fixture runner](../tests/Sounding.Cli.Tests/Program.cs) owns the controlled actions used to exercise [the shared rules](design/client-tasks.md#145--task-222c--cli-foundations-output-conventions-and-help).
 
 ```sh
 dotnet run --project src/Sounding.Cli -c Release -- help
@@ -107,6 +107,12 @@ Run the [CLI suite](../tests/Sounding.Cli.Tests/ActionsFixture.cs) with both nat
 
 On each rig, enable External Control and run the [bracketed workflow](guides/integrators.md#bracket-a-workload-yourself) twice without restarting the player. Leave the panel closed, include paused and unfocused input, and use separate invocations. Compare a named controller with the default one. Check independent marker and phase numbering, a new capture GUID, and the same session. Repeat Stop before Finish. Expect the same destination and unchanged hashes. Check the published capture with strict validation before releasing it. Verify Idle, cleared ownership, and preserved files afterward. Keep failure injection confined to disposable test installations. [Detailed cases](verification/recording-checks.md)
 
+## Check Freeze, Cancel, Discard, and Export
+
+Run the [command fixture](../tests/Sounding.Cli.Tests/CutoffFixture.cs), [recovery fixture](../tests/Sounding.Client.Tests/RecoveryFixture.cs), and [recorder replay checks](../tests/Sounding.Tests/ReplayFixture.cs) with the suites above. Check the [state matrix](design/client-tasks.md#recorder-state-matrix). Count client writes and submitted requests on refusal. Expect zero for missing confirmation, default No, explicit No, interruption at the prompt, and a changed target. Exercise real confirmation through the command host with controlled input. Repeat standalone help and non-interactive refusals with both native executables.
+
+On each retail rig, leave the panel closed. Use [separate Freeze and Export](guides/integrators.md#freeze-and-export-separately). Check both modes, the same capture through Tail, an intervening command, and one publication across repeated requests. Compare hashes and modification times. Verify the exact saved recording before release. Repeat with Cancel after a completed checkpoint and Discard before and after publication. Check Idle, preserved files, and a fresh capture number on re-arm. Use disposable fixtures for deadline boundaries, storage faults, stale confirmations, and annotation changes.
+
 ## Build and test the independent client
 
 The .NET 10 SDK can build [Sounding.Client](../src/Sounding.Client/Sounding.Client.csproj) and run its [fixtures](../tests/Sounding.Client.Tests/Program.cs) without Sea Power, Unity, BepInEx, or Keel. Use native .NET on Linux, including when the player runs through Proton.
@@ -118,7 +124,7 @@ dotnet run --project tests/Sounding.Client.Tests -c Release
 
 Expect eight passing groups covering installation discovery, snapshots, response validation, deadlines, competing publishers, controller storage, recovery evidence, and process locks. The lock fixture starts separate copies of the runner and terminates its own submitting child after publication. The fixtures use temporary files and simulated deadlines. They report any link or permission check the current account cannot perform. For a standalone check, copy the runner’s Release output to a host with the .NET 10 runtime and run `dotnet Sounding.Client.Tests.dll`.
 
-The [integration example](guides/integrators.md#read-a-session-from-net) uses the public observation API. [Persistent controllers](guides/integrators.md#recover-a-persistent-request) also support read-only recovery. The [#105 checks](verification/milestone-2.md#persistent-controllers-and-request-recovery) use internal mutation methods. Use the [public recording API](guides/integrators.md#record-from-net) for Start, Mark, Stop, and Finish.
+The [integration example](guides/integrators.md#read-a-session-from-net) uses the public observation API. [Persistent controllers](guides/integrators.md#recover-a-persistent-request) also support read-only recovery. The [#105 checks](verification/milestone-2.md#persistent-controllers-and-request-recovery) use internal mutation methods. Use the [public recording API](guides/integrators.md#record-from-net) for all seven recording commands and explicit Export.
 
 For the [controlled recovery fixture](../tests/Sounding.Client.Tests/RetailRecoveryFixture.cs), use a disposable installation with a fresh session, External Control enabled, and the separate writer gate described in the task PR. Run `dotnet Sounding.Client.Tests.dll --verify-recovery <steam-root> <running-game-root>` in native .NET. Expect three final writers for three captures. Restart the player with the same data, and run the same command with `--verify-restart`. Expect a retained Finish, one unresolved request from the previous session, and a new session still at sequence 1. Keep test assemblies and the gate outside the Workshop package.
 
@@ -425,7 +431,7 @@ Expect three fixture passes and two `Valid` results. In a new recording, compare
 
 Use disposable copies for damage checks. A missing checksum list, incomplete inventory, changed measurement, or changed manifest must give `Invalid`. A missing or damaged capability report alone gives `Valid with warnings`, with exit code 0 normally and 1 under `--strict`. A future major gives `Incompatible`. An access failure gives `Unable to validate`. Check original file hashes after reading. Schema 1.0 and 1.1 recordings retain their original validation rules.
 
-On each rig, record continuously beyond 4,096 frames with a Unicode bookmark and two 30-second checkpoints. Freeze, repeat the [failed export and explicit retry](#check-recording-recovery), and verify both the retained details and the end time beyond the last checkpoint. Repeat with a short recording and checkpoints off. Measure writes across all paths, inspect diagnostics, and check teardown. Use [the standalone CLI](#build-and-test-the-standalone-cli) to compare `status` and `status --live`. Recording commands are planned.
+On each rig, record continuously beyond 4,096 frames with a Unicode bookmark and two 30-second checkpoints. Freeze, repeat the [failed export and explicit retry](#check-recording-recovery), and verify both the retained details and the end time beyond the last checkpoint. Repeat with a short recording and checkpoints off. Measure writes across all paths, inspect diagnostics, and check teardown. Use [the standalone CLI](#build-and-test-the-standalone-cli) to compare `status` and `status --live`. Follow the [recording workflows](guides/integrators.md#bracket-a-workload-yourself) with the same controller.
 
 [Task 2.2d](https://github.com/SEARATS/Sounding/issues/96) · [Format and coverage](../tests/Sounding.Tests/FinalFormatFixture.cs) · [Integrity](../tests/Sounding.Tests/FinalIntegrityFixture.cs) · [Capabilities](../tests/Sounding.Tests/FinalCapabilitiesFixture.cs)
 

@@ -91,6 +91,15 @@ internal static class WireReport
         bool ok = state == Outcome.Succeeded;
         var errors = Read("errors");
         var warnings = Read("warnings");
+        if (ok && reply is { } response && response.TryGetProperty("result", out var result))
+        {
+            if (Text(response, "command") is "export" or "stop" && Text(result, "annotation_error") is { } annotation)
+                warnings = [.. warnings, SavedDataWarning(result, annotation, "annotation_hresult",
+                    "The recording was published, but saving annotations failed.", "Resolve unsaved edits before Finish.")];
+            if (Text(response, "command") == "cancel" && Text(result, "last_checkpoint_error") is { } checkpoint)
+                warnings = [.. warnings, SavedDataWarning(result, checkpoint, "last_checkpoint_hresult",
+                    "A checkpoint failed. Earlier completed checkpoints remain available.", "Check the saved checkpoint count.")];
+        }
         if (problem != null)
         {
             var item = new Diagnostic(problem.Code, "client", problem.Message, null,
@@ -102,6 +111,12 @@ internal static class WireReport
             errors = [new(reason, reply == null ? "client" : "recorder", message, guidance, new()), .. errors];
         return new Report(state, reason, message, guidance) { Warnings = warnings, Errors = errors };
     }
+
+    /// <summary>Keeps supplementary storage errors separate from publication or release success.</summary>
+    private static Diagnostic SavedDataWarning(JsonElement data, string code, string field, string message, string guidance) =>
+        new(code, "recorder", message, guidance, new(data.TryGetProperty(field, out var value) &&
+            value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var hr)
+                ? new NativeError("windows", "hresult", hr, null, "sea_power") : null));
 
     /// <summary>Retains the actual observation request and any diagnostic from consuming its reply.</summary>
     internal static Report FromExchange(Exchange exchange)
