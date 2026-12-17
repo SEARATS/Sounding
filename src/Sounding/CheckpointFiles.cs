@@ -1,3 +1,10 @@
+// Sounding · Checkpoint destinations
+//
+// Purpose
+//   Plan stable recording paths and publish completed checkpoints.
+// Responsibilities
+//   Preserve recording identities, enforce path budgets, and avoid partial publication.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -7,12 +14,6 @@ using System.Text;
 
 namespace Sounding
 {
-    internal sealed class CheckpointPathException : IOException
-    {
-        internal CheckpointPathException() : base(
-            "The required recording paths cannot fit. Choose a shorter installation path for Sounding.") { }
-    }
-
     internal sealed class CheckpointDestination
     {
         private const int Budget = 240;

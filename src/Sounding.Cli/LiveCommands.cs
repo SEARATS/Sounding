@@ -33,6 +33,7 @@ internal sealed class LiveCommands
         const string observer = "No ownership required. A snapshot alone cannot verify responsiveness.";
         return [
             Help.Definition,
+            .. DiagnosticCommands.Create(live.discover, Live),
             new("status", "Inspection", "Show recorder state and current ownership.", [Live], [], observer,
                 ["sounding-cli status", "sounding-cli status --live --json"], [], ["capabilities", "wait"], live.InspectAsync),
             new("capabilities", "Inspection", "Report build features and measurement evidence.", [Live], [], observer,

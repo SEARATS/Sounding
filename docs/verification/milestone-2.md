@@ -229,3 +229,17 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | Windows x64 CLI | `ffdecb2454936dbf127871f191711743ad34828b837a452446a6773bc46b8e42` |
 | Linux x64 CLI | `9cebafdbab8113a192aaaf33b06a61e4a9a43d7a4c23d9f85bf86886347c2b67` |
 | Sounding.dll | `237015f89c187f0b0deb3ec40a108e8ca571be086222f6cce57cdd7d7d4459e6` |
+
+## Live inspection, waiting, and request recovery
+
+[Task #107](https://github.com/SEARATS/Sounding/issues/107) · [PR #159 and evidence](https://github.com/SEARATS/Sounding/pull/159) · [6db9cac](https://github.com/SEARATS/Sounding/commit/6db9cac881f885321a01af0ec70839faddeb64cf) · Build `0.2.21.3`
+
+- Windows 11 Pro and Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64 used default libraries, native clients, Sea Power 0.9.3-261116 x64, Unity 6000.0.85f2, BepInEx 5.4.23.2, and Keel 0.9.0. Game scripts SHA-256 was `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`.
+- Both controlled runs observed Armed, Tail, Frozen, and Writing. A negative two-second wait made eight reads and zero queries per rig. Checkpoint and export waits each confirmed once. A held export, a lost acknowledgement, and retained recovery produced one worker, a return to Idle, and a strictly validated ZIP on each rig. The existing Unity log-writer error recurred. Frame pacing remains unmeasured.
+- The Release build, 49 recorder checks, eight client groups, and standalone suites passed. Ubuntu under WSL covered directory links skipped on Windows. Fixtures covered seven wait conditions, five recovery sources, and recovery of Cancel C9999 after the path rejection for C10000. An initial command-suite stop had no retained error. Three full repeats and five targeted repeats passed.
+
+| Artifact | SHA-256 |
+|---|---|
+| Windows x64 CLI | `e16d57a007795c2646da803bd21570d2a89dd8bfab67000796030d0d8e1791cd` |
+| Linux x64 CLI | `9182db1ceed4048497da81b28fa5dbc570deb66b06cf3657cd68b1cdfa2211d9` |
+| Sounding.dll | `188ee63ad290e92cf780b057d94de188b72671df2b6361893371165da96c3e62` |

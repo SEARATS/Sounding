@@ -12,6 +12,13 @@ using System.IO;
 
 namespace Sounding
 {
+    internal sealed class CheckpointPathException : IOException
+    {
+        /// <summary>Identifies a path budget failure independently of host-specific filesystem codes.</summary>
+        internal CheckpointPathException() : base(
+            "The required recording paths cannot fit. Choose a shorter installation path for Sounding.") { }
+    }
+
     internal sealed class SessionAllocationException : Exception
     {
         internal string Reason { get; }

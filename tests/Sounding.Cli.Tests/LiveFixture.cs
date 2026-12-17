@@ -15,7 +15,7 @@ using Host = Sounding.Cli.Program;
 
 namespace Sounding.Cli.Tests;
 
-internal sealed class LiveFixture(Installation game)
+internal sealed partial class LiveFixture(Installation game)
 {
     private readonly Guid session = Guid.NewGuid(), capture = Guid.NewGuid(), controller = Guid.NewGuid();
     private readonly string slot = Path.Combine(game.ControlDirectory, "request.json");
@@ -82,7 +82,8 @@ internal sealed class LiveFixture(Installation game)
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (!task.IsCompleted)
         {
-            if (File.Exists(slot)) Respond(words[0] == "wait" ? "status" : words[0], answer);
+            if (File.Exists(slot) && (words[0] is not ("doctor" or "version") || args.Contains("--live")))
+                Respond(words[0] switch { "wait" => "status", "doctor" or "version" => "capabilities", _ => words[0] }, answer);
             await Task.WhenAny(task, Task.Delay(5, limit.Token));
             limit.Token.ThrowIfCancellationRequested();
         }
@@ -92,7 +93,10 @@ internal sealed class LiveFixture(Installation game)
         Check(!text.Contains("PRIVATE") && !error.ToString().Contains("PRIVATE"), "Private path in report.");
         if (!json)
         {
-            if (words[0] == "recover")
+            if (words[0] is "doctor" or "version")
+                Check(text.Contains("Installed Sounding") && text.Contains("protocol 1.0") &&
+                    text.Contains(args.Contains("--live") ? "Running at" : "Running versions unverified."), "Version evidence.");
+            else if (words[0] == "recover")
                 Check(text.Contains("export") && text.Contains("response_file") && text.Contains(session.ToString()) &&
                     (reason == null || error.ToString().Contains(reason)), "Missing text recovery evidence.");
             else Check(text.Contains(args.Contains("--live") ? "Live response" : "Last-known snapshot") &&
