@@ -130,7 +130,7 @@ dotnet build src/Sounding.Client/Sounding.Client.csproj -c Release
 dotnet run --project tests/Sounding.Client.Tests -c Release
 ```
 
-Expect eight passing groups covering installation discovery, snapshots, response validation, deadlines, competing publishers, controller storage, recovery evidence, and process locks. The lock fixture starts separate copies of the runner and terminates its own submitting child after publication. The fixtures use temporary files and simulated deadlines. They report any link or permission check the current account cannot perform. For a standalone check, copy the runner’s Release output to a host with the .NET 10 runtime and run `dotnet Sounding.Client.Tests.dll`.
+Expect nine passing groups covering the historical data contract, installation discovery, snapshots, response validation, deadlines, competing publishers, controller storage, recovery evidence, and process locks. The lock fixture starts separate copies of the runner and terminates its own submitting child after publication. The fixtures use temporary files and simulated deadlines. They report any link or permission check the current account cannot perform. For a standalone check, copy the runner’s Release output to a host with the .NET 10 runtime and run `dotnet Sounding.Client.Tests.dll`.
 
 The [integration example](guides/integrators.md#read-a-session-from-net) uses the public observation API. [Persistent controllers](guides/integrators.md#recover-a-persistent-request) also support read-only recovery. The [#105 checks](verification/milestone-2.md#persistent-controllers-and-request-recovery) use internal mutation methods. Use the [public recording API](guides/integrators.md#record-from-net) for all seven recording commands and explicit Export.
 

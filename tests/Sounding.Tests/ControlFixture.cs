@@ -260,8 +260,10 @@ internal static class ControlFixture
             var original = File.ReadAllBytes(PathOf(root));
             Publish(contender, session);
             session.StartCapture();
-            Check(contender.Notice!.Contains("Another") && session.CaptureRef == "S0002-C0001",
-                "Second process acquired ownership or lost manual recording.");
+            Check(File.ReadAllBytes(PathOf(root)).SequenceEqual(original), "Contender changed the owner's snapshot.");
+            Check(session.CaptureRef == "S0002-C0001", $"Expected the second manual reservation, got {session.CaptureRef}.");
+            Check(contender.Notice?.Contains("Another", StringComparison.Ordinal) == true,
+                $"Expected a contention notice with the owner's snapshot unchanged and {session.CaptureRef} preserved, got {contender.Notice ?? "no notice"}.");
             using var independent = Create(other, logs);
             Publish(independent, session);
             Check(File.Exists(PathOf(other)), "Independent installation lost ownership.");
