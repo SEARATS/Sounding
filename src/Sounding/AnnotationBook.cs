@@ -1,3 +1,10 @@
+// Sounding · Annotation drafts
+//
+// Purpose
+//   Keep user edits separate from immutable recorded evidence.
+// Responsibilities
+//   Resolve overrides, additions, and original display values.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -104,6 +111,7 @@ namespace Sounding
             dirty = false;
         }
 
+#if !SOUNDING_READER
         // Called only while the writer owns the frozen capture. Publication of the
         // measured data has already succeeded and cannot be reversed by this write.
         internal void TrySave(string path)
@@ -118,5 +126,7 @@ namespace Sounding
                 Error = SessionAllocationException.StorageReason(error);
             }
         }
+#endif
+
     }
 }

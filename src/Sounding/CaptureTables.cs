@@ -1,3 +1,10 @@
+// Sounding · Measurement tables
+//
+// Purpose
+//   Keep tabular exports and their readers on the same schema.
+// Responsibilities
+//   Define column contracts and write original rows during publication.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -18,6 +25,7 @@ namespace Sounding
         internal const string Gpu = "received_us,received_ticks,duration_ns,reason";
         internal const string Summary = "scenario,frames,total_ticks,median_ticks,p95_ticks,p99_ticks,max_ticks,over_60fps_budget,hitches,rank_reason";
 
+#if !SOUNDING_READER
         internal static void Write(FrozenCapture data, CaptureManifest manifest, Action<string, Action<Stream>> save)
         {
             var tables = new List<TableInfo>();
@@ -148,5 +156,6 @@ namespace Sounding
                 Field(value.Value.HasValue ? "" : value.Reason.ToString());
             }
         }
+#endif
     }
 }

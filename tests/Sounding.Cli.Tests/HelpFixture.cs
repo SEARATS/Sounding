@@ -28,6 +28,12 @@ internal static class HelpFixture
         ("help", "Utilities", ["command"], ["--yes"]),
         ("doctor", "Utilities", ["--live"], ["--live"]),
         ("version", "Utilities", ["--live"], ["--live"]),
+        ("sessions", "Inspection", ["--root", "--limit", "--all", "--search", "--since", "--until"], ["--all"]),
+        ("captures", "Inspection", ["--root", "--limit", "--all", "--search", "--since", "--until", "--session",
+            "--state", "--availability", "--mode", "--preset", "--annotated", "--has-phases"], ["--session", "current"]),
+        ("inspect", "Inspection", ["--root", "--session", "--capture", "--checkpoint", "--path", "--phase", "--exclusive",
+            "--annotated"], ["--capture", "latest"]),
+        ("validate", "Utilities", ["--root", "--session", "--capture", "--checkpoint", "--path", "--strict"], ["--strict"]),
         ("status", "Inspection", ["--live"], ["--live"]),
         ("capabilities", "Inspection", ["--live"], ["--live"]),
         ("wait", "Utilities", ["--for", "--session", "--capture", "--timeout"],
@@ -173,7 +179,10 @@ internal static class HelpFixture
             $"Help registered the wrong parameters for {name}.");
         foreach (var (option, definition) in parameters)
         {
-            bool takesValue = option is "--for" or "--session" or "--capture" or "--timeout" or "--controller" or "--request";
+            bool takesValue = option is "--for" or "--session" or "--capture" or "--timeout" or "--controller" or "--request"
+                or "--root" or "--limit" or "--search" or "--since" or "--until" or "--state" or "--availability"
+                or "--mode" or "--preset" or "--has-phases" or "--checkpoint" or "--path" or "--phase"
+                || name == "captures" && option == "--annotated";
             Check(!definition.GetProperty("required").GetBoolean() &&
                 definition.GetProperty("positional").GetBoolean() == (option == "command") &&
                 !string.IsNullOrWhiteSpace(definition.GetProperty("description").GetString()) &&

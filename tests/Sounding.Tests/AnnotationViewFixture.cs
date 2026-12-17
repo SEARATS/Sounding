@@ -1,3 +1,12 @@
+// Sounding · Annotation view fixture
+//
+// Purpose
+//   Exercise saved and in-memory edits across nested investigation phases.
+// Responsibilities
+//   Distinguish original evidence from annotated labels and added bookmarks.
+// Design references
+//   Sections 22, 36, and 148.
+
 using Sounding;
 using static WriterFixture;
 
@@ -6,12 +15,18 @@ using static WriterFixture;
 // again in Inclusive. Frame 1 and the frameless marker stay unavailable in both.
 internal static class AnnotationViewFixture
 {
-    internal static void Run()
+    /// <summary>Checks panel navigation or exports the same known measurements for an independent CLI reader.</summary>
+    internal static void Run(string? sampleRoot = null)
     {
         long now = 10_000;
         using var startup = new StartupSession(() => { }, new SessionClock(() => now, 1000, DateTimeOffset.UnixEpoch),
             reserve: () => new SessionAllocation(1, null));
         var session = startup.Captures;
+        if (sampleRoot != null)
+        {
+            session.InstallationRoot = Directory.CreateDirectory(sampleRoot).FullName;
+            session.Format = CaptureFormat.Uncompressed;
+        }
         now += 1000;
         session.StartCapture(RecordingMode.Continuous);
         var id = session.CaptureId!.Value;
@@ -77,6 +92,14 @@ internal static class AnnotationViewFixture
         string noFrame = book.Add(null, beforeFirst, "Unassociated anchor", "Review", "No frame association");
         Check(book.Dirty && book.Get("", "note") == "Notes d’enquête" && retained == "A0001" &&
             overwritten == "A0002" && noFrame == "A0003", "Drafts must retain Unicode and assign independent bookmark IDs.");
+
+        if (sampleRoot != null)
+        {
+            string directory = Save(session, sampleRoot, selection: null);
+            if (book.Dirty) book.Save(directory);
+            Console.WriteLine(directory);
+            return;
+        }
 
         // Edits stay in memory without changing the Original presentation or its selectable bookmarks.
         Refresh();

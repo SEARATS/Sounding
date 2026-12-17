@@ -1,3 +1,10 @@
+// Sounding · Capture reader
+//
+// Purpose
+//   Read a published recording without a running player.
+// Responsibilities
+//   Reconcile versioned metadata, measurements, statistics, and supplementary reports.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -74,12 +81,18 @@ namespace Sounding
             }
         }
 
-        internal static CaptureReader Open(string path, bool distinguishSchema = false)
+        /// <summary>Reads original observations, optionally checking all digests or accepting a transferred name.</summary>
+        /// <param name="path">Published directory or ZIP.</param>
+        /// <param name="distinguishSchema">Report an unsupported major version separately from damage.</param>
+        /// <param name="transferred">Use manifest identity even if the outer file or folder was renamed.</param>
+        /// <param name="verify">Require the checksum inventory for a modern recording. Disable only for inspection.</param>
+        /// <returns>A self-contained view of the decoded recording.</returns>
+        internal static CaptureReader Open(string path, bool distinguishSchema = false, bool transferred = false, bool verify = true)
         {
             try
             {
-                using var source = RecordingSource.Open(path);
-                return new CaptureReader(source, distinguishSchema);
+                using var source = RecordingSource.Open(path, transferred);
+                return new CaptureReader(source, distinguishSchema, transferred, verify);
             }
             catch (Exception error) when (error is SerializationException || error is FormatException ||
                 error is OverflowException || error is ArgumentException || error is JsonException ||
@@ -94,10 +107,11 @@ namespace Sounding
         internal JsonElement? FinalManifest { get; }
         internal IReadOnlyList<PhaseSummary> Phases { get; } = Array.Empty<PhaseSummary>();
 
-        private CaptureReader(RecordingSource source, bool distinguishSchema)
+        /// <summary>Validates the captured identities, timing, and table relationships before exposing results.</summary>
+        private CaptureReader(RecordingSource source, bool distinguishSchema, bool transferred, bool verify)
         {
             bool named = CheckpointDestination.TryParseFinal(source.Name, out var reference);
-            Require(CaptureDirectory.TryParse(source.Name, out Guid id, out var timestamp) || named, "Choose a published capture directory or ZIP.");
+            Require(CaptureDirectory.TryParse(source.Name, out Guid id, out var timestamp) || named || transferred, "Choose a published capture directory or ZIP.");
             using (var file = new MemoryStream(source.ReadBytes("manifest.json", 8 * 1024 * 1024), false))
             {
                 using var doc = JsonDocument.Parse(file);
@@ -111,9 +125,9 @@ namespace Sounding
                     if (version!.Major != 2) Unsupported(version.Major);
                     Require(!root.TryGetProperty("schema_major", out _) && root.GetProperty("kind").GetString() == "final",
                         "Conflicting schema or recording kind.");
-                    bool report = FinalIntegrity.Verify(source);
+                    bool report = !verify || FinalIntegrity.Verify(source);
                     Manifest = FinalFormat.Read(source, root, version, out var phases);
-                Phases = phases;
+                    Phases = phases;
                     FinalManifest = root.Clone();
                     if (report) Capabilities = FinalCapabilities.Read(source, Manifest, root);
                 }
@@ -137,7 +151,8 @@ namespace Sounding
             }
             var m = Manifest;
             Require(m.Minor >= 0 && m.Kind == "final" && m.Mode == "baseline", "Expected a final baseline capture.");
-            Require(Guid.TryParseExact(m.CaptureId, "N", out var captured) && (named ? m.CaptureRef == reference : captured == id), "Capture ID mismatch.");
+            Require(Guid.TryParseExact(m.CaptureId, "N", out var captured) && captured != Guid.Empty &&
+                (transferred || (named ? m.CaptureRef == reference : captured == id)), "Capture ID mismatch.");
             Require(Guid.TryParseExact(m.SessionId, "N", out var session) && m.Generation > 0, "Invalid session.");
             Require(m.Frequency > 0 && m.Origin <= m.Start && m.Start <= m.End, "Invalid clock range.");
             Require(DateTimeOffset.TryParseExact(m.Anchor, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var anchor)
@@ -145,7 +160,7 @@ namespace Sounding
             Timebase = new CaptureTimebase(m.Origin, m.Frequency, anchor);
             Require(Timebase.ToMicroseconds(m.Start) == m.StartUs && Timebase.ToMicroseconds(m.End) == m.EndUs,
                 "Inconsistent capture interval.");
-            if (!named && timestamp != null)
+            if (!transferred && !named && timestamp != null)
                 Require(m.StartUs <= (DateTimeOffset.MaxValue - anchor).Ticks / 10 &&
                     timestamp == CaptureDirectory.Timestamp(anchor, m.StartUs), "Capture start timestamp mismatch.");
             Require(m.Segments != null && m.Segments.Length > 0 && m.Tables != null && m.Counters != null,
@@ -171,7 +186,7 @@ namespace Sounding
                     _ => throw new InvalidDataException("Unknown frame boundary.")
                 };
                 Require(segment.Misaligned == (boundary == FrameBoundary.UpdateFallback), "Inconsistent boundary quality.");
-                segments.Add(segment.Number, new CaptureSegment(session, id, m.Generation, segment.Number, segment.Start, boundary));
+                segments.Add(segment.Number, new CaptureSegment(session, captured, m.Generation, segment.Number, segment.Start, boundary));
                 if (previous > 0) cutoffs.Add(previous, segment.Start);
                 previous = segment.Number;
                 start = segment.Start;

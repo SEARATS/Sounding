@@ -1,3 +1,10 @@
+// Sounding · Recording views
+//
+// Purpose
+//   Navigate retained measurements without changing the recording.
+// Responsibilities
+//   Track selected frames, display ranges, and review state.
+
 using System;
 
 namespace Sounding
@@ -88,19 +95,8 @@ namespace Sounding
 
         private static FrameRecord? Find(FrozenCapture frozen, long number) => Find(frozen.Frames, number);
 
-        internal static FrameRecord? Find(IHistoryView<FrameRecord> rows, long number)
-        {
-            int left = 0, right = rows.Count - 1;
-            while (left <= right)
-            {
-                int middle = left + (right - left) / 2;
-                var frame = rows[middle];
-                if (frame.Number == number) return frame;
-                if (frame.Number < number) left = middle + 1;
-                else right = middle - 1;
-            }
-            return null;
-        }
+        /// <summary>Finds a retained frame by its original number.</summary>
+        internal static FrameRecord? Find(IHistoryView<FrameRecord> rows, long number) => FrameLookup.Find(rows, number);
     }
 
     // Rebuild from the retained intervals at refresh time. Columns hold peaks, so a slow frame

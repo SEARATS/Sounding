@@ -1,3 +1,10 @@
+// Sounding · Annotation storage
+//
+// Purpose
+//   Share validated annotation files across saved representations.
+// Responsibilities
+//   Check identity and override targets, and publish drafts from the recorder.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -93,6 +100,7 @@ namespace Sounding
             catch (FileNotFoundException) { return null; }
         }
 
+#if !SOUNDING_READER
         /// <summary>
         /// Publish on a worker with exclusive ownership of the draft. The stage also
         /// serializes cooperating writers. Compare the exact bytes read earlier, since
@@ -194,6 +202,7 @@ namespace Sounding
                     throw new InvalidDataException("Annotation file exceeds 8 MiB.");
             }
         }
+#endif
 
         private void Decode(byte[] bytes)
         {
@@ -242,7 +251,7 @@ namespace Sounding
             {
                 ids.Add(mark.Reference);
                 if (mark.Ticks < final.Manifest.Start || mark.Ticks > final.Manifest.End ||
-                    mark.Frame is long n && CaptureViews.Find(final.Frames, n) is FrameRecord frame && frame.EndTicks != mark.Ticks)
+                    mark.Frame is long n && FrameLookup.Find(final.Frames, n) is FrameRecord frame && frame.EndTicks != mark.Ticks)
                     throw new InvalidDataException("Retrospective bookmark time does not match this recording.");
             }
             foreach (var edit in edits)
