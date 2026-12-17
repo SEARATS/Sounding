@@ -1,4 +1,4 @@
-// Sounding · Primary recording actions
+// Sounding · Recording actions and publication
 //
 // Purpose
 //   Give integrations the same recording controls and input checks as the CLI.
@@ -6,7 +6,7 @@
 //   Validate local options, pin the intended phase, and submit one mutation through
 //   the persistent controller. The recorder rechecks ownership and eligibility.
 // Design references
-//   Sections 15–18, 24–25, 53, 59, and 149.
+//   Sections 15–18, 23–27, 47, 53, 59, 149, and 150.
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -172,6 +172,107 @@ public sealed partial class ControlClient
         CheckTarget(target);
         return SendAsync(target, "finish", responseTimeout: responseTimeout, cancellationToken: cancellationToken);
     }
+
+    /// <summary>Requests the original two-second tail without exporting or releasing the recording.</summary>
+    /// <param name="target">Owned Armed, Tail, or Frozen capture and its expected revision.</param>
+    /// <param name="responseTimeout">Positive acknowledgement wait, or null for 30 seconds.</param>
+    /// <param name="cancellationToken">Stops local waiting. The tail can still complete.</param>
+    /// <returns>The initiation exchange. If acknowledged in Tail, verify Frozen on the same session, capture,
+    /// and controller before consuming the result. Recover an uncertain initiation by request ID.</returns>
+    /// <exception cref="ClientException">The controller or target is unavailable, busy, or ineligible.</exception>
+    /// <exception cref="ArgumentNullException">The target is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The wait is not positive.</exception>
+    public Task<Exchange> FreezeAsync(SessionSnapshot target, TimeSpan? responseTimeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        CheckAction(target, "freeze");
+        return SendAsync(target, "freeze", responseTimeout: responseTimeout, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>Publishes the owned Frozen capture, retries a confirmed failure, or verifies its existing output.</summary>
+    /// <param name="target">Frozen capture and revision. The destination and format belong to the recorder.</param>
+    /// <param name="responseTimeout">Positive publication wait, or null for 120 seconds.</param>
+    /// <param name="cancellationToken">Stops local waiting. Publication may continue.</param>
+    /// <returns>The exchange, including any separate annotation save error. Recover uncertainty before retrying.
+    /// Publication retains ownership. Validate and release separately.</returns>
+    /// <exception cref="ClientException">The controller or target is unavailable, busy, or ineligible.</exception>
+    /// <exception cref="ArgumentNullException">The target is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The wait is not positive.</exception>
+    public Task<Exchange> ExportAsync(SessionSnapshot target, TimeSpan? responseTimeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        CheckAction(target, "export");
+        return SendAsync(target, "export", responseTimeout: responseTimeout, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>Abandons live sampling before cutoff and drains any sealed checkpoint without final export.</summary>
+    /// <param name="target">Owned Armed or Tail snapshot selected before confirmation.</param>
+    /// <param name="confirmed">True only for explicit consent to lose this recording's unsaved data.</param>
+    /// <param name="responseTimeout">Positive cleanup wait, or null for 30 seconds.</param>
+    /// <param name="cancellationToken">Stops local waiting. An accepted cancellation continues.</param>
+    /// <returns>The exchange with release and checkpoint evidence on success. Recover uncertainty before rearming.</returns>
+    /// <exception cref="ClientException">Missing confirmation, unavailable controller, or changed or ineligible target.</exception>
+    /// <exception cref="ArgumentNullException">The target is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The wait is not positive.</exception>
+    public Task<Exchange> CancelAsync(SessionSnapshot target, bool confirmed, TimeSpan? responseTimeout = null,
+        CancellationToken cancellationToken = default) =>
+        ReleaseAsync(target, "cancel", confirmed, responseTimeout, cancellationToken);
+
+    /// <summary>Releases a Frozen capture and its unsaved edits, preserving all published files.</summary>
+    /// <param name="target">Owned Frozen snapshot selected before confirmation, including its edit revision.</param>
+    /// <param name="confirmed">True only for explicit consent to abandon the selected recording and unsaved edits.</param>
+    /// <param name="responseTimeout">Positive release wait, or null for 30 seconds.</param>
+    /// <param name="cancellationToken">Stops local waiting. An accepted discard continues.</param>
+    /// <returns>The exchange with the original identity and Idle observation on success. Recover uncertain release by ID.</returns>
+    /// <exception cref="ClientException">Missing confirmation, unavailable controller, or changed or ineligible target.</exception>
+    /// <exception cref="ArgumentNullException">The target is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The wait is not positive.</exception>
+    public Task<Exchange> DiscardAsync(SessionSnapshot target, bool confirmed, TimeSpan? responseTimeout = null,
+        CancellationToken cancellationToken = default) =>
+        ReleaseAsync(target, "discard", confirmed, responseTimeout, cancellationToken);
+
+    /// <summary>Rejects a busy or ineligible action before prompting or waiting for the slot.</summary>
+    internal void CheckAction(SessionSnapshot target, string command)
+    {
+        CheckTarget(target);
+        if (target.State == "closing")
+            throw new ClientException("finalization_in_progress", "Wait for recording cleanup to finish.");
+        if (target.State == "writing" && command is "freeze" or "export")
+            throw new ClientException("export_in_progress", "Wait for the current export to finish.");
+        if (target.State == "writing")
+            throw new ClientException("invalid_recorder_state", "Cannot release a recording while it is writing.");
+        if (command == "cancel" && target.State == "frozen")
+            throw new ClientException("invalid_recorder_state", "Already Frozen. Use Export to save it or Discard to release it.");
+        if (target.State != "frozen" && command is "discard" or "export")
+            throw new ClientException("invalid_recorder_state", command == "discard"
+                ? "Use Cancel to abandon an active recording." : "Use Stop to end sampling and publish.");
+    }
+
+    /// <summary>Rechecks consent against the original snapshot before creating a pending record.</summary>
+    private async Task<Exchange> ReleaseAsync(SessionSnapshot target, string command, bool confirmed,
+        TimeSpan? timeout, CancellationToken token)
+    {
+        CheckAction(target, command);
+        if (!confirmed) throw new ClientException("confirmation_required", "Confirm the selected recording first.");
+        var current = await ReadSnapshotAsync(token).ConfigureAwait(false);
+        if (current.SessionId != target.SessionId)
+            throw new ClientException("session_mismatch", "The selected session changed.");
+        if (current.CaptureId != target.CaptureId)
+            throw new ClientException("capture_mismatch", "The selected recording ended or changed.");
+        CheckAction(current, command);
+        // The revision changes even when one dirty draft replaces another dirty draft.
+        if (current.Revision != target.Revision || current.State != target.State ||
+            command == "discard" && HasEdits(current) != HasEdits(target))
+            throw new ClientException("state_revision_mismatch", "The recording or its edits changed. Confirm again.");
+        return await SendAsync(target, command, JsonSerializer.SerializeToElement(new { confirmed }), timeout, token)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Requires an explicit draft status before authorizing loss of annotations.</summary>
+    internal static bool HasEdits(SessionSnapshot target) =>
+        target.Data.TryGetProperty("unsaved_annotations", out var edits) &&
+        edits.ValueKind is JsonValueKind.True or JsonValueKind.False ? edits.GetBoolean() :
+            throw new ClientException("invalid_session_data", "Cannot verify annotation changes.");
 
     /// <summary>Rejects unsafe local targets before creating pending work. The game repeats the checks at application.</summary>
     private void CheckTarget(SessionSnapshot target, bool start = false)

@@ -40,6 +40,10 @@ internal static class HelpFixture
             "--note", "--begin", "--end", "--phase"], ["--begin", "--label", "Trial"]),
         ("stop", "Recording", ["--controller", "--session", "--capture", "--timeout"], ["--timeout", "120"]),
         ("finish", "Recording", ["--controller", "--session", "--capture", "--timeout"], ["--capture", "S1-C1"]),
+        ("freeze", "Recording", ["--controller", "--session", "--capture", "--timeout"], ["--capture", "S1-C1"]),
+        ("cancel", "Recording", ["--controller", "--session", "--capture", "--timeout", "--yes"], ["--yes"]),
+        ("discard", "Recording", ["--controller", "--session", "--capture", "--timeout", "--yes"], ["--yes"]),
+        ("export", "Convenience", ["--controller", "--session", "--capture", "--timeout"], ["--timeout", "120"]),
         ("status", "Inspection", ["--live"], ["--live"]),
         ("capabilities", "Inspection", ["--live"], ["--live"]),
         ("wait", "Utilities", ["--for", "--session", "--capture", "--timeout"],
@@ -232,6 +236,12 @@ internal static class HelpFixture
             (["mark", "--label", new string('a', 97)], null),
             (["mark", "--note", "Log `/var/log/game`"], null),
             (["stop", "--finish"], null),
+            (["export", "--format", "zip"], null),
+            (["export", "--path", "saved"], null),
+            (["export", "--capture", "previous"], null),
+            (["freeze", "--yes"], null),
+            (["discard", "--yes", "--capture", "latest"], null),
+            (["cancel", "--yes", "--session", "last"], null),
             (["stop", "--capture", "latest"], null),
             (["finish", "--capture", "C1"], null),
             (["finish", "--session", "previous"], null),
@@ -264,7 +274,13 @@ internal static class HelpFixture
 
         ProcessResult commandTypo = await InvokeAsync(cli, home, "--json", "hepl");
         CheckJsonError(commandTypo, "unknown_command", "help");
-        CheckJsonError(await InvokeAsync(cli, home, "discard", "--yes", "--help", "--json"), "unknown_command");
+        foreach (string action in new[] { "discard", "cancel" })
+        {
+            var refused = await InvokeAsync(cli, home, action, "--json");
+            using var report = ParseJson(refused, "rejected");
+            Check(refused.ExitCode == 2 && report.RootElement.GetProperty("reason_code").GetString() == "confirmation_required",
+                "Non-interactive release attempted discovery.");
+        }
         CheckJsonError(await InvokeAsync(cli, home, "help", "--json", "--unsupported"), "invalid_parameters");
 
         const string privateToken = "FixturePrivateAccount42";

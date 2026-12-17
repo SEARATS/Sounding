@@ -57,10 +57,12 @@ internal sealed class RecoveryFixture : TimeProvider
     }
 
     /// <summary>Publishes the current target and returns a validated snapshot of it.</summary>
-    private SessionSnapshot Set(long next, bool idle = false, JsonObject? active = null, JsonObject? last = null)
+    private SessionSnapshot Set(long next, bool idle = false, JsonObject? active = null, JsonObject? last = null,
+        string state = "frozen")
     {
         var snapshot = idle ? Snapshot(session, next) :
-            Snapshot(session, next, 7, capture, client.ControllerId, active == null ? "frozen" : "writing");
+            Snapshot(session, next, 7, capture, client.ControllerId, active == null ? state : "writing");
+        if (snapshot["recorder_state"]!.ToString() == "frozen") snapshot["unsaved_annotations"] = false;
         snapshot["pending_operation"] = active?.DeepClone();
         snapshot["last_completion"] = last?.DeepClone();
         File.WriteAllText(files.SessionPath, snapshot.ToJsonString());
@@ -73,6 +75,9 @@ internal sealed class RecoveryFixture : TimeProvider
         var wire = File.ReadAllBytes(slot);
         var request = JsonNode.Parse(wire)!.AsObject();
         Check(request["command"]!.GetValue<string>() == command, "Unexpected execution during recovery.");
+        if (command is "discard" or "cancel")
+            Check(JsonNode.DeepEquals(request["parameters"], new JsonObject { ["confirmed"] = true }),
+                "Release must carry only the recorder's affirmative Boolean.");
         if (command != "recover")
         {
             var saved = Wire.Parse(File.ReadAllBytes(Record(request["request_guid"]!.GetValue<Guid>())));
@@ -91,7 +96,7 @@ internal sealed class RecoveryFixture : TimeProvider
     {
         var target = Set(42);
         var request = new RequestEnvelope(client.ControllerId, target, "discard", GetUtcNow(),
-            JsonSerializer.SerializeToElement(new { confirm = true }), null).Encode(42);
+            JsonSerializer.SerializeToElement(new { confirmed = true }), null).Encode(42);
         using var record = PendingRecord.Create(new ControllerStore(installation, "default"), request);
         if (progress != "prepared") record.Save(request, progress, accepted);
         return request;
@@ -124,7 +129,7 @@ internal sealed class RecoveryFixture : TimeProvider
     {
         await InterruptedAsync();
         await LostAsync();
-        foreach (string action in new[] { "start", "mark", "stop", "finish" })
+        foreach (string action in new[] { "start", "mark", "stop", "finish", "freeze", "discard", "cancel" })
             await ReplayAsync(2000, 2, true, action);
         await ReplayAsync(2000, 2, true);
         await ReplayAsync(2000, 2, false);
@@ -211,20 +216,34 @@ internal sealed class RecoveryFixture : TimeProvider
             !File.Exists(slot), "A damaged record authorized a lookup.");
     }
 
+    /// <summary>Exercises public recording methods under the simulated clock, including destructive confirmation.</summary>
+    private Task<Exchange> SubmitAsync(string command, int milliseconds)
+    {
+        var target = Set(42, command == "start", state: command is "cancel" or "freeze" or "mark" ? "armed" : "frozen");
+        var wait = TimeSpan.FromMilliseconds(milliseconds);
+        return command switch
+        {
+            "cancel" => client.CancelAsync(target, true, wait),
+            "discard" => client.DiscardAsync(target, true, wait),
+            "freeze" => client.FreezeAsync(target, wait),
+            "export" => client.ExportAsync(target, wait),
+            _ => client.SendAsync(target, command, responseTimeout: wait)
+        };
+    }
+
     /// <summary>Separates successful retrieval from the recovered command's own outcome.</summary>
     private async Task LostAsync()
     {
-        foreach (string command in new[] { "start", "mark", "stop", "export", "finish" })
+        foreach (string command in new[] { "start", "mark", "stop", "export", "finish", "cancel", "discard", "freeze" })
         {
             JsonObject? request = null;
             step = () =>
             {
                 if (request != null) return;
                 request = Take(command);
-                Set(43, active: command == "export" ? request : null);
+                Set(43, idle: command is "cancel" or "discard" or "finish", active: command == "export" ? request : null);
             };
-            var lost = await client.SendAsync(Set(42, command == "start"), command,
-                responseTimeout: TimeSpan.FromMilliseconds(160));
+            var lost = await SubmitAsync(command, 160);
             Check(lost.Outcome == "unconfirmed" && File.Exists(Record(lost.Request.RequestId)),
                 "Timeout erased the pending mutation.");
             if (command == "export")
@@ -277,7 +296,7 @@ internal sealed class RecoveryFixture : TimeProvider
                     File.WriteAllText(files.Response(request["request_guid"]!.GetValue<Guid>()), completed!.ToJsonString());
             }
         };
-        var result = await client.SendAsync(Set(42, idle: command == "start"), command, responseTimeout: TimeSpan.FromMilliseconds(wait));
+        var result = await SubmitAsync(command, wait);
         Check(result.Replayed == deliver, "The replay observation lost its historical source.");
         step = null;
         Check(times.Count == expected + 1 && result.Verified == deliver &&

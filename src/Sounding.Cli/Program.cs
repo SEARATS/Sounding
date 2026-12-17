@@ -45,7 +45,10 @@ internal sealed record Invocation(Arguments Arguments, IReadOnlyList<Command> Co
 
     /// <summary>Rejects unattended destructive actions before opening a controller or submitting a request.</summary>
     internal static Report ConfirmationRequired() =>
-        new(Outcome.Rejected, "confirmation_required", "Confirmation is required.", "Use --yes to confirm this action.");
+        new(Outcome.Rejected, "confirmation_required", "Confirmation is required.", "Use --yes to confirm this action.")
+        {
+            Errors = [new("confirmation_required", "cli", "Confirmation is required.", "Use --yes to confirm this action.", new())]
+        };
 }
 
 internal static class Program
