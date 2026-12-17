@@ -1,3 +1,10 @@
+// Sounding · Player frame boundaries
+//
+// Purpose
+//   Measure player frame intervals using an available timing source.
+// Responsibilities
+//   Manage heartbeat installation, transitions, and teardown.
+
 using System;
 using UnityEngine;
 using UnityEngine.LowLevel;
@@ -5,34 +12,6 @@ using UnityEngine.PlayerLoop;
 
 namespace Sounding
 {
-    internal enum FrameBoundary { PlayerLoopStart, UpdateFallback }
-    internal enum MarkerKind { Manual, BoundaryChanged, FrameSkipped, SceneChanged, ClockReset, MissionChanged, Hitch, PanelShown, PanelHidden, OverlayShown, OverlayHidden, External, ManualTakeover, ScenarioChanged }
-    internal readonly struct CaptureMarker
-    {
-        internal readonly long Order;
-        internal readonly ScenarioContext Previous, Current;
-        internal readonly long? Frame, Start;
-        internal readonly MissionReading Mission;
-
-        internal CaptureMarker(CaptureSegment segment, long ticks, MarkerKind kind, long order = 0,
-            ScenarioContext previous = default, ScenarioContext current = default,
-            long? frame = null, long? start = null, MissionReading mission = default)
-        {
-            Order = order;
-            Previous = previous;
-            Current = current;
-            Frame = frame;
-            Start = start;
-            Mission = mission;
-            Segment = segment;
-            Ticks = ticks;
-            Kind = kind;
-        }
-        internal CaptureSegment Segment { get; }
-        internal long Ticks { get; }
-        internal MarkerKind Kind { get; }
-    }
-
     // Per-arm target. Never compete with a replacement loop or re-install during capture.
     internal sealed class FrameHeartbeat : IDisposable
     {

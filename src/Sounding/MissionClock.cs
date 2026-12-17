@@ -1,3 +1,10 @@
+// Sounding · Mission time
+//
+// Purpose
+//   Read mission time independently of elapsed recording time.
+// Responsibilities
+//   Detect changes in mission context and gaps in clock availability.
+
 using System;
 using System.IO;
 using System.Reflection;
@@ -7,27 +14,6 @@ using UnityEngine.SceneManagement;
 
 namespace Sounding
 {
-    internal enum MissionStatus { Unavailable, Identifying, UnknownBuild, BindingFailed, OutsideMission, ReadFailed, Paused, Playing }
-
-    internal readonly struct MissionReading
-    {
-        internal MissionReading(MissionStatus status, double? seconds = null, float? requested = null, double? achieved = null,
-            bool awaitingClock = false)
-        {
-            Status = status;
-            Seconds = seconds;
-            Requested = requested;
-            Achieved = achieved;
-            AwaitingClock = awaitingClock;
-        }
-
-        internal bool AwaitingClock { get; }
-        internal MissionStatus Status { get; }
-        internal double? Seconds { get; }
-        internal float? Requested { get; }
-        internal double? Achieved { get; }
-    }
-
     // Hash and bind once per enabled session, away from the recording thread.
     internal sealed class MissionBinding
     {

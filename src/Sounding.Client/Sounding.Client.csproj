@@ -11,8 +11,42 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);SOUNDING_READER</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Sounding.Client.Tests" />
+    <InternalsVisibleTo Include="sounding-cli" />
+    <Compile Include="../Sounding/PhaseTable.cs" Link="Recordings/PhaseTable.cs" />
+    <Compile Include="../Sounding/SessionAllocation.cs" Link="Recordings/SessionAllocation.cs" />
+    <!-- Share the production readers and format rules without recorder publication or game callbacks. -->
+    <Compile Include="../Sounding/RecordingSource.cs" Link="Recordings/RecordingSource.cs" />
+    <Compile Include="../Sounding/RecordingLibrary.cs" Link="Recordings/RecordingLibrary.cs" />
+    <Compile Include="../Sounding/RecordingInfo.cs" Link="Recordings/RecordingInfo.cs" />
+    <Compile Include="../Sounding/RecordingOutcome.cs" Link="Recordings/RecordingOutcome.cs" />
+    <Compile Include="../Sounding/FinalIntegrity.cs" Link="Recordings/FinalIntegrity.cs" />
+    <Compile Include="../Sounding/FinalCapabilities.cs" Link="Recordings/FinalCapabilities.cs" />
+    <Compile Include="../Sounding/FinalFormat.cs" Link="Recordings/FinalFormat.cs" />
+    <Compile Include="../Sounding/CheckpointReader.cs" Link="Recordings/CheckpointReader.cs" />
+    <Compile Include="../Sounding/CheckpointSnapshot.cs" Link="Recordings/CheckpointSnapshot.cs" />
+    <Compile Include="../Sounding/CheckpointFiles.cs" Link="Recordings/CheckpointFiles.cs" />
+    <Compile Include="../Sounding/Recording.cs" Link="Recordings/Recording.cs" />
+    <Compile Include="../Sounding/RecordingPrimitives.cs" Link="Recordings/RecordingPrimitives.cs" />
+    <Compile Include="../Sounding/SessionClock.cs" Link="Recordings/SessionClock.cs" />
+    <Compile Include="../Sounding/PhaseStatistics.cs" Link="Recordings/PhaseStatistics.cs" />
+    <Compile Include="../Sounding/PhaseSnapshot.cs" Link="Recordings/PhaseSnapshot.cs" />
+    <Compile Include="../Sounding/AnnotationBook.cs" Link="Recordings/AnnotationBook.cs" />
+    <Compile Include="../Sounding/AnnotationFile.cs" Link="Recordings/AnnotationFile.cs" />
+    <Compile Include="../Sounding/PhaseReader.cs" Link="Recordings/PhaseReader.cs" />
+    <Compile Include="../Sounding/PhaseValidation.cs" Link="Recordings/PhaseValidation.cs" />
+    <Compile Include="../Sounding/PhaseHistory.cs" Link="Recordings/PhaseHistory.cs" />
+    <Compile Include="../Sounding/CaptureHistory.cs" Link="Recordings/CaptureHistory.cs" />
+    <Compile Include="../Sounding/HistoryRing.cs" Link="Recordings/HistoryRing.cs" />
+    <Compile Include="../Sounding/CaptureReducer.cs" Link="Recordings/CaptureReducer.cs" />
+    <Compile Include="../Sounding/CaptureManifest.cs" Link="Recordings/CaptureManifest.cs" />
+    <Compile Include="../Sounding/CaptureTables.cs" Link="Recordings/CaptureTables.cs" />
+    <Compile Include="../Sounding/CaptureReader.cs" Link="Recordings/CaptureReader.cs" />
+    <Compile Include="../Sounding/CaptureCsv.cs" Link="Recordings/CaptureCsv.cs" />
+    <Compile Include="../Sounding/Counters.cs" Link="Recordings/Counters.cs" />
+    <Compile Include="../Sounding/RecordingText.cs" Link="Recordings/RecordingText.cs" />
   </ItemGroup>
 </Project>

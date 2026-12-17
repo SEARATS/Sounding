@@ -1,3 +1,10 @@
+// Sounding · Checkpoint snapshots
+//
+// Purpose
+//   Record consistent evidence at a checkpoint or final cutoff.
+// Responsibilities
+//   Freeze metadata, clocks, and summaries for background serialization.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -114,6 +121,7 @@ namespace Sounding
             ",mission_status,mission_seconds,requested_compression,achieved_compression,frame_boundary,coverage" +
             ",context,detection,title,previous_context,previous_detection,previous_title";
 
+#if !SOUNDING_READER
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private readonly CaptureTimebase clock;
         private readonly CaptureSegment last;
@@ -324,6 +332,10 @@ namespace Sounding
             json.WriteNumber("frequency_hz", clock.Frequency);
             json.WriteNumber("origin_ticks", clock.OriginTicks);
             json.WriteString("utc_anchor", clock.UtcAnchor);
+            // Carry each offset with a transferred recording, even across a daylight saving transition.
+            long startOffset = checked((long)(((decimal)start - clock.OriginTicks) * TimeSpan.TicksPerSecond / clock.Frequency));
+            json.WriteString("session_start_local", clock.UtcAnchor.ToLocalTime());
+            json.WriteString("capture_start_local", clock.UtcAnchor.AddTicks(startOffset).ToLocalTime());
             json.WriteNumber("start_ticks", start);
             json.WriteNumber("cutoff_ticks", cutoff);
             json.WriteNumber("elapsed_seconds", Elapsed(cutoff));
@@ -603,5 +615,6 @@ namespace Sounding
 
             void Label(string? value) => PhaseTable.Label(row, value);
         }
+#endif
     }
 }

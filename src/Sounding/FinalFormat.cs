@@ -1,3 +1,10 @@
+// Sounding · Final recording format
+//
+// Purpose
+//   Connect the final manifest to the common cumulative recording schema.
+// Responsibilities
+//   Map final metadata and verify measurements against original observations.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -11,6 +18,7 @@ namespace Sounding
     // percentiles live once at the top level. The summary describes the retained CSV.
     internal static class FinalFormat
     {
+#if !SOUNDING_READER
         internal static void Write(FrozenCapture capture, CaptureManifest manifest, Action<string, Action<Stream>> save)
         {
             CaptureTables.Write(capture, manifest, save);
@@ -65,6 +73,7 @@ namespace Sounding
             json.WriteEndArray();
         }
 
+#endif
         internal static CaptureManifest Read(RecordingSource source, JsonElement root, Version version,
             out IReadOnlyList<PhaseSummary> phases)
         {

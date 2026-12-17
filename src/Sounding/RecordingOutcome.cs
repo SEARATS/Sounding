@@ -1,3 +1,10 @@
+// Sounding · Terminal outcome evidence
+//
+// Purpose
+//   Preserve the last known result independently of available measurements.
+// Responsibilities
+//   Check timing and identity, and publish supplementary terminal state when needed.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -81,6 +88,7 @@ namespace Sounding
                 (publication == "unpublished" || (publication == "published" && outcome == "discarded"));
         }
 
+#if !SOUNDING_READER
         private void Write(Stream stream)
         {
             using var output = WriteBudget.Wrap(stream);
@@ -109,6 +117,7 @@ namespace Sounding
             else json.WriteNull("native_error");
             json.WriteEndObject();
         }
+#endif
 
         internal static RecordingOutcome Read(string path) => Parse(path, Bytes(path), false);
 
@@ -177,6 +186,7 @@ namespace Sounding
             }
         }
 
+#if !SOUNDING_READER
         internal void Publish(string sessionDirectory)
         {
             string path = Path.Combine(sessionDirectory, CaptureRef + Extension);
@@ -227,5 +237,7 @@ namespace Sounding
                 throw;
             }
         }
+#endif
+
     }
 }

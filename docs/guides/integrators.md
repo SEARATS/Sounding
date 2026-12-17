@@ -598,6 +598,36 @@ Read `exit_code` and `reason_code` even when a report contains partial results. 
 
 Treat null versions and revisions as unverified. Compare protocols and schemas independently of product versions. Doctor reports the saved control preference separately from the observed setting and launch override. Review `checks` for status, explanation, and guidance. Keep protected handshakes, pending requests, and existing recordings intact. A numbering preview reserves nothing. Write access remains unverified.
 
+## Inspect a saved recording
+
+Use a native library path on the machine running the CLI. The library can contain session folders from different installations. Start with the original recording and use `--annotated` to apply saved edits. Check the reported view and warnings before relying on the edited labels.
+
+```text
+sounding-cli sessions --root Captures --since 2026-12-01 --all
+sounding-cli captures --root Captures --session S1 --has-phases true --json
+sounding-cli inspect --root Captures --capture S1-C1 --phase P1 --exclusive --verbose
+sounding-cli inspect --root Captures --capture S1-C1 --checkpoint latest --json
+sounding-cli validate --root Captures --strict --verbose --json
+```
+
+The [complete Validate response](examples/validate.json) comes from the last command with one saved final and its checkpoint. The process returned 0. The original final had more observed frames than retained rows. The coverage finding explains this difference. For a phase, read `timing.samples` and `timing.percentile_scope` before comparing percentiles. The scope can be `exact`, `retained_window`, or `unavailable`.
+
+Sessions and Captures return `total`, `returned`, and `complete`. Search and date filters apply before the default limit of 20. Dates include both endpoints and use the recorded local offset when known. New manifests preserve `session_start_local` and `capture_start_local`. Older recordings can use terminal evidence or the original session folder. Without that evidence, the reader flags the missing offset and uses UTC. Keep the GUIDs when combining libraries. A reference may identify more than one recording across installations.
+
+Inspect and Validate select the latest saved recording by default and prefer its final. Use `--session 1 --capture 1`, `--capture S1-C1`, a GUID, or a unique hexadecimal prefix of at least eight characters. `first`, `previous`, and `latest` use stored times for recordings and actual sequences for checkpoints. Only `current` needs External Control and a live reply. To check a transferred ZIP, final directory, or completed checkpoint directly, use `--path` by itself in place of identity and location options. Preserve a damaged final and request an available checkpoint explicitly. A later tail may be missing.
+
+| Validation classification | Process result |
+|---|---|
+| Valid | 0, including documented rollover, gaps, and unavailable observations. |
+| Valid with warnings | 0 normally. With `--strict`, 1 and `strict_validation_warnings`. Review the affected supplementary evidence. |
+| Invalid | 1 and `recording_invalid`. Preserve the original and verify any other representation separately. |
+| Incompatible | 1 and `recording_incompatible`. Use a reader for the recorded schema. |
+| Unable to validate | The underlying error code, such as 16 for denied file access. |
+
+Use `inspect --verbose --json` to compare a checkpoint with the final. Under `result.details`, the initial context, latest context, scenario override, and transition count describe the selected cutoff. Retained scenario events include the previous and new contexts, elapsed seconds, and segment. Check lost event counts before assuming that every transition is still present.
+
+For an offline .NET lookup, `new Sounding.Client.RecordingSelection(capture: "latest").Resolve(root)` returns the chosen path, identities, and optional sequence. Pin that result for the operation. Confirm the manifest identities when opening the source. Selection alone provides no integrity guarantee.
+
 ## Verify a running session
 
 Use the standalone executable from a terminal on Windows or natively on Linux for a Proton player. The CLI discovers the installation through Steam. Keep [External Control](user-guide.md#publish-recorder-state) restricted to controlled tests. Reading Status, Capabilities, or Wait requires no stored controller. A live query uses the shared slot and a transient identifier. It consumes a sequence without taking ownership.

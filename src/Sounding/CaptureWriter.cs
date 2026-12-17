@@ -1,3 +1,10 @@
+// Sounding · Final publication
+//
+// Purpose
+//   Publish one frozen recording as a directory or archive.
+// Responsibilities
+//   Plan paths, serialize data, and commit completed output from staging.
+
 using System;
 using System.Globalization;
 using System.IO;
@@ -7,26 +14,6 @@ using System.Threading.Tasks;
 
 namespace Sounding
 {
-    internal static class CaptureDirectory
-    {
-        // ISO 8601 basic UTC, at the same precision as the manifest's start_us.
-        private const string Format = "yyyyMMdd'T'HHmmss.ffffff'Z'";
-
-        internal static string Timestamp(DateTimeOffset anchor, long startUs) =>
-            anchor.AddTicks(checked(startUs * 10)).ToString(Format, CultureInfo.InvariantCulture);
-
-        internal static bool TryParse(string name, out Guid id, out string? timestamp)
-        {
-            timestamp = null;
-            int separator = name.IndexOf('_');
-            if (separator < 0) return Guid.TryParseExact(name, "N", out id); // Legacy folder.
-            timestamp = name.Substring(0, separator);
-            return Guid.TryParseExact(name.Substring(separator + 1), "N", out id) &&
-                DateTimeOffset.TryParseExact(timestamp, Format, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal, out _);
-        }
-    }
-
     // The main thread lends the capture. Only the worker returns it once submission succeeds.
     internal sealed class CaptureWriter
     {

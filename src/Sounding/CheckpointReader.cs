@@ -1,3 +1,10 @@
+// Sounding · Checkpoint reader
+//
+// Purpose
+//   Check standalone evidence through one saved cutoff.
+// Responsibilities
+//   Validate the schedule, cumulative accounting, and relationships among retained records.
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -46,10 +53,15 @@ namespace Sounding
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
 
-        internal static CheckpointData Open(string path)
+        /// <summary>Reads one independent checkpoint and optionally verifies its inventory and numbered folder.</summary>
+        /// <param name="path">Published checkpoint directory.</param>
+        /// <param name="transferred">A renamed copy can use the sequence in its manifest.</param>
+        /// <param name="verify">Verify all required checksums unless performing ordinary inspection.</param>
+        /// <returns>Validated cumulative observations, phase summaries, and marker rows at the stored cutoff.</returns>
+        internal static CheckpointData Open(string path, bool transferred = false, bool verify = true)
         {
             var folder = new DirectoryInfo(path);
-            Require(Number(folder.Name, out long sequence), "Choose a published checkpoint sequence.");
+            Require(Number(folder.Name, out long sequence) || transferred, "Choose a published checkpoint sequence.");
             Require((File.GetAttributes(folder.FullName) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) ==
                 FileAttributes.Directory, "Expected a local checkpoint directory.");
             try
@@ -60,15 +72,19 @@ namespace Sounding
                     Require(names.Remove(entry.Name) &&
                         (entry.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0,
                         "Unexpected checkpoint entry.");
+                if (!verify) names.Remove("checksums.sha256");
                 Require(names.Count == 0, "Missing checkpoint file.");
 
                 var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
-                using var list = new StringReader(Utf8.GetString(Read("checksums.sha256", 1024)));
-                while (list.ReadLine() is string line)
-                    Require(line.Length > 66 && line[64] == ' ' && line[65] == ' ' &&
-                        line.Take(64).All(Uri.IsHexDigit) && hashes.TryAdd(line.Substring(66), line.Substring(0, 64)),
-                        "Invalid or duplicate checkpoint digest.");
-                Require(hashes.Count == 3, "Incomplete checkpoint digests.");
+                if (verify)
+                {
+                    using var list = new StringReader(Utf8.GetString(Read("checksums.sha256", 1024)));
+                    while (list.ReadLine() is string line)
+                        Require(line.Length > 66 && line[64] == ' ' && line[65] == ' ' &&
+                            line.Take(64).All(Uri.IsHexDigit) && hashes.TryAdd(line.Substring(66), line.Substring(0, 64)),
+                            "Invalid or duplicate checkpoint digest.");
+                    Require(hashes.Count == 3, "Incomplete checkpoint digests.");
+                }
 
                 using var doc = JsonDocument.Parse(Verified("manifest.json", 1024 * 1024));
                 var root = doc.RootElement;
@@ -77,7 +93,8 @@ namespace Sounding
                 Require(Version.TryParse(schema, out var version) && version.Build == -1 && version.ToString() == schema,
                     "Invalid checkpoint schema version.");
                 if (version!.Major != 2) throw new NotSupportedException("Unsupported checkpoint schema major.");
-                Require(Text(root, "kind") == "checkpoint" && Count(root, "checkpoint_sequence") == sequence,
+                Require(Text(root, "kind") == "checkpoint" && Count(root, "checkpoint_sequence") > 0 &&
+                    (transferred || Count(root, "checkpoint_sequence") == sequence),
                     "Wrong checkpoint kind or sequence.");
 
                 return ReadEvidence(root, Verified);
@@ -86,6 +103,7 @@ namespace Sounding
                 byte[] Verified(string name, int limit)
                 {
                     byte[] bytes = Read(name, limit);
+                    if (!verify) return bytes;
                     using var sha = SHA256.Create();
                     string digest = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
                     Require(hashes.TryGetValue(name, out var expected) &&
