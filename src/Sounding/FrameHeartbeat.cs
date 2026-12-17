@@ -21,6 +21,7 @@ namespace Sounding
         private bool fallback;
         private int? lastFrame;
 
+        /// <summary>Attempts one installation after TimeUpdate and leaves Update available if the loop cannot be used.</summary>
         internal FrameHeartbeat(CaptureSampling sampling)
         {
             this.sampling = sampling;
@@ -51,12 +52,14 @@ namespace Sounding
             fallback = true;
         }
 
+        /// <summary>Accepts player-loop edges only until this capture switches to fallback.</summary>
         private void OnLoop()
         {
             if (sampling != null && !fallback)
                 Pulse(Time.frameCount);
         }
 
+        /// <summary>Permanently selects Update for this capture if the expected loop edge did not arrive.</summary>
         internal void Update()
         {
             if (sampling == null) return;
@@ -66,6 +69,7 @@ namespace Sounding
             Pulse(frame);
         }
 
+        /// <summary>Suppresses duplicate frame numbers and reports gaps using wraparound arithmetic.</summary>
         private void Pulse(int frame)
         {
             if (lastFrame == frame) return;
@@ -74,6 +78,7 @@ namespace Sounding
             sampling!.Heartbeat(fallback ? FrameBoundary.UpdateFallback : FrameBoundary.PlayerLoopStart, skipped);
         }
 
+        /// <summary>Disconnects sampling first and publishes a revised loop only if it contained this registration.</summary>
         public void Dispose()
         {
             sampling = null;
@@ -83,6 +88,7 @@ namespace Sounding
             installed = false;
         }
 
+        /// <summary>Removes matching callbacks recursively while preserving peer nodes and their relative order.</summary>
         private bool Remove(ref PlayerLoopSystem parent)
         {
             var nodes = parent.subSystemList;

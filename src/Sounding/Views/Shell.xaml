@@ -1,3 +1,13 @@
+<!--
+  Sounding · Game window template
+
+  Purpose
+    Give each view a draggable title and a separate content area.
+  Responsibilities
+    Keep a dedicated presenter for the title controls used by Alternative Game Interface.
+  Design considerations
+    Opacity keeps those controls constructed when a locked display passes clicks through.
+-->
 <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:game="clr-namespace:SeapowerUI" TargetType="{x:Type game:Window}">

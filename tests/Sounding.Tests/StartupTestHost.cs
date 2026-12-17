@@ -1,6 +1,12 @@
+// Sounding · Plugin host substitutes
+//
+// Purpose
+//   Exercise startup and controls without loading the game or rendering a window.
+// Responsibilities
+//   Expose host state and counted operations so tests can detect extra lookups and retained registrations.
+
 using System.Reflection;
 
-// Test-only substitutes for the APIs used by the linked plugin entry point.
 namespace Sounding
 {
     internal sealed class NativeWindows(BepInEx.Configuration.ConfigFile config, Action<ViewCommand, Guid> queue) : IDisposable
@@ -9,11 +15,17 @@ namespace Sounding
         internal Action<ViewCommand, Guid> Click => queue;
         internal bool Editing { get; set; }
         internal string? PaintedPhase => null;
+        /// <summary>Supplies no review selection in the startup host.</summary>
         internal string? ReviewTarget(ViewCommand action) => null;
+        /// <summary>Leaves the model unchanged because this host has no text editors.</summary>
         internal void ReadEdits(CapturePanel model, CaptureSession session) { }
+        /// <summary>Records the latest host to receive a paint request.</summary>
         internal void Paint(CapturePanel model, CaptureSession session, CaptureView due) { _ = config; Last = this; }
+        /// <summary>Leaves placement unchanged in the windowless host.</summary>
         internal void Reset() { }
+        /// <summary>Simulates shutdown without native view resources.</summary>
         internal void Abandon() { }
+        /// <summary>Clears the last painted host only if this instance still owns it.</summary>
         public void Dispose() { if (Last == this) Last = null; }
     }
 
@@ -23,6 +35,7 @@ namespace Sounding
         public int Searches { get; private set; }
         public Type? KeelType { get; set; }
 
+        /// <summary>Counts assembly searches and exposes only the configured Keel substitute.</summary>
         public TestAssembly[] GetAssemblies()
         {
             Searches++;
@@ -32,7 +45,9 @@ namespace Sounding
 
     internal sealed class TestAssembly(Type type)
     {
+        /// <summary>Advertises the assembly identity expected by plugin discovery.</summary>
         public AssemblyName GetName() => new("SeaPowerKeel");
+        /// <summary>Resolves only the Keel entry type to the configured substitute.</summary>
         public Type? GetType(string name) => name == "SeaPowerKeel.Keel" ? type : null;
     }
 }
@@ -77,7 +92,9 @@ namespace UnityEngine.InputSystem
         public Keyboard shiftKey => this;
         public Key HeldKey = Key.F1 + 7;
         private readonly Keyboard? inactive;
+        /// <summary>Creates a separate inactive keyboard for unpressed input.</summary>
         public Keyboard() => inactive = new Keyboard(false);
+        /// <summary>Terminates construction of the inactive keyboard without creating another fallback.</summary>
         private Keyboard(bool _) { }
         public Keyboard this[Key key] => key == HeldKey ? this : inactive!;
         public bool isPressed => ShortcutHeld;
@@ -89,6 +106,7 @@ namespace SeaPower
     internal enum SceneIndex { MainMenu, Mission, ScenarioEditor, DynamicCampaign, LinearCampaign }
     internal sealed class SceneCreator
     {
+        /// <summary>Simulates an absent scene creator without touching game state.</summary>
         public static bool InstanceExists(bool log) => false;
         public static SceneCreator Instance => throw new InvalidOperationException("Missing game context.");
         public bool IsLoadingDone => false;
@@ -105,9 +123,12 @@ namespace UnityEngine.SceneManagement
         public static event Action<Scene, LoadSceneMode>? sceneLoaded;
         public static event Action<Scene>? sceneUnloaded;
         public static event Action<Scene, Scene>? activeSceneChanged;
+        /// <summary>Uses the shared simulated mission flag for any scene name.</summary>
         public static Scene GetSceneByName(string name) => default;
+        /// <summary>Uses the same simulated mission flag for any scene index.</summary>
         public static Scene GetSceneByBuildIndex(int index) => default;
         internal static bool Subscribed => sceneLoaded != null || sceneUnloaded != null || activeSceneChanged != null;
+        /// <summary>Delivers the simulated scene transition to subscribed handlers.</summary>
         internal static void Switch(bool active)
         {
             InMission = active;
@@ -129,6 +150,7 @@ namespace SeapowerUI
 
     internal sealed class WindowHostManager
     {
+        /// <summary>Reports whether a window host has been assigned.</summary>
         internal static bool InstanceExists(bool create) => Instance.CurrentHost != null;
         internal static WindowHostManager Instance { get; } = new();
         internal WindowHostManager? CurrentHost { get; set; }
@@ -146,6 +168,7 @@ namespace BepInEx
     [AttributeUsage(AttributeTargets.Class)]
     internal sealed class BepInPlugin : Attribute
     {
+        /// <summary>Accepts plugin metadata without registering a loader component.</summary>
         public BepInPlugin(string guid, string name, string version) { }
     }
 
@@ -160,7 +183,9 @@ namespace BepInEx
     internal sealed class TestLogger
     {
         internal readonly List<string> Warnings = new();
+        /// <summary>Ignores routine startup messages in the test host.</summary>
         public void LogInfo(string message) { }
+        /// <summary>Retains diagnostics so the fixture can detect repeated warnings.</summary>
         public void LogWarning(string message) => Warnings.Add(message);
     }
 }
@@ -184,7 +209,9 @@ namespace BepInEx.Configuration
     internal sealed class ConfigFile
     {
         private readonly Dictionary<(string, string), object> entries = new();
+        /// <summary>Returns a fresh entry with the declared default for a constrained setting.</summary>
         public ConfigEntry<T> Bind<T>(string section, string key, T value, ConfigDescription description) => new(value);
+        /// <summary>Reuses entries by section and key to preserve test settings across binding calls.</summary>
         public ConfigEntry<T> Bind<T>(string section, string key, T value, string description)
         {
             if (!entries.TryGetValue((section, key), out var entry))

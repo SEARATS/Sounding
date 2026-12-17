@@ -1,3 +1,10 @@
+// Sounding · Player boundary tests
+//
+// Purpose
+//   Detect duplicate samples, bridged gaps, and damage to other loop registrations.
+// Responsibilities
+//   Simulate loop replacement, nested peers, input ownership, and repeated capture setup.
+
 using System.Reflection;
 using Sounding;
 using UnityEngine;
@@ -20,7 +27,9 @@ namespace UnityEngine.LowLevel
     {
         internal static int Gets, Sets;
         internal static PlayerLoopSystem Current;
+        /// <summary>Counts loop inspections and returns the current fixture tree.</summary>
         public static PlayerLoopSystem GetCurrentPlayerLoop() { Gets++; return Current; }
+        /// <summary>Counts replacements and installs the supplied loop for subsequent callbacks.</summary>
         public static void SetPlayerLoop(PlayerLoopSystem value) { Sets++; Current = value; }
     }
 }
@@ -29,9 +38,11 @@ internal static class FrameBoundaryFixture
 {
     public const string Version = "0.9.0";
     public static bool Report;
+    /// <summary>Exposes a ready Keel snapshot with controllable report ownership.</summary>
     public static SnapshotForGate GetUiState() => new(true, Report);
     public sealed record SnapshotForGate(bool StartupComplete, bool ReportOpen);
 
+    /// <summary>Exercises warmed sampling, fallback, peer preservation, and re-arming.</summary>
     internal static void Run()
     {
         static void Check(bool pass, string error)
@@ -105,6 +116,7 @@ internal static class FrameBoundaryFixture
         Console.WriteLine("PASS frame boundaries: 10000 warmed intervals, zero managed bytes, replacement, fallback, nested peers after Stop, Cancel, and unload, re-arm, and controls");
     }
 
+    /// <summary>Checks that cleanup removes the recorder while retaining children added by a peer.</summary>
     private static void CheckPeerCleanup(string action, Action<CaptureSession> cleanup)
     {
         var calls = new List<string>();
@@ -138,6 +150,7 @@ internal static class FrameBoundaryFixture
             throw new InvalidDataException($"{action} lost, duplicated, or reordered peer callbacks.");
     }
 
+    /// <summary>Checks input gating and recorder transitions at simulated player boundaries.</summary>
     private static void Controls()
     {
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;

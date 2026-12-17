@@ -1,3 +1,10 @@
+// Sounding · Manual investigation tests
+//
+// Purpose
+//   Detect invalid shortcuts, lost prepared fields, and changes made under external ownership.
+// Responsibilities
+//   Exercise manual phase commands, capacity limits, chord conflicts, and confirmed takeover.
+
 using Sounding;
 using static WriterFixture;
 
@@ -5,6 +12,7 @@ internal static class InvestigationControlsFixture
 {
     private static readonly DateTimeOffset Epoch = DateTimeOffset.UnixEpoch;
 
+    /// <summary>Runs manual input and ownership tests against the panel model.</summary>
     internal static void Run()
     {
         ManualControls();
@@ -14,6 +22,7 @@ internal static class InvestigationControlsFixture
         Console.WriteLine("PASS investigation tabs, manual phases, capacity, shortcut guards, and confirmed takeover");
     }
 
+    /// <summary>Checks prepared text and phase or bookmark actions across view changes.</summary>
     private static void ManualControls()
     {
         long now = 0;
@@ -109,6 +118,7 @@ internal static class InvestigationControlsFixture
         Check(phases.Count == 3 && panel.PhaseLabel == "Frozen draft", "Begin mutated a frozen capture or cleared its draft.");
     }
 
+    /// <summary>Exercises nesting and record limits without consuming extra accepted boundaries.</summary>
     private static void PhaseLimits()
     {
         using var startup = new StartupSession(() => { }, new SessionClock(() => 0, 1000, Epoch),
@@ -150,6 +160,7 @@ internal static class InvestigationControlsFixture
             "Phase capacity blocked End.");
     }
 
+    /// <summary>Checks blocked, conflicting, repeated, and reassigned shortcuts.</summary>
     private static void ShortcutInput()
     {
         foreach (char key in new[] { 'B', 'E', 'Q', 'Z' })
@@ -174,6 +185,7 @@ internal static class InvestigationControlsFixture
             !Press(ViewCommand.None) && Press(ViewCommand.Mark), "Finishing text entry with a held chord fired an action.");
     }
 
+    /// <summary>Requires explicit takeover before manual mutations of an externally owned capture.</summary>
     private static void Ownership()
     {
         using var startup = new StartupSession(() => { }, new SessionClock(() => 0, 1000, Epoch),

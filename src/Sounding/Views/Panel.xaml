@@ -1,3 +1,13 @@
+<!--
+  Sounding · Capture and investigation panel
+
+  Purpose
+    Group recording controls, phase review, and annotation edits in one window.
+  Responsibilities
+    Keep the header and footer visible when long review content scrolls inside a fixed Pop-Out texture.
+  Design considerations
+    Sea Power needs the named PART_ContentHost in the text box template for editable text.
+-->
 <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="578" Background="#F7101E28" BorderBrush="#456174" BorderThickness="1,0,1,1" Padding="15,12,15,14">

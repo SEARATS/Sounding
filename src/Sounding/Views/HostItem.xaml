@@ -1,3 +1,11 @@
+<!--
+  Sounding · Transferable window presenter
+
+  Purpose
+    Present one host item's current window on either display.
+  Responsibilities
+    Bind Window again after transfer so a visual never needs two parents.
+-->
 <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
     <ContentControl Content="{Binding Window}" HorizontalContentAlignment="Stretch"
                     VerticalContentAlignment="Stretch"/>

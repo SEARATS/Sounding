@@ -36,6 +36,7 @@ namespace Sounding
         private long generation;
         private long? lastHeartbeat;
 
+        /// <summary>Creates one session clock domain and defers reservation and provider attachment until Arm.</summary>
         internal CaptureSession(SessionClock clock, Action<CaptureSampling>? attach = null,
             Guid? sessionId = null, Func<SessionAllocation>? reserve = null, Action<string>? warn = null,
             Func<ScenarioContext>? detect = null, Func<Func<string>, Task<string>>? submitCheckpoint = null)
@@ -64,6 +65,7 @@ namespace Sounding
 
         // Planning uses only strings. The actual folders are created by the writer
         // after the first seal or export has committed the names.
+        /// <summary>Commits the planned names and freezes the format for subsequent publication attempts.</summary>
         internal CheckpointDestination? LockDestination()
         {
             if (InstallationRoot != null && planned == null) throw new CheckpointPathException();
@@ -80,6 +82,7 @@ namespace Sounding
 
         internal bool PendingRelease { get; set; }
 
+        /// <summary>Observes completed writes, resumes deferred cleanup, and checks cutoff before sealing another snapshot.</summary>
         internal void PollCheckpoints(bool completingCommand = false)
         {
             Outcomes.Observe(warn);
@@ -116,6 +119,7 @@ namespace Sounding
             internal readonly Guid Previous;
             internal readonly CaptureState State;
             internal readonly DateTimeOffset At = DateTimeOffset.Now;
+            /// <summary>Records the departing controller and recorder state at manual takeover.</summary>
             internal Transfer(Guid previous, CaptureState state) { Previous = previous; State = state; }
         }
 
@@ -135,6 +139,7 @@ namespace Sounding
             History.Scenario = Scenario = scenario;
         }
 
+        /// <summary>Transfers the targeted recording to manual control, including any existing frozen review.</summary>
         internal bool TakeManualControl(Guid target)
         {
             if (!External || target != CaptureId) return false;
@@ -155,6 +160,7 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Clears capture-specific control and scheduling state while retaining the session reservation.</summary>
         private void ClearOwnership()
         {
             Controller = null;
@@ -175,6 +181,8 @@ namespace Sounding
         internal CaptureHistory? History { get; private set; }
         internal FrozenCapture? Frozen { get; private set; }
         internal bool IsSampling => phase == CaptureState.Armed;
+        // Tail still samples. Writing still holds the frozen data. Expose both to callers
+        // without changing which cleanup path owns the buffers.
         internal CaptureState State
         {
             get
@@ -189,11 +197,16 @@ namespace Sounding
 
         internal RecordingMode ManualMode { get; set; }
         internal RecordingMode Mode { get; private set; }
+        /// <summary>Arms manually with the selected mode and checkpoint settings.</summary>
         internal void StartCapture() => StartCapture(ManualMode);
+        /// <summary>Uses the requested mode with the current manual checkpoint policy.</summary>
         internal void StartCapture(RecordingMode mode) => StartCapture(false, mode, ManualCheckpoints);
+        /// <summary>Arms manually with explicit mode and checkpoint settings.</summary>
         internal void StartCapture(RecordingMode mode, CheckpointOptions checkpoints) => StartCapture(false, mode, checkpoints);
+        /// <summary>Starts continuous sampling with a required persistent identity.</summary>
         internal void StartAutomatedCapture() => StartCapture(true, RecordingMode.Continuous);
 
+        /// <summary>Distinguishes disabled detection from an inconclusive or failed observation.</summary>
         private ScenarioContext Detect()
         {
             if (!DetectionEnabled || detect == null) return new ScenarioContext(ScenarioKind.Disabled);
@@ -201,6 +214,7 @@ namespace Sounding
             catch (Exception) { return default; }
         }
 
+        /// <summary>Records confirmed context changes only while the recording remains eligible.</summary>
         internal void PollScenario()
         {
             if (!IsSampling || !DetectionEnabled || detect == null) return;
@@ -210,6 +224,7 @@ namespace Sounding
             if (!CompleteTail(now)) History!.ObserveContext(now, context);
         }
 
+        /// <summary>Reuses the session identity and permits a temporary fallback only for manual use.</summary>
         private SessionAllocation Allocate(bool automated)
         {
             if (allocation != null)
@@ -323,6 +338,7 @@ namespace Sounding
                 warn?.Invoke("Sounding " + reservation.Reference + ". " + reservation.Warning);
         }
 
+        /// <summary>Breaks continuity at the current tick unless a pending cutoff takes precedence.</summary>
         internal void StartSegment()
         {
             if (!IsSampling)
@@ -332,6 +348,7 @@ namespace Sounding
                 ChangeSegment(ticks, CurrentSegment!.Boundary);
         }
 
+        /// <summary>Retains capture identity and clears the old edge so the next interval cannot span the gap.</summary>
         private void ChangeSegment(long ticks, FrameBoundary? boundary)
         {
             var current = CurrentSegment!;
@@ -341,6 +358,7 @@ namespace Sounding
             CurrentSegment = next;
         }
 
+        /// <summary>Records an event before cutoff and reserves manual bookmarks for a manual owner.</summary>
         internal bool Mark(MarkerKind kind = MarkerKind.Manual)
         {
             if (!IsSampling || kind == MarkerKind.Manual && External) return false;
@@ -351,6 +369,7 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Adds a bookmark only if the manual selection still targets this recording.</summary>
         internal bool ManualBookmark(Guid target, string? label, string? category, string note)
         {
             if (!IsSampling || External || target != CaptureId) return false;
@@ -360,6 +379,7 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Returns the accepted bookmark with request times, or null for a stale, foreign, or finished recording.</summary>
         internal Bookmark? MarkControlled(Guid controller, Guid target, string? label, string? category, string? note,
             DateTimeOffset requested, DateTimeOffset received)
         {
@@ -371,6 +391,7 @@ namespace Sounding
 
         // Both input paths must pin the capture and the phase selected for End.
         // Reject before assigning a marker number, including at the exact Tail cutoff.
+        /// <summary>Checks ownership, cutoff, and nesting before committing the boundary bookmark. Returns null on success.</summary>
         internal string? MarkPhase(Guid? controller, Guid target, PhaseAction action, string? id,
             string? label, string? category, string? note, out PhaseStart start, out Bookmark marker,
             DateTimeOffset? requested = null, DateTimeOffset? received = null)
@@ -462,8 +483,10 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Abandons a live manual recording unless it has already reached cutoff.</summary>
         internal bool Cancel() => Cancel(null, out _);
 
+        /// <summary>Cancels the matching owner's active recording and reports elapsed seconds on success.</summary>
         internal bool Cancel(Guid? controller, out double elapsed)
         {
             elapsed = 0;
@@ -549,6 +572,7 @@ namespace Sounding
         }
 
         // Keep failed detachments available for retry. Only successful cleanup publishes Frozen or Idle.
+        /// <summary>Retries outstanding detachments and waits for checkpoint completion before exposing review or Idle.</summary>
         internal void RetryCleanup()
         {
             if (phase != CaptureState.Closing)
@@ -597,6 +621,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Grants one writer the targeted frozen recording and pins its publication choices.</summary>
         internal CaptureExport? BeginExport(Guid captureId, Guid? controller = null)
         {
             if (State != CaptureState.Frozen || Frozen!.LastSegment.CaptureId != captureId)
@@ -609,14 +634,18 @@ namespace Sounding
             return writer;
         }
 
+        /// <summary>Releases a published recording only after edits are clean and the writer has returned it.</summary>
         internal bool Finish(Guid captureId, Guid? controller = null) =>
             Controller == controller && Frozen?.PublishedPath != null && !Frozen.Annotations.Dirty && ReleaseFrozen(captureId);
         // Only the explicit third choice in the manual Finish prompt may skip saving.
+        /// <summary>Releases a published manual recording with the user's explicit consent to lose edits.</summary>
         internal bool FinishWithoutChanges(Guid captureId) =>
             !External && Frozen?.PublishedPath != null && ReleaseFrozen(captureId);
+        /// <summary>Requests release of the matching owner's frozen recording without requiring publication.</summary>
         internal bool Discard(Guid captureId, Guid? controller = null) =>
             Controller == controller && ReleaseFrozen(captureId, discard: true);
 
+        /// <summary>Rejects stale or busy targets and drops review references before returning to Idle.</summary>
         private bool ReleaseFrozen(Guid captureId, bool discard = false)
         {
             if (State != CaptureState.Frozen || Frozen!.LastSegment.CaptureId != captureId)
@@ -629,6 +658,7 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Abandons session data and closes outcome reporting. An outstanding export keeps its own reference.</summary>
         public void Dispose()
         {
             disposed = true;

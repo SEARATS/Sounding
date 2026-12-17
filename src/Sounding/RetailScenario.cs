@@ -1,3 +1,10 @@
+// Sounding · Retail scenario detection
+//
+// Purpose
+//   Identify the game context without requiring a mission or a known title.
+// Responsibilities
+//   Check build qualification before reading scene, editor, and campaign state on the game thread.
+
 using System.Threading.Tasks;
 using SeaPower;
 using SeapowerUI;
@@ -9,6 +16,7 @@ namespace Sounding
     {
         // Main thread, at arm and on the slow LateUpdate poll only. An unqualified
         // build must still be able to record, even if game types have changed.
+        /// <summary>Returns unknown until identification completes with the supported scripts hash.</summary>
         internal static ScenarioContext Read(Task<MissionBinding>? binding)
         {
             if (binding?.Status != TaskStatus.RanToCompletion || binding.Result.Hash != MissionBinding.QualifiedHash)
@@ -16,8 +24,10 @@ namespace Sounding
             return QualifiedContext();
         }
 
+        /// <summary>Tests the loaded state of a game scene by build index.</summary>
         private static bool Loaded(SceneIndex index) => SceneManager.GetSceneByBuildIndex((int)index).isLoaded;
 
+        /// <summary>Distinguishes loading and campaign missions and checks the editor before reporting the menu.</summary>
         private static ScenarioContext QualifiedContext()
         {
             if (Loaded(SceneIndex.Mission))

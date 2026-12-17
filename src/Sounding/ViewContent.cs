@@ -1,3 +1,10 @@
+// Sounding · Window content
+//
+// Purpose
+//   Render recorder state, review selections, and measurement availability in Noesis controls.
+// Responsibilities
+//   Populate the panel tabs, explain disabled actions, and draw independent timing lanes.
+
 using System;
 using Noesis;
 
@@ -6,12 +13,15 @@ namespace Sounding
     // Paint value snapshots. Neither the windows nor their event handlers need a ring or a lease.
     internal static class ViewContent
     {
+        /// <summary>Formats an optional quantity to one decimal place with a dash for absence.</summary>
         private static string Number(double? value, string unit = "") =>
             value.HasValue ? value.Value.ToString("0.0") + unit : "—";
 
+        /// <summary>Shows a count, scaled reading, or provider-specific reason for missing data.</summary>
         private static string Counter(CounterValue value, double divisor = 1, string unit = "") =>
             value.Value is long n ? (divisor == 1 ? n.ToString("N0") : Number(n / divisor, unit)) : value.Reason.ToString();
 
+        /// <summary>Paints current ownership, control availability, publication status, and selected frame details.</summary>
         internal static void Panel(Surface s, CapturePanel model, CaptureSession session)
         {
             var views = model.Views;
@@ -228,6 +238,7 @@ namespace Sounding
             s.Label("MarkerAge", Number((row.EndTicks - marker?.Ticks) * 1000.0 / hz, " ms"));
         }
 
+        /// <summary>Pins End to the displayed active ID and chooses between prepared input and phase review.</summary>
         private static void Phases(Surface s, CapturePanel model, CaptureSession session, string blocked)
         {
             s.Element<StackPanel>("MarkBody").Visibility = model.Reviewing ? Visibility.Collapsed : Visibility.Visible;
@@ -278,6 +289,7 @@ namespace Sounding
             ToolTipService.SetToolTip(s.Element<TextBlock>("Hierarchy"), tree);
         }
 
+        /// <summary>Populates visible tree rows with stable command targets, measurements, and navigation state.</summary>
         private static void Review(Surface s, CapturePanel model)
         {
             var review = model.Review;
@@ -322,6 +334,7 @@ namespace Sounding
             s.Enable(ViewCommand.JumpBookmark, review.CanJump, review.JumpIssue);
         }
 
+        /// <summary>Reflects the current draft, edit permissions, and per-field restore choices.</summary>
         private static void Notes(Surface s, CapturePanel panel, CaptureSession session, bool manual, string blocked)
         {
             var review = panel.Review;
@@ -368,6 +381,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Draws one-second FPS and independent five-second lanes with an optional active phase.</summary>
         internal static void Overlay(Surface s, CapturePanel model)
         {
             var live = s.Element<TextBlock>("LivePhase");

@@ -1,3 +1,10 @@
+// Sounding · Unity recorder tests
+//
+// Purpose
+//   Detect stale values, lost zeroes, allocation, and leaked recorder handles.
+// Responsibilities
+//   Model single-sample drains, restarts, missing observations, and provider faults.
+
 using Sounding;
 using Unity.Profiling;
 using Unity.Profiling.LowLevel;
@@ -5,6 +12,7 @@ using Unity.Profiling.LowLevel.Unsafe;
 
 internal static class RecorderFixture
 {
+    /// <summary>Checks binding, repeated reads, sentinel handling, independent failures, and cleanup.</summary>
     internal static void Run()
     {
         static void Check(bool pass, string message)
@@ -79,7 +87,11 @@ namespace UnityEngine
         public static string graphicsDeviceType => "fixture";
         public static string graphicsDeviceName => "fixture";
     }
-    internal static class FrameTimingManager { public static bool IsFeatureEnabled() => false; }
+    internal static class FrameTimingManager
+    {
+        /// <summary>Models an unavailable frame timing feature.</summary>
+        public static bool IsFeatureEnabled() => false;
+    }
 }
 
 namespace Unity.Profiling.LowLevel
@@ -98,13 +110,16 @@ namespace Unity.Profiling.LowLevel.Unsafe
         internal bool Running, Fresh, Broken;
         internal int Disposed;
         internal double Value;
+        /// <summary>Makes one value available only while the simulated recorder runs.</summary>
         internal void Publish(double value)
         {
             if (!Running) return;
             Fresh = true;
             Value = value;
         }
+        /// <summary>Supplies the fixture's current set of counter handles.</summary>
         public static void GetAvailable(List<ProfilerRecorderHandle> output) => output.AddRange(Available);
+        /// <summary>Returns the units and storage type advertised at binding time.</summary>
         public static ProfilerRecorderDescription GetDescription(ProfilerRecorderHandle handle) => handle.Description;
     }
 }
@@ -118,6 +133,7 @@ namespace Unity.Profiling
     internal readonly struct ProfilerRecorder
     {
         private readonly ProfilerRecorderHandle handle;
+        /// <summary>Rejects any capacity beyond the single latest observation.</summary>
         public ProfilerRecorder(ProfilerRecorderHandle handle, int capacity, ProfilerRecorderOptions options)
         {
             if (capacity != 1) throw new ArgumentOutOfRangeException(nameof(capacity));
@@ -128,8 +144,11 @@ namespace Unity.Profiling
         public int Count => handle.Fresh ? 1 : 0;
         public long LastValue => (long)handle.Value;
         public double LastValueAsDouble => handle.Value;
+        /// <summary>Enables subsequent publications on this handle.</summary>
         public void Start() => handle.Running = true;
+        /// <summary>Stops the recorder and discards its unread sample.</summary>
         public void Reset() => handle.Running = handle.Fresh = false;
+        /// <summary>Simulates read failure and both running and stopped states after a drain.</summary>
         public void CopyTo(List<ProfilerRecorderSample> output, bool reset)
         {
             if (handle.Broken) throw new InvalidOperationException();
@@ -139,6 +158,7 @@ namespace Unity.Profiling
             // Exercise both a running drain and a drain requiring restart.
             if (handle.Description.UnitType == ProfilerMarkerDataUnit.Count) Reset();
         }
+        /// <summary>Counts releases and resets the shared handle.</summary>
         public void Dispose() { handle.Disposed++; Reset(); }
     }
 }

@@ -1,8 +1,16 @@
+// Sounding · Capture ownership tests
+//
+// Purpose
+//   Detect writes after cutoff and lost or leaked buffers during teardown.
+// Responsibilities
+//   Drive both tail paths, simulate failed detachments, and track reachability through export and unload.
+
 using Sounding;
 using System.Runtime.CompilerServices;
 
 internal static class CaptureLifecycleFixture
 {
+    /// <summary>Checks sampling cost, cutoff, retry, and object lifetime across successful and failed cleanup.</summary>
     internal static void Run()
     {
         ManualTailAndWriter();
@@ -28,6 +36,7 @@ internal static class CaptureLifecycleFixture
             "export retry on the same generation, and correct ownership across seven failed-detachment paths");
     }
 
+    /// <summary>Includes the final eligible frame, then checks frozen inactivity and exclusive, retryable export.</summary>
     private static void ManualTailAndWriter()
     {
         using var rig = new Rig();
@@ -92,6 +101,7 @@ internal static class CaptureLifecycleFixture
         Check(!session.Discard(id) && session.Discard(session.Frozen!.LastSegment.CaptureId), "Discard accepted a stale capture ID.");
     }
 
+    /// <summary>Exercises automatic triggering, explicit Stop, and cancellation against the active generation.</summary>
     private static void HitchStopAndCancel()
     {
         using var rig = new Rig();
@@ -143,6 +153,7 @@ internal static class CaptureLifecycleFixture
             "Session polling did not complete a tail after the source stopped delivering events.");
     }
 
+    /// <summary>Checks a manual trigger between sample edges against the clock cutoff.</summary>
     private static void BetweenFrameFreeze()
     {
         using var rig = new Rig();
@@ -157,6 +168,7 @@ internal static class CaptureLifecycleFixture
         Check(!rig.Session.History.ShortPrehistory, "The completed frame crossing the manual trigger did not complete prehistory.");
     }
 
+    /// <summary>Counts allocations and provider work on the warmed sampling path.</summary>
     private static void CountSamplingWork()
     {
         using var rig = new Rig();
@@ -174,6 +186,7 @@ internal static class CaptureLifecycleFixture
             "Idle polling sampled the clock or invoked a detached provider.");
     }
 
+    /// <summary>Exercises rollback and cleanup retries when setup or detachment fails.</summary>
     private static void PartialArmAndCleanup()
     {
         var released = new List<int>();
@@ -219,6 +232,7 @@ internal static class CaptureLifecycleFixture
             rig.Subscriptions == rig.Detachments, "Recording teardown duplicated or leaked a registration.");
     }
 
+    /// <summary>Checks that a writer can still read its capture after the plugin releases the session.</summary>
     private static void UnloadWhileWriting()
     {
         using var rig = new Rig();
@@ -237,6 +251,7 @@ internal static class CaptureLifecycleFixture
 
     private enum DetachFailure { Stop, Tail, Cancel, PartialArm, Unload, UnloadAfterFailedStop, UnloadDuringStop }
 
+    /// <summary>Returns only the writer and a weak clock reference so the test can detect accidental retention.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static CaptureExport KeepWriterAfterUnload(out WeakReference clockSource)
     {
@@ -250,6 +265,7 @@ internal static class CaptureLifecycleFixture
         return session.BeginExport(session.Frozen!.LastSegment.CaptureId)!;
     }
 
+    /// <summary>Leaves a callback reachable outside the unloaded recorder and returns a weak owner reference.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference UnloadWithExternalCallback(out CaptureSampling stale)
     {
@@ -265,6 +281,7 @@ internal static class CaptureLifecycleFixture
         return new WeakReference(session);
     }
 
+    /// <summary>Checks which buffers must survive a failed detach for each pending transition.</summary>
     private static void RetentionDuringFailedDetach(DetachFailure scenario)
     {
         bool fail = true;
@@ -332,10 +349,12 @@ internal static class CaptureLifecycleFixture
     }
 
     // Keep strong fixture references off the stack during collection.
+    /// <summary>Tracks history buffers without keeping them alive through the collection check.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference[] ObserveBuffers(CaptureHistory history) =>
         new[] { new WeakReference(history.Frames), new WeakReference(history.Memory), new WeakReference(history.Trends) };
 
+    /// <summary>Checks buffer reachability against the pending cleanup outcome.</summary>
     private static void AssertBuffers(WeakReference[] buffers, bool expectedAlive, DetachFailure scenario)
     {
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
@@ -343,6 +362,7 @@ internal static class CaptureLifecycleFixture
             $"History retention after {scenario} was incorrect (expected alive: {expectedAlive}).");
     }
 
+    /// <summary>Releases the retried capture outside the caller's collection frame.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void FinishRetriedCapture(CaptureSession session, WeakReference[] buffers)
     {
@@ -363,6 +383,7 @@ internal static class CaptureLifecycleFixture
         internal int ClockReads, MemoryReads, Subscriptions, Detachments, Deliveries, LateReleases;
         internal int Active => Subscriptions - Detachments;
 
+        /// <summary>Couples a controlled clock to counted subscriptions and optional setup faults.</summary>
         internal Rig(Action<CaptureSampling>? extra = null)
         {
             var clock = new SessionClock(() => { ClockReads++; return Now; }, 1000, DateTimeOffset.UnixEpoch);
@@ -379,7 +400,9 @@ internal static class CaptureLifecycleFixture
             });
         }
 
+        /// <summary>Counts each memory probe and returns the count as a distinct reading.</summary>
         internal long? ReadMemory() => ++MemoryReads;
+        /// <summary>Advances the test clock by the requested ticks and delivers the interval to subscribers.</summary>
         internal void Frame(long delta)
         {
             long start = Now;
@@ -387,19 +410,23 @@ internal static class CaptureLifecycleFixture
             heartbeat?.Invoke(start, Now);
             Session.PollTail();
         }
+        /// <summary>Releases the startup session and its active registrations.</summary>
         public void Dispose() => Startup.Dispose();
     }
 
     private sealed class OnRelease(Action release) : IDisposable
     {
+        /// <summary>Runs the injected detachment, including any simulated failure.</summary>
         public void Dispose() => release();
     }
 
+    /// <summary>Identifies the lifecycle invariant that failed.</summary>
     private static void Check(bool ok, string message)
     {
         if (!ok) throw new InvalidDataException(message);
     }
 
+    /// <summary>Requires the selected setup or cleanup exception to reach the caller.</summary>
     private static void Expect<T>(Action action) where T : Exception
     {
         try { action(); }

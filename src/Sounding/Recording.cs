@@ -1,3 +1,10 @@
+// Sounding · Recording context and marker history
+//
+// Purpose
+//   Share mode names, scenario descriptions, and event order across recording and review.
+// Responsibilities
+//   Filter titles and merge separately bounded user and automatic events by insertion order.
+
 using System;
 
 namespace Sounding
@@ -6,6 +13,7 @@ namespace Sounding
 
     internal static class RecordingModes
     {
+        /// <summary>Maps a supported recording mode to its stable wire spelling and rejects unknown values.</summary>
         internal static string WireName(this RecordingMode mode) => mode switch
         {
             RecordingMode.FreezeOnHitch => "freeze-on-hitch",
@@ -21,6 +29,7 @@ namespace Sounding
         internal readonly ScenarioKind Kind;
         internal readonly string? Title;
 
+        /// <summary>Keeps a qualifying title only for scenario and campaign mission contexts.</summary>
         internal ScenarioContext(ScenarioKind kind, string? title = null, bool fromArchive = false)
         {
             Kind = kind;
@@ -30,6 +39,7 @@ namespace Sounding
 
         private static readonly string user = Environment.UserName;
         private static readonly string machine = Environment.MachineName;
+        /// <summary>Checks length, controls, and path patterns, and screens live titles for local account and machine names.</summary>
         internal static bool SafeTitle(string? value, bool fromArchive = false)
         {
             if (string.IsNullOrWhiteSpace(value) || value!.Length > 128 ||
@@ -76,6 +86,7 @@ namespace Sounding
         public int Count => user.Count + Automatic.Count;
         public long Overwritten => user.Overwritten + Automatic.Overwritten;
 
+        /// <summary>Routes manual and external markers to their own retention budget.</summary>
         internal void Append(CaptureMarker marker)
         {
             var target = marker.Kind == MarkerKind.Manual || marker.Kind == MarkerKind.External ? user : Automatic;

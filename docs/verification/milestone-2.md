@@ -352,3 +352,17 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | Linux x64 CLI | `d7edfb27d1804dcfff9aaf3bb58591e86ea5bd59de1bb217d2957978c1aa46fb` |
 | Independent consumer's Sounding.Client.dll | `a8db49c69b0ab8b3077e64cfec966c6dab99d2062b618c46d0ad0da993e104d3` |
 | Seapower-Scripts.dll | `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44` |
+
+## Run snapshot loss after Start
+
+[#167](https://github.com/SEARATS/Sounding/issues/167) · [PR #168](https://github.com/SEARATS/Sounding/pull/168) · [83e2336](https://github.com/SEARATS/Sounding/commit/83e2336ef4783525d1bad86497d61174b2cb1b5a) against [ed1ca80](https://github.com/SEARATS/Sounding/commit/ed1ca800364f520583bef714d99116efaf43f181) · **0.2.27.11**
+
+- Removing the snapshot between the path check and the open originally returned 16 in all 20 trials. Windows could also deny the open while deletion was pending. The corrected CLI returned 7 in all 60 focused trials with zero or one checkpoint. Windows and Ubuntu under WSL each ran 20 portable cases. Windows also ran 20 cases with real deletion or pending deletion.
+- Run retained the native read error, recording identity, and available checkpoints. The recorder continued sampling under its original owner after one Start. No mutation remained pending. Confirmed disk-full failure returned 16, and a verified player exit returned 17.
+- SDK 10.0.402 built the five-file package with zero warnings and errors. All 49 Windows recorder checks and nine client groups per OS passed. The framework-dependent, packaged, and copied CLI suites each passed 12 Windows and 13 Ubuntu groups. Ubuntu covered a directory-link check skipped on Windows. Verification was offline.
+
+| Artifact | SHA-256 |
+|---|---|
+| Sounding.dll | `64d81e8affe3f142cf3387dec5fbbd2ba2a5df483cfa5493c5bf5c91cf4f7a12` |
+| Windows x64 CLI | `de70b01b0024ed13c3dfa18283dbe0f1b572640859a6a7b571b812f0e8beb0e2` |
+| Linux x64 CLI | `124ba492df5f1f9e6a20fe220024f56ea04f7b6a6efe3f6cd3c5fe0a257101f9` |

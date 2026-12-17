@@ -1,3 +1,10 @@
+// Sounding · Phase measurement tests
+//
+// Purpose
+//   Detect incorrect scope totals, attribution, or rank coverage across nested intervals.
+// Responsibilities
+//   Replay known timelines, gaps, memory changes, and rollover, then check the saved statistics.
+
 using Sounding;
 using static WriterFixture;
 
@@ -11,6 +18,7 @@ internal static class PhaseStatisticsFixture
         internal readonly CaptureSession Session;
         internal CaptureHistory History => Session.History!;
 
+        /// <summary>Starts a session on a manually advanced clock.</summary>
         internal Timeline()
         {
             Session = new CaptureSession(new SessionClock(() => Now, Second, DateTimeOffset.UnixEpoch),
@@ -18,24 +26,31 @@ internal static class PhaseStatisticsFixture
             Session.StartCapture(RecordingMode.Continuous);
         }
 
+        /// <summary>Opens a named child at the current tick.</summary>
         internal void Begin(string label) => Mark(PhaseAction.Begin, null, label);
+        /// <summary>Targets the current leaf by its original ID.</summary>
         internal void End() => Mark(PhaseAction.End, History.Phases.Active!.Start.Id, null);
 
+        /// <summary>Requires the recorder to accept the requested boundary on this capture.</summary>
         private void Mark(PhaseAction action, string? id, string? label)
         {
             var error = Session.MarkPhase(null, Session.CaptureId!.Value, action, id, label, null, null, out _, out _);
             Check(error == null, $"{action} at tick {Now} failed with {error}.");
         }
 
+        /// <summary>Advances by one synthetic interval and submits it to history.</summary>
         internal void Frame(int ticks) => History.RecordFrame(Now, Now += ticks);
+        /// <summary>Repeats a fixed tick duration to construct a known distribution.</summary>
         internal void Frames(int count, int ticks)
         {
             for (int i = 0; i < count; i++) Frame(ticks);
         }
 
+        /// <summary>Reduces the timeline at its current tick without advancing it.</summary>
         internal PhaseSnapshot Snapshot() => History.Statistics(Now);
         // Reopen the same timelines used for the in-memory assertions. Compare
         // the public values, including statistics whose raw inputs have rolled out.
+        /// <summary>Compares exported and reopened scope evidence with the synthetic timeline.</summary>
         internal void VerifyExport()
         {
             var expected = Snapshot().Phases;
@@ -105,9 +120,11 @@ internal static class PhaseStatisticsFixture
             }
         }
 
+        /// <summary>Releases the timeline's capture and session.</summary>
         public void Dispose() => Session.Dispose();
     }
 
+    /// <summary>Runs timing, boundary, coverage, memory, and rollover scenarios.</summary>
     internal static void Run()
     {
         Nested();
@@ -118,6 +135,7 @@ internal static class PhaseStatisticsFixture
         Console.WriteLine("PASS nested phase statistics, cutoffs, frame budgets, gaps, memory, and retained ranks");
     }
 
+    /// <summary>Checks frame count, elapsed ticks, uncovered time, and segment count.</summary>
     private static void Timing(ScopeStatistics scope, long frames, ulong elapsed, ulong gap = 0, long segments = 1)
     {
         Check(scope.Frames == frames && scope.ElapsedTicks == elapsed && scope.ObservedTicks == elapsed - gap &&
@@ -126,6 +144,7 @@ internal static class PhaseStatisticsFixture
             $"{scope.ObservedTicks} observed, {scope.GapTicks} missing, and {scope.Segments} segments.");
     }
 
+    /// <summary>Checks the rank values together with the population size and completeness label.</summary>
     private static void Ranks(ScopeStatistics scope, int count, bool complete,
         ulong? median = null, ulong? p95 = null, ulong? p99 = null)
     {
@@ -135,6 +154,7 @@ internal static class PhaseStatisticsFixture
             $"({ranks.Median}, {ranks.P95}, {ranks.P99}) over {ranks.Count}, complete = {ranks.Complete}.");
     }
 
+    /// <summary>Distinguishes parent, descendant, and unphased contributions to measured time.</summary>
     private static void Nested()
     {
         using var t = new Timeline();
@@ -193,6 +213,7 @@ internal static class PhaseStatisticsFixture
         t.VerifyExport();
     }
 
+    /// <summary>Exercises equal-tick changes and whole-frame assignment by end tick.</summary>
     private static void Boundaries()
     {
         using var t = new Timeline();
@@ -246,6 +267,7 @@ internal static class PhaseStatisticsFixture
         t.VerifyExport();
     }
 
+    /// <summary>Checks elapsed and observed time separately across gaps and segment changes.</summary>
     private static void Gaps()
     {
         using var t = new Timeline();
@@ -284,6 +306,7 @@ internal static class PhaseStatisticsFixture
         t.VerifyExport();
     }
 
+    /// <summary>Exercises missing samples, tied extrema, and deltas across excluded spans.</summary>
     private static void Memory()
     {
         using var t = new Timeline();
@@ -332,6 +355,7 @@ internal static class PhaseStatisticsFixture
         t.VerifyExport();
     }
 
+    /// <summary>Checks which exact and retained ranks survive loss of raw frames.</summary>
     private static void Rollover()
     {
         using var t = new Timeline();

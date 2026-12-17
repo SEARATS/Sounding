@@ -1,3 +1,10 @@
+// Sounding · Phase table tests
+//
+// Purpose
+//   Detect drift in column order, escaping, and phase endpoint semantics.
+// Responsibilities
+//   Read the emitted CSV independently and compare boundary, measurement, and retention fields.
+
 using System.Globalization;
 using Sounding;
 using static WriterFixture;
@@ -8,6 +15,7 @@ internal static class PhaseTableFixture
     private static readonly string[] Metrics = { "gc_used", "gc_reserved", "total_used", "total_reserved",
         "graphics", "audio", "collections", "private_bytes", "working_set" };
 
+    /// <summary>Exercises the empty header, populated rows, and rollover cases.</summary>
     internal static void Run()
     {
         var history = new CaptureHistory(new CaptureSegment(Guid.NewGuid(), Guid.NewGuid(), 1, 1, 100),
@@ -18,6 +26,7 @@ internal static class PhaseTableFixture
         Console.WriteLine("PASS phase CSV columns, marker escaping, endpoints, measurements, and raw retention");
     }
 
+    /// <summary>Serializes one snapshot for direct CSV inspection.</summary>
     private static string Write(PhaseSnapshot snapshot)
     {
         var original = CultureInfo.CurrentCulture;
@@ -34,6 +43,7 @@ internal static class PhaseTableFixture
         finally { CultureInfo.CurrentCulture = original; }
     }
 
+    /// <summary>Checks the header-only table against the expected column contract.</summary>
     private static void Header(string empty)
     {
         const string first = "phase_id,parent_id,depth,label,category,note,start_ticks,end_ticks,state,end_note," +
@@ -57,6 +67,7 @@ internal static class PhaseTableFixture
             "Empty phase table has data or changed column order.");
     }
 
+    /// <summary>Parses the expected number of data rows under the emitted header.</summary>
     private static CaptureCsv[] Rows(PhaseSnapshot snapshot, int count)
     {
         var lines = Write(snapshot).Split("\r\n");
@@ -69,6 +80,7 @@ internal static class PhaseTableFixture
         }).ToArray();
     }
 
+    /// <summary>Checks escaped labels, explicit and missing endpoints, and measured scopes.</summary>
     private static void Boundaries(CaptureHistory history)
     {
         var phases = history.Phases;
@@ -143,6 +155,7 @@ internal static class PhaseTableFixture
             final["end_note"] == "" && final["end_applied_at"] == "", "Truncation lost its cutoff or fabricated an End.");
     }
 
+    /// <summary>Verifies phase evidence after older raw observations leave the ring.</summary>
     private static void Rollover()
     {
         var history = new CaptureHistory(new CaptureSegment(Guid.NewGuid(), Guid.NewGuid(), 1, 1, 0),

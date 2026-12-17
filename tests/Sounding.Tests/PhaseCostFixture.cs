@@ -1,9 +1,17 @@
+// Sounding · Phase accounting cost tests
+//
+// Purpose
+//   Catch extra per-frame updates, allocation, and boundary-order errors.
+// Responsibilities
+//   Separate steady sampling from snapshot work with a full phase table at several depths.
+
 using System.Diagnostics;
 using Sounding;
 using static WriterFixture;
 
 internal static class PhaseCostFixture
 {
+    /// <summary>Compares tied cutoffs and measures sampling and sealing separately at capacity.</summary>
     internal static void Run()
     {
         TiedCutoffs();
@@ -11,6 +19,7 @@ internal static class PhaseCostFixture
         Console.WriteLine("PASS tied boundaries, sealed phase statistics, and bounded updates at capacity");
     }
 
+    /// <summary>Checks that later observations at the same tick cannot mutate a sealed snapshot.</summary>
     private static void TiedCutoffs()
     {
         long now = 0;
@@ -61,6 +70,7 @@ internal static class PhaseCostFixture
             "Tail cutoff or observation gap changed.");
     }
 
+    /// <summary>Counts leaf updates and warmed allocations, then verifies ancestor totals after reduction.</summary>
     private static void Measure(int depth)
     {
         long now = 0;

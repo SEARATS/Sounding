@@ -1,3 +1,10 @@
+// Sounding · Bounded history storage
+//
+// Purpose
+//   Expose chronological indexing over fixed-capacity observation buffers.
+// Responsibilities
+//   Track overwritten entries separately from deliberate trimming and support in-place bucket updates.
+
 using System;
 
 namespace Sounding
@@ -15,6 +22,7 @@ namespace Sounding
         private readonly T[] items;
         private int first;
 
+        /// <summary>Allocates fixed storage and carries forward any recorded overwrite count.</summary>
         internal HistoryRing(int capacity, long overwritten = 0)
         {
             items = new T[capacity];
@@ -35,6 +43,7 @@ namespace Sounding
             }
         }
 
+        /// <summary>Appends at the newest end and returns its storage until that slot is reused.</summary>
         internal ref T Append(T value)
         {
             int slot = Slot(Count);
@@ -51,6 +60,7 @@ namespace Sounding
 
         internal ref T Newest => ref items[Slot(Count - 1)];
 
+        /// <summary>Trims a retained prefix without charging it to capacity loss.</summary>
         internal void DiscardOldest(int count)
         {
             if ((uint)count > (uint)Count)
@@ -59,6 +69,7 @@ namespace Sounding
             Count -= count;
         }
 
+        /// <summary>Maps a logical position through at most one wrap, including the next append slot.</summary>
         private int Slot(int index)
         {
             int position = first + index;

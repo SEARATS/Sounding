@@ -1,3 +1,10 @@
+// Sounding · Annotation controls
+//
+// Purpose
+//   Edit a frozen recording's draft without changing captured events or measurements.
+// Responsibilities
+//   Check visual and capture identity, schedule saves, and apply a deferred Finish on success.
+
 using System;
 using System.Threading.Tasks;
 
@@ -12,6 +19,7 @@ namespace Sounding
         internal string? NoteId => editingBookmark ? Review.BookmarkId : Review.Current?.Start.Id;
         internal bool EditingBookmark => editingBookmark;
 
+        /// <summary>Reads the selected phase or bookmark field before applying any override.</summary>
         internal string Original(string field)
         {
             var original = editingBookmark ? Review.OriginalMark : Review.Current?.Start.Marker;
@@ -25,6 +33,7 @@ namespace Sounding
             };
         }
 
+        /// <summary>Resolves the investigation note or the selected field for the Notes editor.</summary>
         internal string NoteText(string field)
         {
             if (!NotesTab) return "";
@@ -33,6 +42,7 @@ namespace Sounding
         }
 
         // Text events from a retired visual belong only to the ID painted in that visual.
+        /// <summary>Applies input only to the painted manual target and removes overrides that match the original.</summary>
         internal void EditNote(CaptureSession session, Guid target, string? paintedId, string field, string? text)
         {
             if (!NotesTab || Confirmation != ViewCommand.None || session.External || target != Identity(session) ||
@@ -49,6 +59,7 @@ namespace Sounding
                 : book.Dirty ? "Unsaved edits. The original recording stays unchanged." : "No unsaved edits.";
         }
 
+        /// <summary>Routes view changes and eligible draft actions, including bookmarks without a retained frame.</summary>
         private void Annotate(ViewCommand command, CaptureSession session)
         {
             var held = session.Frozen!;
@@ -71,6 +82,8 @@ namespace Sounding
             {
                 if (book.Additions.Count >= AnnotationBook.Capacity) return;
                 var frame = Views.Selected(session);
+                // Prefer the selected frame's end. Without one, retain a useful time
+                // without promising that frame navigation will be possible.
                 long ticks = frame?.EndTicks ?? Review.Current?.Start.Marker.Ticks ?? held.CutoffTicks;
                 string id = book.Add(frame?.Number, ticks, "Review bookmark", "Review", "");
                 Review.Present(book, held.StartTicks);
@@ -92,6 +105,7 @@ namespace Sounding
             Review.Present(book, held.StartTicks);
         }
 
+        /// <summary>Hands a dirty draft of a published manual capture to one background writer.</summary>
         private void SaveNotes(CaptureSession session, bool finish)
         {
             var frozen = session.Frozen;
@@ -103,11 +117,13 @@ namespace Sounding
             Message = "Saving annotations…";
         }
 
+        /// <summary>Reports a failed annotation write separately from successful recording publication.</summary>
         private static string SaveProblem(AnnotationBook book) =>
             "Recording saved. Annotations were not saved (" + book.Error + "). " + book.Correction;
 
         // Poll even with the panel closed. A Save and Finish decision takes effect
         // only once, against the same capture, after a successful atomic rename.
+        /// <summary>Consumes a completed draft save once and honors a pending Finish only when the draft is clean.</summary>
         internal void PollNotes(CaptureSession session)
         {
             var frozen = session.Frozen;

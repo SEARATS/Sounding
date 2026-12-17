@@ -1,12 +1,21 @@
+// Sounding · Review text
+//
+// Purpose
+//   Present recorded measurements and draft text consistently in panel and offline review.
+// Responsibilities
+//   Describe scope, timing coverage, rank availability, and the limits of frame navigation.
+
 using System.Text;
 
 namespace Sounding
 {
     internal static class ReviewText
     {
+        /// <summary>Identifies the selected phase or whole recording for display.</summary>
         internal static string Name(PhaseReview review) => review.Current is PhaseReview.Row row
             ? row.Start.Id + "   " + review.Display(row.Start).Label : "Whole capture";
 
+        /// <summary>Formats phase identity, completion, and opening and closing notes in the chosen view.</summary>
         internal static string Details(PhaseReview review)
         {
             if (!(review.Current is PhaseReview.Row row)) return "All phases and unphased intervals";
@@ -20,6 +29,7 @@ namespace Sounding
                 (row.State == "Interrupted" ? "   ·   Through checkpoint only" : "") + notes;
         }
 
+        /// <summary>Describes the selected bookmark and whether its original frame can be reached.</summary>
         internal static string Bookmark(PhaseReview review)
         {
             if (!(review.Mark is Bookmark mark)) return "No retained bookmarks";
@@ -31,6 +41,7 @@ namespace Sounding
                 (review.JumpIssue is string issue ? "\n" + issue : "");
         }
 
+        /// <summary>Reports timing, budget overruns, raw retention, and the population behind the displayed ranks.</summary>
         internal static string Measurements(PhaseReview review, int budget)
         {
             if (!(review.Statistics is ScopeStatistics s)) return "No cumulative statistics available.";
@@ -66,6 +77,7 @@ namespace Sounding
             "Audio", "Collections", "Private bytes", "Working set"
         };
 
+        /// <summary>Formats memory in MiB and collections as counts, preserving missing readings and unavailable changes.</summary>
         internal static string Memory(PhaseReview review)
         {
             if (!(review.Statistics is ScopeStatistics s)) return "";

@@ -1,3 +1,10 @@
+// Sounding · Controlled phase tests
+//
+// Purpose
+//   Detect mutations that target a stale phase or replay a boundary twice.
+// Responsibilities
+//   Drive the request slot, verify published ancestry and owner checks, and exhaust stack limits.
+
 using System.Text.Json;
 using Sounding;
 using static WriterFixture;
@@ -17,6 +24,7 @@ internal sealed class PhaseControlFixture : IDisposable
     private sealed record Phase(string Id, string? Parent, int Depth, string Label, string Category,
         string Marker, double Start);
 
+    /// <summary>Couples an isolated installation to a controlled recorder clock and command processor.</summary>
     private PhaseControlFixture(string root)
     {
         this.root = root;
@@ -27,6 +35,7 @@ internal sealed class PhaseControlFixture : IDisposable
             _ => { }, message => throw new InvalidDataException(message), clock: () => Epoch.AddSeconds(now));
     }
 
+    /// <summary>Exercises phase requests, replay, limits, cutoff, and manual takeover in one fixture.</summary>
     internal static void Run()
     {
         if (!OperatingSystem.IsWindows())
@@ -49,12 +58,14 @@ internal sealed class PhaseControlFixture : IDisposable
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Releases control files and the startup session.</summary>
     public void Dispose()
     {
         control.Dispose();
         startup.Dispose();
     }
 
+    /// <summary>Advances simulated seconds and processes cutoff before command completion.</summary>
     private void Tick(double seconds = .125)
     {
         now += seconds;
@@ -66,9 +77,12 @@ internal sealed class PhaseControlFixture : IDisposable
     private JsonElement Snapshot => JsonSerializer.Deserialize<JsonElement>(
         File.ReadAllBytes(Path.Combine(folder, "session.json")));
 
+    /// <summary>Reads the revision used to pin a mutation to the observed state.</summary>
     private static long Revision(JsonElement state) => state.GetProperty("state_revision").GetInt64();
+    /// <summary>Reads the next request sequence from the published snapshot.</summary>
     private static long Next(JsonElement state) => state.GetProperty("next_sequence").GetInt64();
 
+    /// <summary>Submits one request and checks admission, result, revision, and optional identical replay.</summary>
     private JsonElement Exchange(string command, object? parameters = null, string? reason = null,
         Guid? controller = null, Guid? target = null, long? revision = null, bool retry = false,
         bool changesState = false, Action? afterAdmission = null)
@@ -135,6 +149,7 @@ internal sealed class PhaseControlFixture : IDisposable
         return result;
     }
 
+    /// <summary>Starts the requested recording mode and tracks the returned capture identity.</summary>
     private void Arm(string mode)
     {
         var result = Exchange("start", new { mode }, changesState: true);
@@ -144,12 +159,14 @@ internal sealed class PhaseControlFixture : IDisposable
         CheckStack(Snapshot);
     }
 
+    /// <summary>Checks the published phase identity against the expected boundary.</summary>
     private static void Identity(JsonElement row, Phase phase) =>
         Check(row.GetProperty("phase_id").GetString() == phase.Id &&
             row.GetProperty("parent_phase_id").GetString() == phase.Parent &&
             row.GetProperty("depth").GetInt32() == phase.Depth &&
             row.GetProperty("label").GetString() == phase.Label, row.ToString());
 
+    /// <summary>Compares the published active stack with the fixture's expected ancestry.</summary>
     private void CheckStack(JsonElement state)
     {
         var rows = state.GetProperty("active_phases");
@@ -165,6 +182,7 @@ internal sealed class PhaseControlFixture : IDisposable
         }
     }
 
+    /// <summary>Verifies the returned boundary and the updated stack after an accepted Mark.</summary>
     private void Boundary(JsonElement result, Phase phase, string action, string note)
     {
         Identity(result, phase);
@@ -174,6 +192,7 @@ internal sealed class PhaseControlFixture : IDisposable
         CheckStack(Snapshot);
     }
 
+    /// <summary>Opens a named child and records the identity expected on later calls.</summary>
     private void Begin(string label, string? category = null, string note = "", bool retry = false)
     {
         object parameters = category == null && note.Length == 0 ? new { begin = true, label }
@@ -185,6 +204,7 @@ internal sealed class PhaseControlFixture : IDisposable
         Boundary(result, phase, "begin", note);
     }
 
+    /// <summary>Closes the expected innermost ID with optional label confirmation and replay.</summary>
     private void End(bool byLabel = false, string note = "", bool retry = false)
     {
         var phase = active[^1];
@@ -195,6 +215,7 @@ internal sealed class PhaseControlFixture : IDisposable
         Boundary(result, phase, "end", note);
     }
 
+    /// <summary>Exercises stale and mismatched targets, including repeated labels.</summary>
     private void Targeting()
     {
         Arm("continuous");
@@ -231,6 +252,7 @@ internal sealed class PhaseControlFixture : IDisposable
         End(byLabel: true, note: "closing");
     }
 
+    /// <summary>Requires rejection beyond the nesting limit without losing the current stack.</summary>
     private void DepthLimit()
     {
         for (int i = 0; i < 8; i++) Begin("layer");
@@ -248,6 +270,7 @@ internal sealed class PhaseControlFixture : IDisposable
         CheckStack(Snapshot);
     }
 
+    /// <summary>Exercises the record limit and verifies previously accepted phase evidence.</summary>
     private void CapacityLimit()
     {
         Arm("continuous");
@@ -275,6 +298,7 @@ internal sealed class PhaseControlFixture : IDisposable
         CheckStack(Snapshot);
     }
 
+    /// <summary>Checks phase commands at the protected tail boundary.</summary>
     private void Tail()
     {
         Arm("freeze-on-hitch");
@@ -292,6 +316,7 @@ internal sealed class PhaseControlFixture : IDisposable
         Exchange("discard", new { confirmed = true }, changesState: true);
     }
 
+    /// <summary>Checks which controller can change phases after manual takeover.</summary>
     private void Takeover()
     {
         Arm("continuous");

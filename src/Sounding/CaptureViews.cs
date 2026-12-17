@@ -21,6 +21,7 @@ namespace Sounding
         private long? selectedNumber;
 
         internal Guid HiddenIndicator { get; set; }
+        /// <summary>Shows the recording indicator unless it was hidden for this capture.</summary>
         internal bool ShowIndicator(CaptureSession session) =>
             session.IsSampling && (HiddenIndicator == Guid.Empty || HiddenIndicator != session.CurrentSegment?.CaptureId);
 
@@ -30,10 +31,12 @@ namespace Sounding
         internal CaptureReducer.Pacing LastSecond { get; private set; }
         internal FramePlot Plot { get; }
 
+        /// <summary>Allocates reusable plot storage for the requested number of horizontal columns.</summary>
         internal CaptureViews(int columns) => Plot = new FramePlot(columns);
 
         // Returns exactly the views that may publish new content on this tick.
         // Input and painting can continue independently between refreshes.
+        /// <summary>Shares a four-per-second refresh limit across views and skips reduction for the indicator alone.</summary>
         internal CaptureView Refresh(CaptureSession session)
         {
             CaptureView visible = ShowIndicator(session) ? CaptureView.Indicator : CaptureView.None;
@@ -73,6 +76,7 @@ namespace Sounding
         }
 
         // Use the retained frame ID, never a ring slot. A delayed event must name the same capture.
+        /// <summary>Selects an existing frame only in the matching frozen capture.</summary>
         internal bool Select(CaptureSession session, Guid captureId, long number)
         {
             var frozen = session.Frozen;
@@ -83,6 +87,7 @@ namespace Sounding
             return true;
         }
 
+        /// <summary>Resolves the current selection again or returns null after release or replacement.</summary>
         internal FrameRecord? Selected(CaptureSession session)
         {
             var frozen = session.Frozen;
@@ -91,8 +96,10 @@ namespace Sounding
             return Find(frozen, selectedNumber.Value);
         }
 
+        /// <summary>Drops the frame number without releasing review data.</summary>
         internal void ClearSelection() => selectedNumber = null;
 
+        /// <summary>Looks up the original frame number in the sealed recording.</summary>
         private static FrameRecord? Find(FrozenCapture frozen, long number) => Find(frozen.Frames, number);
 
         /// <summary>Finds a retained frame by its original number.</summary>
@@ -113,6 +120,7 @@ namespace Sounding
             internal double? GpuReceivedMs;
         }
 
+        /// <summary>Allocates one peak column per horizontal pixel and rejects an empty plot.</summary>
         internal FramePlot(int width)
         {
             if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
@@ -126,9 +134,11 @@ namespace Sounding
         internal bool GpuClockUnreliable { get; private set; }
 
         // Each lane has its own scale. The floor keeps the 30/60/120 FPS lines in range.
+        /// <summary>Maps milliseconds into the lane's vertical range with room for the budget lines.</summary>
         internal static float Y(double ms, double? lanePeak, int height) =>
             (float)((height - 1) * (1 - ms / Math.Max(1000d / 30, lanePeak ?? 0)));
 
+        /// <summary>Clears previous plot data and the GPU clock warning.</summary>
         internal void Clear()
         {
             Array.Clear(columns, 0, columns.Length);
@@ -137,6 +147,7 @@ namespace Sounding
             GpuClockUnreliable = false;
         }
 
+        /// <summary>Rebuilds five seconds of the current segment and omits the GPU lane when its clock is suspect.</summary>
         internal void Update(IHistoryView<FrameRecord> frames, IHistoryView<GpuObservation> gpu,
             CaptureSegment segment, long end, long hz, bool gpuClockUnreliable)
         {
@@ -195,12 +206,14 @@ namespace Sounding
             private readonly double[] samples;
             private int count;
 
+            /// <summary>Borrows the lane's reusable sample array for one refresh.</summary>
             internal Lane(double[] scratch)
             {
                 samples = scratch;
                 count = 0;
             }
 
+            /// <summary>Retains each available duration for ranking and the largest for its pixel.</summary>
             internal void Add(ref double? column, double? ms)
             {
                 if (!ms.HasValue) return;
@@ -208,6 +221,7 @@ namespace Sounding
                 column = Math.Max(column ?? 0, ms.Value);
             }
 
+            /// <summary>Returns the peak and nearest-rank median in milliseconds, or two missing values for an empty lane.</summary>
             internal void Summarize(out double? peak, out double? median)
             {
                 if (count == 0)

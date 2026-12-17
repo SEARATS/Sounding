@@ -1,7 +1,15 @@
+// Sounding · Keel lifecycle tests
+//
+// Purpose
+//   Detect incompatible APIs, premature discovery, and input accepted while Keel owns it.
+// Responsibilities
+//   Drive startup, re-arming, and teardown with readable and broken UI state providers.
+
 using Sounding;
 
 internal static class LifecycleFixtures
 {
+    /// <summary>Exercises version and API rejection, discovery once per session, and repeated disposal.</summary>
     internal static void Run()
     {
         int discoveries = 0;
@@ -40,6 +48,7 @@ internal static class LifecycleFixtures
         Console.WriteLine("PASS Keel version, public API, startup, report input, and repeated teardown");
     }
 
+    /// <summary>Reports the gate transition that violated the expected startup sequence.</summary>
     private static void Check(bool pass, string scenario)
     {
         if (!pass)
@@ -52,12 +61,14 @@ internal static class LifecycleFixtures
     {
         public static string Version = "0.9.0";
         internal static UiState State { get; set; } = new(false, false);
+        /// <summary>Exposes the current fixture snapshot through Keel's expected public shape.</summary>
         public static UiState GetUiState() => State;
     }
 
     private sealed class BrokenKeel
     {
         public const string Version = "1.0.0";
+        /// <summary>Supplies an incompatible snapshot so binding must reject it.</summary>
         public static BrokenKeel GetUiState() => new();
         public bool StartupComplete => true;
         public bool ReportOpen { private get; set; }

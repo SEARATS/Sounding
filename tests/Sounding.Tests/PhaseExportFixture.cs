@@ -1,3 +1,10 @@
+// Sounding · Phase snapshot export tests
+//
+// Purpose
+//   Detect mutable cutoff data and lost phase evidence after raw rollover.
+// Responsibilities
+//   Compare saved and live evidence at capacity, during continued recording, and with no phases.
+
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -6,6 +13,7 @@ using static WriterFixture;
 
 internal static class PhaseExportFixture
 {
+    /// <summary>Runs full and empty phase publications in isolated storage.</summary>
     internal static void Run()
     {
         var root = Scratch();
@@ -23,6 +31,7 @@ internal static class PhaseExportFixture
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Seals a full table and checks that subsequent sampling and rollover preserve the published cutoff.</summary>
     private static void Capacity(string root)
     {
         long now = 0;
@@ -132,6 +141,7 @@ internal static class PhaseExportFixture
         }
     }
 
+    /// <summary>Checks the published phase representation for a recording with no phases.</summary>
     private static void Empty(string root)
     {
         long now = 0;

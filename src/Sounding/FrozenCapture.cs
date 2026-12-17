@@ -14,6 +14,7 @@ namespace Sounding
     {
         private readonly CaptureHistory history;
 
+        /// <summary>Pairs sealed measurements and the original cutoff with a separate, initially empty annotation draft.</summary>
         internal FrozenCapture(CaptureSegment segment, CaptureHistory history, CaptureTimebase timebase, long cutoff, CaptureCompletion completion)
         {
             LastSegment = segment;
@@ -76,9 +77,11 @@ namespace Sounding
     {
         private FrozenCapture? data;
 
+        /// <summary>Holds the frozen data independently of the recorder until the export attempt ends.</summary>
         internal CaptureExport(FrozenCapture data) => this.data = data;
         internal bool Active => Volatile.Read(ref data) != null;
         internal FrozenCapture Data => Volatile.Read(ref data) ?? throw new ObjectDisposedException(nameof(CaptureExport));
+        /// <summary>Atomically drops the writer's reference, including on failure or repeated disposal.</summary>
         public void Dispose() => Interlocked.Exchange(ref data, null);
     }
 }
