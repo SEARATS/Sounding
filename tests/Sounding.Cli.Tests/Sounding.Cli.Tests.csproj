@@ -1,0 +1,20 @@
+<!--
+  Sounding · Command-line fixtures
+
+  Purpose
+    Exercise CLI behavior without a game installation.
+  Responsibilities
+    Keep controlled commands in a separate runner and use the native .NET host for child processes.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sounding.Cli/Sounding.Cli.csproj" />
+  </ItemGroup>
+</Project>

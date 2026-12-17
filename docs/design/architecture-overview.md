@@ -2,7 +2,7 @@
 
 Sounding is a proposed in-process profiler for Sea Power. A mod author can use a slow frame as the starting point for three questions. What was the simulation doing? Which measured calls ran during that interval? How much of the frame can those calls explain? Sounding answers from one capture that the live overlay, review panel, and offline reader can all interpret. The development specification defines the measurements, operating limits, file formats, and release criteria. [Development specification](performance-analyzer-design.md)
 
-The plugin entry point initializes the arm shortcut and uses Keel’s public UI state to gate its startup registration check and input. A successful arm now opens a capture on the session clock. The plain .NET fixtures exercise that lifecycle, replay its timeline, and inspect the staged package. [Sounding.Client](../guides/integrators.md#read-a-session-from-net) runs independently of the game assemblies. It keeps [controller identities and pending mutations](../guides/integrators.md#recover-a-persistent-request) under the active installation. A separate lock protects each mutation during submission and read-only recovery. The CLI and remaining components below describe the planned profiler. [Build guide](../building.md)
+The plugin entry point initializes the arm shortcut and uses Keel’s public UI state to gate its startup registration check and input. A successful arm now opens a capture on the session clock. The plain .NET fixtures exercise that lifecycle, replay its timeline, and inspect the staged package. [Sounding.Client](../guides/integrators.md#read-a-session-from-net) runs independently of the game assemblies. It keeps [controller identities and pending mutations](../guides/integrators.md#recover-a-persistent-request) under the active installation. A separate lock protects each mutation during submission and read-only recovery. The [standalone CLI](../building.md#build-and-test-the-standalone-cli) uses the client’s product version and handles discovery locally. Only `help` is registered so far. The remaining CLI commands are planned. [Build guide](../building.md)
 
 ## Components and ownership
 
@@ -62,7 +62,7 @@ The worker polls the request slot and publishes progress before releasing the sl
 
 The game thread keeps the active mutation and the last accepted result until the next accepted mutation or session teardown. It records a well-sequenced refusal separately. Observations, failed acknowledgements, and reply consumption leave the accepted result intact. The worker releases only the inspected request, writes replies without overwriting an existing file, and runs bounded cleanup at startup and every 15 minutes. The Windows player uses file handles on Windows and under Proton. [Recovery examples](../guides/integrators.md#recover-a-mutation)
 
-**Planned integration.** The client will preserve controller identity and pending mutations outside the game and manage retries and request-specific locks. Keep these files outside the capture root. [Protocol](external-control.md) · [Wire format](wire-format.md)
+**Client integration.** The client preserves controller identity and pending mutations outside the game and manages retries and request-specific locks. Keep these files outside the capture root. [Protocol](external-control.md) · [Wire format](wire-format.md)
 
 ## How Sounding attaches to a running game
 

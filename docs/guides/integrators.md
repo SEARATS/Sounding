@@ -1,6 +1,6 @@
 # Automate a capture and integrate the results
 
-**Design preview for developers.** The development build writes schema 2.0 checkpoints and [ZIP or directory finals](../building.md#check-compressed-recordings). The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. The [development client](#read-a-session-from-net) supports installation discovery, read-only observations, and [recovery of pending requests](#recover-a-persistent-request). The CLI remains planned. Verify the examples below against the packaged version before using them in a rig.
+**Design preview for developers.** The development build writes schema 2.0 checkpoints and [ZIP or directory finals](../building.md#check-compressed-recordings). The [offline reader](../building.md#reopen-a-capture-offline) also opens Milestone 1 exports. The [development client](#read-a-session-from-net) supports installation discovery, read-only observations, and [recovery of pending requests](#recover-a-persistent-request). The [development CLI](#discover-installed-commands) currently provides Help. Verify the examples below against the packaged version before using them in a rig.
 
 ## Initial session snapshot
 
@@ -559,11 +559,28 @@ Recovery validates the original response file first, even after a restart. Other
 
 During submission only, a matching completed operation with a missing acknowledgement permits an exact retry. The client allows up to two additional attempts after 500 ms and then one second within the original wait. Recovery never sends the saved command. Snapshot reads, live queries, and recovery lookups create no pending mutations.
 
+## Discover installed commands
+
+[Build the CLI](../building.md#build-and-test-the-standalone-cli) and run `sounding-cli help --json` without Steam, a game installation, or a controller. Check the process status and parse stdout as a single UTF-8 document. In [schema 1.0](../design/wire-format.md#92--common-cli-json-structure), `result.version` is the product version and `result.commands` describes the registered commands. The development build lists only `help`. The following Python example works with a published executable on PATH.
+
+```python
+import json
+import subprocess
+
+process = subprocess.run(["sounding-cli", "help", "--json"], capture_output=True, check=True)
+report = json.loads(process.stdout.decode("utf-8"))
+assert report["schema_version"] == "1.0"
+assert report["exit_code"] == process.returncode
+print([command["name"] for command in report["result"]["commands"]])
+```
+
+Use `sounding-cli help help --verbose --json` to request a single definition and the usage notation. Read `reason_code` and `guidance` on rejection. For example, `sounding-cli hepl --json` exits with 2 and suggests `help`. A suggestion never runs a command. Keep stderr separate from stdout. Forced termination can prevent a final document.
+
 ## Choose an interface
 
 | Goal | Start with |
 |---|---|
-| Run a benchmark from a shell, Python, or CI agent | The planned native CLI will run as a child process and return JSON. |
+| Run a benchmark from a shell, Python, or CI agent | Use [Help](#discover-installed-commands) to discover support. Benchmark commands are planned. |
 | Build a .NET orchestrator | Use [Sounding.Client](#read-a-session-from-net) for discovery, snapshots, and live queries. Use a [persistent controller](#recover-a-persistent-request) to check an unresolved request without submitting the mutation again. [Library delivery](../design/client-tasks.md#153--task-222j--package-document-and-verify-the-client-library-and-cli) |
 | Read data in a spreadsheet, dashboard, or trace viewer | Validate a saved item, then import the manifest and applicable CSVs. Reading offline requires no control of a running game. |
 | Implement another transport client | Follow the [filesystem protocol](../design/external-control.md) and [file contracts](../design/wire-format.md). Preserve controller state across process restarts. |
@@ -571,6 +588,8 @@ During submission only, a matching completed operation with a missing acknowledg
 The player continues to render. Automation controls recording. Arrange the game workload separately. Sea Power CLI integration remains an [open investigation](../design/later-milestones.md#164--task-34d--investigate-sea-power-cli-interoperability-and-integration). There is no dependency on it for this workflow.
 
 ## Prepare a machine
+
+**Planned workflow.** The package, live commands, and recording scripts below require later [client and CLI tasks](../design/client-tasks.md).
 
 1. Take `CLI/Windows/sounding-cli.exe` or `CLI/Linux/sounding-cli` from the complete mod. Run it in place or copy the executable alone to a directory on PATH. Check execute permission on Linux. Replace that copy when updating. No separate game assemblies are needed beside the tool.
 2. Use the actual installation in the Steam library. On Linux, run the native client against the installation used by Proton. Check exact path casing. A Wine drive letter cannot identify a shared directory.
