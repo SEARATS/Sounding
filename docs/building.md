@@ -720,6 +720,23 @@ Expect identical one-per-mod rounds across 100 shuffled catalogs and budgets of 
 
 The development option is `[Recording] BroadDiscovery = true` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. Restart, then use manual Arm from the panel or shortcut. After Stop or a completed Freeze, look for `Sounding broad discovery` in `BepInEx/LogOutput.log`. Rows include mods with no probes and label an incomplete catalog's eligible counts as lower bounds. The setting defaults to false. External Control continues to use its existing recording options. Coverage is in memory and the log for 3.3a. Retail costs, per-window ranking, and export coverage have separate acceptance tasks.
 
+## Check a focused next-run preset
+
+Run the [offline fixture](../tests/Sounding.Tests/BroadDiscoveryFixture.cs) from a Release build.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release --no-build -- --focused-preset
+```
+
+With the game closed, use `[Recording]` in `BepInEx/config/dev.sewerlabs.sounding.cfg`.
+
+1. Set `FocusedAction = List` and `FocusedModGuid` to the mod's GUID. Launch and read the `Focused candidate` rows in `BepInEx/LogOutput.log`.
+2. Exit. Set `FocusedAction = Save`, set `FocusedModule` to the effective MVID from the log, and set `FocusedTokens` to the selected eight-digit hexadecimal tokens separated by commas. Choose up to 256 distinct methods from that module. Launch and check for `Focused next-run preset saved`. The validated file is `BepInEx/config/dev.sewerlabs.sounding.focused.json`.
+3. Exit. Set `FocusedAction = Use` and `BroadDiscovery = false`, then start a fresh process. Compare the `Focused matched`, `Focused stale`, and `Focused preview` messages. On a changed binary, `Focused current candidate` can show a method with the same description and a different effective key. To select it, save a new preset using its current MVID and token. Unmatched keys install no probes. A capture with zero matches still records baseline measurements and an empty focused subset.
+4. Arm manually, Stop, and Export. Inspect `manifest.json` in the ZIP or directory, and in any completed checkpoints. The `focused_selection` object distinguishes `requested_tokens`, `installed_tokens`, and `failed_tokens` under the saved `module_mvid`. Requested keys absent from both attempt arrays were stale at Arm. An installed method may have zero calls. Each manifest keeps the original attempted set and catalog revision through a rescan. Reopen focused captures with Sounding 0.3.9.1 or newer.
+
+Set `FocusedAction = Off` to return to ordinary manual recording. External Start continues to select baseline measurements. [Selection rules](design/performance-analyzer-design.md#finding-a-suspect-within-the-256-probe-budget) · [Manifest contract](design/storage.md#96--shared-checkpoint-and-final-export-manifest)
+
 ## Check Keel startup and teardown
 
 **Local installation.** With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll` and `_info.ini` sit under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start. Check `BepInEx/Keel-log.txt` for the final cleanup message if BepInEx stops logging during shutdown.

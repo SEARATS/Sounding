@@ -184,6 +184,8 @@ namespace Sounding
         private static string CheckpointStatus(CaptureSession session)
         {
             if (session.State == CaptureState.Idle && session.ManualError != null) return "\n" + session.ManualError;
+            if (session.State == CaptureState.Idle && session.FocusedMatchCount is int matching)
+                return $"\nFocused preset · {matching} matching methods. See the BepInEx log for selection details.";
             if (!(session.Checkpoints is CheckpointSchedule s)) return "";
             return $"\nCheckpoints {s.Completed}/{s.Options.Limit} · {s.Skipped} skipped · {s.Failed} failed" +
                 (s.AtLimit ? " · Limit reached" : s.Busy ? " · Writing" : "") +

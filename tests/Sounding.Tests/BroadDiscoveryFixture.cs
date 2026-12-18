@@ -7,6 +7,7 @@
 
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Text.Json;
 using HarmonyLib;
 using Sounding;
 using static WriterFixture;
@@ -130,5 +131,86 @@ internal static class BroadDiscoveryFixture
         finally { Harmony.FailPatch = null; }
         Console.WriteLine("PASS broad Arm: 257 eligible, 256 attempted, 1 excluded, 1 failed, 255 installed, " +
             "2 observed including 1 truncated, 253 with zero calls, and clean re-arm");
+    }
+
+    /// <summary>Checks exact and stale keys, failed installation, and the immutable checkpoint and final subset.</summary>
+    internal static void RunFocused()
+    {
+        var original = Definitions(3);
+        var changed = Definitions(3);
+        var module = original[0].Module.ModuleVersionId;
+        var entry = new CatalogEntry(typeof(FirstMod), [("a.mod", "BepInEx instance", true)], null);
+        MethodCatalog Catalog(int revision, params MethodInfo[] methods) => new([entry], ["a.mod"],
+            methods.Select(method => Body(method, entry, OwnershipBasis.EntryType)), false, 0, 0, revision);
+        var initial = Catalog(1, original);
+        string tokens = $"{original[1].MetadataToken:x8},{original[0].MetadataToken:x8}";
+        Check(original[0].MetadataToken == changed[0].MetadataToken &&
+            module != changed[0].Module.ModuleVersionId, "Fixture requires a reused token and changed effective MVID.");
+        Throws<InvalidDataException>(() => FocusedPreset.Create(initial, "foreign.mod", module, tokens));
+        Throws<InvalidDataException>(() => FocusedPreset.Create(initial, "a.mod", module, tokens + "," + tokens));
+        string root = Scratch();
+        string file = Path.Combine(root, "preset.json");
+        try
+        {
+            var preset = FocusedPreset.Create(initial, "a.mod", module, tokens);
+            preset.Save(file);
+            preset.Save(file);
+            using var session = new CaptureSession(new SessionClock()) { Format = CaptureFormat.Uncompressed };
+            session.PublishMethods(initial);
+            var messages = new List<string>();
+            session.UseFocusedPreset(FocusedPreset.Load(file), messages.Add);
+            Check(messages.Last().Contains("2 matched, 0 stale"), "Next-run preview did not round-trip the selected keys.");
+            Harmony.FailPatch = original[1];
+            session.StartCapture(ProbeFixture.Empty);
+            Check(Harmony.Wrappers.Keys.SequenceEqual([original[0]]), "Focused install used an unrequested method.");
+            session.PublishMethods(Catalog(2, changed));
+            Check(messages.Last().Contains("0 matched, 2 stale") && messages.Any(line =>
+                line.StartsWith($"Focused current candidate {changed[0].Module.ModuleVersionId:D}")),
+                "Changed module did not distinguish stale selections from current candidates.");
+
+            var snapshot = new CheckpointSnapshot(session, 1, session.History!.StartTicks, session.Clock.ReadTicks(), 30, 1, 0, 0, 0);
+            snapshot.Write((name, write) =>
+            {
+                if (name != "manifest.json") return;
+                using var bytes = new MemoryStream();
+                write(bytes);
+                using var json = JsonDocument.Parse(bytes.ToArray());
+                Verify(json.RootElement, 1, [original[0].MetadataToken], [original[1].MetadataToken]);
+            });
+            Check(session.Stop() && Harmony.Wrappers.Count == 0, "Focused Stop leaked a hook.");
+            VerifyFinal(1, [original[0].MetadataToken], [original[1].MetadataToken]);
+            int installs = Harmony.Installs;
+            session.StartCapture(ProbeFixture.Empty);
+            Check(Harmony.Installs == installs && session.Stop(), "Stale keys triggered a probe install or calibration.");
+            VerifyFinal(2, [], []);
+
+            void VerifyFinal(int revision, int[] installed, int[] failed)
+            {
+                var id = session.Frozen!.LastSegment.CaptureId;
+                string capture = Save(session, root, selection: null);
+                using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(capture, "manifest.json")));
+                Verify(json.RootElement, revision, installed, failed);
+                Check(CaptureReader.Open(capture).Manifest.Minor == 1 && session.Discard(id), "Focused final failed to reopen or release.");
+            }
+
+            void Verify(JsonElement json, int revision, int[] installed, int[] failed)
+            {
+                FocusedSelection.Validate(json);
+                var selection = json.GetProperty("focused_selection");
+                Check(json.GetProperty("preset").GetString() == "focused" &&
+                    selection.GetProperty("mod_guid").GetString() == "a.mod" &&
+                    selection.GetProperty("module_mvid").GetGuid() == module &&
+                    selection.GetProperty("catalog_revision").GetInt32() == revision &&
+                    FocusedSelection.Tokens(selection, "requested_tokens").SequenceEqual(original.Take(2).Reverse().Select(m => m.MetadataToken)) &&
+                    FocusedSelection.Tokens(selection, "installed_tokens").SequenceEqual(installed) &&
+                    FocusedSelection.Tokens(selection, "failed_tokens").SequenceEqual(failed), "Wrong focused subset or arm identity.");
+            }
+        }
+        finally
+        {
+            Harmony.FailPatch = null;
+            Directory.Delete(root, true);
+        }
+        Console.WriteLine("PASS focused next-run: 2 matched, 1 installed, 1 failed, 2 stale after module change; pinned checkpoint manifest and reopened finals");
     }
 }

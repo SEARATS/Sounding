@@ -33,7 +33,7 @@ Use `manifest.json` and the same capture schema for periodic checkpoints and fin
 
 | Field | Checkpoint | Final export |
 |---|---|---|
-| `schema_version` | `"2.0"` | `"2.0"` |
+| `schema_version` | `"2.0"`, or `"2.1"` for focused captures | `"2.0"`, or `"2.1"` for focused captures |
 | `kind` | `"checkpoint"` | `"final"` |
 | `checkpoint_sequence` | Assigned sequence number | JSON `null` |
 | `skipped_checkpoints` | Cumulative number skipped through the sealed cutoff | Total number skipped for the recording |
@@ -42,6 +42,8 @@ Use `manifest.json` and the same capture schema for periodic checkpoints and fin
 2. **Checkpoint independence.** Preserve cumulative measurements through the sealed cutoff under §§19–20. Include compact capability information under §31 and independent checksums under §40. Each completed checkpoint must be recoverable without any earlier checkpoint or final export.
 3. **Outcome.** Keep recording outcome separate from export kind under §34. A completed checkpoint alone establishes neither successful recording completion nor interruption.
 4. **Contents and layout.** See §97 for the four required checkpoint files and §98 for their layout and publication.
+
+For `preset: "focused"`, schema 2.1 adds `focused_selection`. It stores `mod_guid`, `module_mvid`, `catalog_revision`, `catalog_limited`, `requested_tokens`, `installed_tokens`, and `failed_tokens`. Tokens are decimal MethodDef values in JSON. The installed and failed arrays are disjoint subsets of the requested array. Their union is the attempted subset. A requested token outside that union was stale at Arm. Checkpoints and final exports use the same immutable arm-time selection. Schema 2.0 baseline recordings remain readable, and readers that only recognize the baseline preset may reject focused captures.
 
 ## 97 · Checkpoint contents
 

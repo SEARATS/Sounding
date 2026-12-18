@@ -190,6 +190,7 @@ namespace Sounding
 
         internal ProbeCalibration? Calibration { get; set; }
         internal MethodHistory? Methods { get; private set; }
+        internal FocusedSelection? Focused { get; set; }
 
 #if !SOUNDING_READER
         /// <summary>Allocates a timeline only for captures with method evidence.</summary>

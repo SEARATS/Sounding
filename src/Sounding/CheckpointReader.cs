@@ -264,8 +264,9 @@ namespace Sounding
                 data.CaptureRef.StartsWith(prefix, StringComparison.Ordinal) &&
                 Number(data.CaptureRef.Substring(prefix.Length), out long number) && Count(root, "generation") >= number,
                 "Invalid checkpoint identity.");
-            Require(Version.TryParse(Text(root, "sounding_version"), out var product) && product.Revision >= 0 &&
-                Text(root, "preset") == "baseline", "Invalid recorder version or preset.");
+            Require(Version.TryParse(Text(root, "sounding_version"), out var product) && product.Revision >= 0,
+                "Invalid recorder version.");
+            FocusedSelection.Validate(root);
             Description(root.GetProperty("session_name").GetString(), 64);
             Description(root.GetProperty("capture_name").GetString(), 64);
             string? scenario = root.GetProperty("scenario_override").GetString();
