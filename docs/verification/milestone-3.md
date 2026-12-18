@@ -134,3 +134,32 @@ The focused run retained 11,000 intervals and allocated zero managed bytes in 10
 | Sounding.dll | `56edc9866503b1cfe31adc13cd866bc50112ee9d0775c35c1bff46470be4d733` |
 | CLI/Linux/sounding-cli | `f879d9246982c5c1a0d328bca8a1d48eef0ed4c680ac2e4fec1a35449d059972` |
 | CLI/Windows/sounding-cli.exe | `eb5a7e0f7184c3e5860692a692c8fc179497f06815cd47333c9d19497b0abf51` |
+
+## 3.2c · Detail limits and late exits
+
+[#44](https://github.com/SEARATS/sp-sounding/issues/44) · [PR #195](https://github.com/SEARATS/sp-sounding/pull/195) · **0.3.6.2** · [Merge 28f6b14](https://github.com/SEARATS/sp-sounding/commit/28f6b14ae5d24e66fb9698eeed09c9eb5625f838)
+
+Tested [288a63d](https://github.com/SEARATS/sp-sounding/commit/288a63d7fcc4703ae7cb5f666e3d7fb8a64b2ca3) on `7cd4707266d6a690ecd6e3c75b84e33b24d7c959`. The merge preserved tree `0bb821f85ad5c433a240edd87c49a2d1dbf40921`. Local **0.3.6.1** passed the [focused checks](../building.md#check-detail-limits-and-late-exits) with DLL SHA-256 `26bf69c3e0492bb3d34bb540e610878a728c2bb92656ed0501754883b5a824b8`. Added concurrent wrap coverage for **0.3.6.2**, the only packaged build. Five development runs and both committed runs agreed on counts. SDK 10.0.402 produced zero warnings or errors. Six XML files parsed. Windows recorder, client, and CLI logged 68, nine, and 12 passes. Windows denied the optional disposable symlink. Native Ubuntu .NET 10.0.13 under WSL logged nine client and 13 CLI passes.
+
+- Of 262,150 calls, four overwrote completed slots, one hit a live reservation, and one descendant was suppressed. All 262,144 retained calls had inclusive durations. Only 262,143 had valid self durations. The damaged parent lost self time, 262,142 of its children survived, the overwritten ancestor stayed missing, and the next root was valid.
+- At depth 66 with 32 additional workers after main, 32 lanes and 64 levels retained 96 of 99 calls with 95 valid self durations. One thread drop, one depth drop, and one suppressed descendant preceded recovery. Eight concurrent writers pinned roots through two wraps. 524,296 calls reconciled to 262,144 unique records, 262,136 overwrites, and 16 drops without a torn observation.
+- Stop closed admission and drained for 10 ms. Two nested worker calls remained truncated. One returned during Frozen. After Finish and re-arm, the outer call threw the original exception while the new root occupied lane zero. The old review and 23,303 serialized bytes stayed identical. Two new calls gave 8/5 and 3/3 inclusive/self ticks, 11 counter ticks, and no losses. A finalizer paused inside the clock could write to neither generation. A separate held writer deferred Frozen and barred new writes until release. The next update published once.
+
+The 16 MiB pool holds 262,144 × 64 bytes, plus 32,768 bytes of stack elements outside it. As in 3.2b, 10,000 warmed callback pairs allocated zero managed bytes. Filling from slot four also allocated zero. Explicit arm with calibration rose from 17,693,056 to 18,954,832 bytes. Reducing 11,000 materialized entries rose from 3,897,336 to 4,117,344 bytes. Full-pool read and reduction over one interval allocated 143,625,744 bytes focused and 143,625,840 in the suite. These are cumulative fixture-thread allocations outside callbacks. Retained heap and retail allocation remain unmeasured.
+
+One main-menu launch per guest with External Control off used Sea Power 0.9.3-261116, the Windows x64 player, Unity 6000.0.85.11544624, BepInEx 5.4.23.2, HarmonyX 2.9.0.0, Keel 0.9.0, and Anchor Chain 1.3.2.0. Scripts SHA-256 `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`. Both matched saturation, ancestry loss, stack and lane limits, and recovery. Both preserved the frozen review, published ZIP, exception identity, new stack, and 262,255 peer callbacks. Both returned to Idle without hooks or heartbeat. Only the known Unity log-writer error appeared.
+
+| Retail guest | 262,141 fill calls at 10 MHz | New parent + child ticks | Strictly validated ZIP SHA-256 |
+|---|---|---|---|
+| Windows 11 Pro 10.0.26300 | 501,386 ticks, 5,228,327 calls/s | 11,636 + 48 = 11,684 | `87cfe81ba34b9392b4010644ee463c2a03915e03e5b0ab56e31376c1cb374b08` |
+| Ubuntu 26.04.1 LTS, GE-Proton11-16-x86_64 | 805,867 ticks, 3,252,906 calls/s | 22,505 + 57 = 22,562 | `f097afa9d6ae0c380b15e8f32cb8235326bf9bc61fc7ed5537fc6bb542ad6ba3` |
+
+Both ZIPs carry calibration. Invocation history stays in memory. The fill rates cover one method with one peer. No sustained overhead or pacing claim. [#48](https://github.com/SEARATS/sp-sounding/issues/48) retains batch coverage, [#52](https://github.com/SEARATS/sp-sounding/issues/52) retains maximum-instrumentation writes, [#50](https://github.com/SEARATS/sp-sounding/issues/50) retains real-probe revision replay, and [#185–#187](../design/later-milestones.md#167--method-and-caller-analysis) retain persistence and analysis.
+
+| Package file | SHA-256 |
+|---|---|
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+| Sounding.dll | `dceb031ca1d7983a455cae5621dec99e3b5e9501839f1b2e1edf7ff1dce985d5` |
+| CLI/Linux/sounding-cli | `bcda71a6de0a0c3712ddf4ae0bc1b4825704b1e3ae38e70fcb26a85c558fc08e` |
+| CLI/Windows/sounding-cli.exe | `41bc5630d38f8e5fd840c316da00e34ca7b3e4fc85613873fe4619237f8db851` |
