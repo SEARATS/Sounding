@@ -146,6 +146,13 @@ Use the [figure list, examples, and page review procedure](../guides/pdf-edition
 | [#130](https://github.com/SEARATS/sp-sounding/issues/130) · 4.3.1c | Copy the scripts from the PDF, compile the consumer, interrupt a reply, and verify a single outcome. Import the saved recording into another tool and compare identity, time units, and gaps. | Open |
 | [#131](https://github.com/SEARATS/sp-sounding/issues/131) · 4.3.1d | Rebuild the three editions, inspect every page and link, and reproduce each walkthrough on both platforms. Record revision, supported configurations, hashes, and corrections before candidate sign-off. | Open |
 
+## Contribution and automation investigation
+
+| Task | Review exercise | Status |
+|---|---|---|
+| [#182](https://github.com/SEARATS/sp-sounding/issues/182) · 4.3.2a | Apply the proposed criteria to documentation, CLI, and in-game PRs. A reviewer can distinguish an inapplicable check from missing Ubuntu evidence, stale results, or different retail DLL hashes and identify what must be repeated before approval. | Open |
+| [#183](https://github.com/SEARATS/sp-sounding/issues/183) · 4.3.2b | Walk through a complete PR, a missing local result, a fork without secrets, a failed build, and a mismatched release artifact. Identify each decision, its owner, and the recovery step. Check that hosted results cannot stand in for required retail runs. | Open |
+
 ## Phase and milestone follow-through
 
 Use the phase handoff to check interactions that need the pieces together. Link the task evidence for the individual faults. At milestone review, record the configurations exercised and any open rows that affect the exit criteria.
