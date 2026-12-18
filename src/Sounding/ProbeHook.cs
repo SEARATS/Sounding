@@ -22,7 +22,7 @@ namespace Sounding
         internal long Calls, Exceptions, Ticks, NearFloor;
         internal double Floor;
         internal volatile bool Closed;
-        internal InvocationTrace? Trace;
+        internal volatile InvocationTrace? Trace;
         internal int Slot;
     }
 
@@ -30,8 +30,8 @@ namespace Sounding
     {
         internal ProbeCounts? Counts;
         internal long Start;
-        internal InvocationLane? Lane;
-        internal int Sequence;
+        internal int Lane;
+        internal long Sequence;
     }
 
     internal abstract class ProbeHook : IDisposable
@@ -86,6 +86,7 @@ namespace Sounding
         public void Dispose()
         {
             Counts.Closed = true;
+            Counts.Trace = null;
             if (target == null) return;
             // Keep the closed slot reserved while a failed detachment could still dispatch.
             Patcher.Unpatch(target, HarmonyPatchType.All, Owner);
@@ -115,8 +116,7 @@ namespace Sounding
                 __state = default;
                 var counts = Volatile.Read(ref current);
                 if (counts == null || counts.Closed) return;
-                counts.Trace!.Enter(counts.Slot, ref __state);
-                __state.Counts = counts;
+                counts.Trace?.Enter(counts, ref __state);
             }
 
             /// <summary>Consumes the state once, even if a peer finalizer throws and Harmony revisits the chain.</summary>
@@ -124,14 +124,7 @@ namespace Sounding
             {
                 var counts = __state.Counts;
                 __state.Counts = null;
-                if (counts == null || counts.Closed) return;
-                long end = counts.Trace!.Clock.ReadTicks();
-                long elapsed = end - __state.Start;
-                __state.Lane?.Exit(__state.Sequence, end, __exception != null, elapsed <= counts.Floor);
-                Interlocked.Add(ref counts.Ticks, elapsed);
-                if (elapsed <= counts.Floor) Interlocked.Increment(ref counts.NearFloor);
-                if (__exception != null) Interlocked.Increment(ref counts.Exceptions);
-                Interlocked.Increment(ref counts.Calls);
+                counts?.Trace?.Exit(counts, in __state, __exception != null);
             }
         }
     }

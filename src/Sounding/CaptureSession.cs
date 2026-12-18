@@ -217,6 +217,7 @@ namespace Sounding
         }
 
         private ProbeRun? probes;
+        private InvocationTrace? closingTrace;
         private MethodCatalog? methodCatalog;
 
         /// <summary>Updates the main-thread catalog and publishes new bindings to active probes together.</summary>
@@ -548,6 +549,8 @@ namespace Sounding
         /// <summary>Checks both deadlines each LateUpdate, independently of control polling and checkpoints.</summary>
         internal void PollTail()
         {
+            if (phase == CaptureState.Closing && closingTrace?.Sealed == true && sampling == null)
+                RetryCleanup();
             if (IsSampling && (History!.TailEndTicks.HasValue || History.Deadline.HasValue))
                 CompleteTail(Clock.ReadTicks());
         }
@@ -610,7 +613,8 @@ namespace Sounding
                 if (History!.Deadline.HasValue) History.RunCutoffReason ??= "early_stop";
                 History!.Phases.Truncate(cutoff.Value, CurrentSegment!.Number, reason);
             }
-            probes?.Close();
+            probes?.Close(cutoff.HasValue);
+            closingTrace = cutoff.HasValue ? probes?.Trace : null;
             probes = null;
             pendingCutoff = cutoff;
             completion = reason;
@@ -630,6 +634,7 @@ namespace Sounding
             // keeps its callback. A pending Stop or elapsed tail needs its history for retry.
             if (!pendingCutoff.HasValue || disposed)
             {
+                closingTrace = null;
                 History = null;
                 CurrentSegment = null;
             }
@@ -642,10 +647,11 @@ namespace Sounding
                 sampling = null;
                 // Closing detaches sampling immediately. The checkpoint worker keeps
                 // its own sealed data and the original identity until completion.
-                if (!disposed && Checkpoints?.Busy == true) return;
+                if (!disposed && (Checkpoints?.Busy == true || closingTrace?.Sealed == false)) return;
                 if (pendingCutoff.HasValue && !disposed)
                     Frozen = new FrozenCapture(CurrentSegment!, History!, Clock.Timebase, pendingCutoff.Value, completion)
                     {
+                        Invocations = closingTrace,
                         Controller = Controller,
                         ControllerName = ControllerName,
                         Takeover = Takeover,
@@ -658,6 +664,7 @@ namespace Sounding
                 CurrentSegment = null;
                 History = null;
                 pendingCutoff = null;
+                closingTrace = null;
                 closingTarget = null;
                 phase = Frozen == null ? CaptureState.Idle : CaptureState.Frozen;
                 if (Frozen == null) ClearOwnership();

@@ -29,6 +29,7 @@ namespace Sounding
         internal System.Threading.Tasks.Task? AnnotationWrite { get; set; }
         internal CaptureHistory History => history;
         internal MethodHistory? Methods => history.Methods;
+        internal InvocationTrace? Invocations { get; set; }
         internal CheckpointMeasurements Measurements => history.Measurements;
         internal Guid? Controller { get; set; }
         internal string? ControllerName { get; set; }

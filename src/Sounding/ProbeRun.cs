@@ -51,7 +51,8 @@ namespace Sounding
             for (int i = 0; i < Rounds; i++) bare[i] = Measure(empty, Batch);
             var method = (empty ?? Empty).Method;
             // Exercise the same stack and publication work without consuming a target sequence.
-            hook.Counts.Trace = new InvocationTrace(capture, new SessionClock(), new[] { new MethodIdentity(method).Key }, 1);
+            hook.Counts.Trace = new InvocationTrace(capture, new SessionClock(), new[] { new MethodIdentity(method).Key },
+                calibrationCalls: 256 + Rounds * Batch);
             hook.Install(method);
             Measure(empty, 256);
             for (int i = 0; i < Rounds; i++)
@@ -118,10 +119,16 @@ namespace Sounding
             foreach (var counts in installed.Values) counts.Closed = false;
         }
 
-        /// <summary>Closes all admissions before a provider can run callbacks during cleanup.</summary>
-        internal void Close()
+        /// <summary>Closes admission before cleanup, including on a partially installed run.</summary>
+        internal void Close(bool drain)
         {
-            foreach (var counts in installed.Values) counts.Closed = true;
+            Trace?.Close(drain);
+            foreach (var counts in installed.Values)
+            {
+                counts.Closed = true;
+                // A wrapper still in the game must not keep the entire retired pool alive.
+                counts.Trace = null;
+            }
         }
     }
 }
