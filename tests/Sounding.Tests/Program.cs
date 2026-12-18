@@ -3,12 +3,15 @@
 // Purpose
 //   Exercise the recorder without loading the game.
 // Responsibilities
-//   Route verification modes, generate samples, and reject incomplete or unexpected packages.
+//   Run focused checks or the full offline suite, generate sample recordings, and
+//   verify the staged files, native hosts, and plugin metadata without loading the plugin.
 
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 
+// Child processes must enter their fixture directly. Starting the suite here
+// would spawn more children instead of reaching the intended contention or exit point.
 if (args is ["--test-control-contender", var installRoot])
     return ControlFixture.Contend(installRoot);
 if (args is ["--test-control-owner", var controlRoot])
@@ -35,6 +38,8 @@ if (args is ["--capacity", var scratch, var retry])
     ReopenFixture.Capacity(scratch, retry);
     return 0;
 }
+
+// Keep the standalone phase checks and the package run on the same set of fixtures.
 static void PhaseFiles()
 {
     PhaseTableFixture.Run();
@@ -96,6 +101,8 @@ try
             Console.WriteLine("Phase evidence Incomplete");
         Console.WriteLine($"Measurement cutoff {result.RecoverableTicks?.ToString() ?? "unknown"}, " +
             $"end {result.EndTicks?.ToString() ?? "unknown"}, missing seconds {result.MissingSeconds?.ToString("F6") ?? "unknown"}");
+        // A readable cutoff can coexist with damage elsewhere in the recording.
+        // Report the surviving measurements above, but fail the check in that case.
         return result.RecoverableTicks.HasValue && result.OutcomeProblem == null &&
             result.FinalProblem == null && result.CheckpointProblem == null ? 0 : 1;
     }
@@ -306,6 +313,7 @@ try
         return 0;
     }
 
+    // A package path selects the full suite. Focused modes return before this point.
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
     ControlFixture.Run();
@@ -349,6 +357,9 @@ try
     PanelFixture.Run();
     Investigation();
     GpuClockFixture.Run();
+
+    // Compare relative paths so a misplaced or extra file fails even if the
+    // expected five names are present elsewhere under the staging directory.
     string package = args[0];
     string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
         .Select(path => Path.GetRelativePath(package, path).Replace(Path.DirectorySeparatorChar, '/'))
@@ -381,6 +392,7 @@ try
     Require(new FileInfo(Path.Combine(package, "LICENSE.txt")).Length > 0, "The packaged license is empty.");
     Console.WriteLine("PASS Workshop payload, mod metadata, and license");
 
+    // Read the metadata directly so this check needs neither Unity nor BepInEx.
     using FileStream dll = File.OpenRead(Path.Combine(package, "Sounding.dll"));
     using var pe = new PEReader(dll, PEStreamOptions.LeaveOpen);
     MetadataReader metadata = pe.GetMetadataReader();

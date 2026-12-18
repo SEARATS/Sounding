@@ -31,7 +31,7 @@ internal static class CheckpointReaderFixture
         Console.WriteLine("PASS isolated checkpoint recovery, rollover, compatible additions, and corruption checks");
     }
 
-    /// <summary>Reopens empty, populated, and wrapped snapshots from independent directories after releasing the live recorder.</summary>
+    /// <summary>Reads an isolated empty snapshot, then reopens the populated and wrapped snapshots after releasing the recorder.</summary>
     private static void Recover(string root)
     {
         long now = -2_500;
@@ -136,7 +136,7 @@ internal static class CheckpointReaderFixture
         File.WriteAllText(Path.Combine(folder, "checksums.sha256"), list.ToString());
     }
 
-    /// <summary>Exercises required-file loss, digest mismatch, structural inconsistencies, and compatible additions.</summary>
+    /// <summary>Checks required-file loss, digest mismatches, structural inconsistencies, and schema compatibility.</summary>
     private static void Damage(string folder)
     {
         string sha = Path.Combine(folder, "checksums.sha256");

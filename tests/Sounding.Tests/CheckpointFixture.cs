@@ -59,7 +59,7 @@ internal static class CheckpointFixture
             created_at = Epoch, expires_at = Epoch.AddSeconds(10), parameters
         }), Epoch)!;
 
-    /// <summary>Checks opt-in defaults, accepted parameter bounds, clock conversion, and disabled scheduling.</summary>
+    /// <summary>Checks opt-in defaults, bounds for checkpoints and timed runs, and checkpoint deadline overflow.</summary>
     private static void Options()
     {
         using var session = new CaptureSession(new SessionClock(() => 0, 1000, Epoch));
@@ -92,7 +92,9 @@ internal static class CheckpointFixture
         Check(session.Checkpoints == null && session.History!.Measurements.Valid == 0 && session.Cancel(), "Disabled work.");
     }
 
-    /// <summary>Runs without a client poll. Checks exact equality, stall overshoot, and drain after the original cutoff.</summary>
+    /// <summary>
+    /// Checks a timed run at the exact deadline, after a stall, through the recorder's tail poll alone, and while a checkpoint drains.
+    /// </summary>
     private static void TimedCutoff(string root, string scenario)
     {
         long now = 1000;
@@ -418,7 +420,10 @@ internal static class CheckpointFixture
             session.Discard(session.CaptureId!.Value), "Freeze lost in-flight work or shifted the deadline.");
     }
 
-    /// <summary>Checks that controlled stop and cancel hold their replies until sealed work drains and preserve replay and cutoff evidence.</summary>
+    /// <summary>
+    /// Checks that controlled Stop and Cancel defer replies until sealed work drains and preserve replay and cutoff evidence.
+    /// Stop also publishes in the format locked by the first checkpoint.
+    /// </summary>
     private static void InFlight(string root, string action)
     {
         string installation = Directory.CreateDirectory(Path.Combine(root, action)).FullName;

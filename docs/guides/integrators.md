@@ -539,16 +539,25 @@ if (client.PendingRequests().Count != 0)
     throw new InvalidOperationException("Recover the pending request first.");
 var idle = await client.ReadSnapshotAsync();
 var start = await client.StartAsync(idle, new StartOptions(Name: "Transit"));
-if (start.Outcome != "succeeded")
+if (!start.Verified || start.Outcome != "succeeded")
 {
     Console.Error.WriteLine($"{start.Request.RequestId} {start.ReasonCode} {start.Guidance}");
+    if (start.RecoveryRequired)
+        Console.Error.WriteLine("Recover this request with the benchmark controller before retrying.");
+    Environment.ExitCode = 1;
     return;
 }
 var capture = start.Response!.Value.GetProperty("result").GetProperty("capture_guid").GetGuid();
 Console.WriteLine(capture);
 ```
 
-This example leaves the recording Armed. Keep the session and capture GUIDs. Before each subsequent call, read a new snapshot and check both GUIDs. Use `MarkAsync(snapshot, new MarkOptions(Label: "Transit", Begin: true))`, `MarkAsync(snapshot, new MarkOptions(End: true))`, `StopAsync(snapshot)`, and, after checking publication and annotations, `FinishAsync(snapshot)`. Await and check each exchange. A local `ClientException` can reject an invalid selection before submission. A timeout after publication leaves the request available for [recovery](#recover-a-persistent-request).
+On success, the example leaves the recording Armed. Keep `idle.SessionId` and `capture`. Before each call below, read a new snapshot and check both GUIDs and `client.ControllerId` against it. Await each exchange and check its outcome before continuing.
+
+1. Open a phase with `client.MarkAsync(snapshot, new MarkOptions(Label: "Transit", Begin: true))`.
+2. End it with `client.MarkAsync(snapshot, new MarkOptions(End: true))` after checking that Transit is still the innermost phase. Omitting both selectors pins the innermost phase from that snapshot. Supply its `PhaseId` to require an exact match.
+3. Use `client.StopAsync(snapshot)` to stop and publish. Check the saved recording and any annotation errors before calling `client.FinishAsync(snapshot)` to release it.
+
+A local `ClientException` can reject an invalid selection before submission. If the exchange reports `RecoveryRequired`, use its request ID for [recovery](#recover-a-persistent-request) before retrying. A timeout after publication leaves the operation free to complete.
 
 ## Recover a persistent request
 
@@ -860,6 +869,8 @@ Use `sounding-cli cancel --controller benchmark --capture CAPTURE_GUID --yes --j
 Without `--yes`, JSON or redirected input returns `confirmation_required` (2). In a terminal, No or Enter returns `confirmation_declined` (3). Handled Ctrl+C during the prompt returns `user_interrupted` (9). These decisions submit no request. On a changed target or revision, inspect again and get fresh confirmation. Closing returns busy (4). Writing blocks Freeze and Export as busy and rejects Cancel and Discard (3).
 
 In .NET, `await client.FreezeAsync(snapshot)` returns the initiation exchange. Check the selected GUIDs and controller on fresh observations until Frozen, then use `await client.ExportAsync(frozen)`. Pass the snapshot you presented before consent to `CancelAsync(snapshot, confirmed: true)` or `DiscardAsync(snapshot, confirmed: true)`. The recorder checks the original revision again at application.
+
+Both methods reread the snapshot before submitting the confirmed action. Cancellation during that read can throw `OperationCanceledException` before this call publishes anything. Once submission begins, check the returned exchange for `user_interrupted` and `RecoveryRequired`. Stopping the wait cannot undo a release the recorder has accepted.
 
 ## Handle failures without duplicating work
 

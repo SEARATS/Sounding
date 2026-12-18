@@ -3,7 +3,8 @@
 // Purpose
 //   Detect accidental changes to published files.
 // Responsibilities
-//   Generate and verify per-file digests while separating optional evidence from required data.
+//   Generate and verify SHA-256 digests of original files in directory and ZIP
+//   captures. Report the capability digest separately from required evidence.
 
 using System;
 using System.Collections.Generic;
@@ -80,7 +81,7 @@ namespace Sounding
         /// <summary>Formats the digest as the lowercase hexadecimal representation used by the writer.</summary>
         private static string Hex(byte[] digest) => BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
 
-        /// <summary>Verifies a directory recording and reports whether the capability report digest matched.</summary>
+        /// <summary>Checks the original files in a directory or ZIP and returns whether the capability report matched its digest.</summary>
         internal static bool Verify(string directory)
         {
             using var source = RecordingSource.Open(directory);

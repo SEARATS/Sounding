@@ -3,7 +3,8 @@
 // Purpose
 //   Identify known storage failures before recording without creating a probe file.
 // Responsibilities
-//   Check the nearest existing destination and preserve native failures for §113.
+//   Check the destination path. On Windows, check creation rights on the nearest
+//   existing parent and report native access failures or zero available bytes (§113).
 // Threading and performance
 //   External Control checks on its intake worker. Manual Arm checks before attaching
 //   the sampler. Checkpoints and exports still handle access changes independently.

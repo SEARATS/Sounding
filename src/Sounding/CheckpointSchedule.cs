@@ -7,12 +7,12 @@
 //   Attempt periodic saves while sampling continues on the game thread.
 //
 // Responsibilities
-//   - Validate interval and limit settings against the capture clock.
+//   - Validate settings, anchor deadlines to capture start, and limit successful saves.
 //   - Account for skipped intervals, write failures, and completed saves.
 //
 // Threading and performance
-//   The game thread owns the schedule. A single pending task owns its publication
-//   slot and receives only a sealed snapshot and destination.
+//   The worker publishes sealed data and releases the shared writer slot on exit.
+//   The game thread keeps the schedule busy until it observes the finished task.
 //
 // -----------------------------------------------------------------------------
 
@@ -118,7 +118,7 @@ namespace Sounding
             Error = reason;
         }
 
-        /// <summary>Attempts only the latest due interval and counts elapsed or unavailable intervals as skipped.</summary>
+        /// <summary>Counts missed deadlines as skips. Attempts the latest only if the description is valid and the writer is free.</summary>
         internal void Update(CaptureSession session, long now)
         {
             if (AtLimit || now < start) return;

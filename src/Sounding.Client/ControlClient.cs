@@ -48,7 +48,9 @@ public sealed partial class ControlClient
     /// <param name="installation">Installation shared with the player.</param>
     /// <param name="controllerName">The exact portable name used by <see cref="Open(Installation,string)"/>.</param>
     /// <returns>The stored controller, or null when its directory is absent.</returns>
-    /// <exception cref="ClientException">The identity is missing from an existing directory, unsafe, or unreadable.</exception>
+    /// <exception cref="ArgumentNullException">The installation is null.</exception>
+    /// <exception cref="ClientException">The name is invalid, or the existing controller has a missing,
+    /// unsafe, or unreadable identity.</exception>
     public static ControlClient? OpenExisting(Installation installation, string controllerName = "default")
     {
         ArgumentNullException.ThrowIfNull(installation);
@@ -116,7 +118,9 @@ public sealed partial class ControlClient
     }
 
     /// <summary>Reads the last complete session snapshot without publishing a request or consuming a sequence.</summary>
-    /// <param name="cancellationToken">Cancels waiting for a temporarily inaccessible snapshot.</param>
+    /// <param name="cancellationToken">Cancels the read or a delay between attempts.</param>
+    /// <remarks>For transient file errors, retries after 500 ms and then 1 s within a five-second budget.
+    /// Use <see cref="ReadSnapshotOnce"/> when the caller controls polling.</remarks>
     /// <returns>Last-known state, which may be stale even if the file is recent.</returns>
     /// <exception cref="ClientException">The snapshot is unavailable, inaccessible, incompatible, or malformed.</exception>
     /// <exception cref="OperationCanceledException">The caller cancelled the read.</exception>

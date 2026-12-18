@@ -7,7 +7,8 @@
 //   Reopen saved recording evidence without changing it.
 //
 // Responsibilities
-//   - Preserve a selected cutoff and report verified final and outcome evidence alongside it.
+//   - Preserve a selected checkpoint cutoff alongside matching final and outcome evidence.
+//   - Surface damaged or conflicting evidence so the caller can choose a source.
 //   - Compute missing duration from stored recorder ticks when both endpoints are known.
 //
 // -----------------------------------------------------------------------------
@@ -79,7 +80,16 @@ namespace Sounding
             return found.ToArray();
         }
 
-        /// <summary>Opens a checkpoint, checkpoint collection, or explicit final path. A standalone checkpoint retains its cutoff without session context.</summary>
+        /// <summary>Reopens saved evidence without writing to the recording or advancing the selected cutoff.</summary>
+        /// <param name="path">One numbered checkpoint directory, its collection, or a final ZIP or directory.
+        /// A collection selects the highest published sequence, even if reading it fails.</param>
+        /// <returns>The available measurements and any separate outcome, final, or checkpoint problems.
+        /// Check those problems before relying on the corresponding evidence. An isolated checkpoint
+        /// can establish its cutoff without establishing when the recording ended.</returns>
+        /// <exception cref="InvalidDataException">The selected input, reference, or identity is invalid or ambiguous.</exception>
+        /// <exception cref="NotSupportedException">An explicitly opened checkpoint uses an unsupported schema.</exception>
+        /// <exception cref="IOException">The selected source could not be read.</exception>
+        /// <exception cref="UnauthorizedAccessException">Access to the selected source was denied.</exception>
         internal static RecordingRecovery Open(string path)
         {
             var folder = new DirectoryInfo(path);
@@ -125,7 +135,10 @@ namespace Sounding
             return result;
         }
 
-        /// <summary>Resolves evidence by reference and any known GUIDs, leaving the outcome unknown when the attempt left no usable evidence.</summary>
+        /// <summary>
+        /// Resolves final and outcome evidence by reference and any known GUIDs. Without an explicit
+        /// selection, attempts the newest checkpoint when requested or when no final candidate exists.
+        /// </summary>
         internal static RecordingRecovery Inspect(string session, string reference, Guid? sessionId = null,
             Guid? captureId = null, bool checkpoints = false, CheckpointData? selected = null)
         {
@@ -135,8 +148,8 @@ namespace Sounding
             var rows = RecordingLibrary.List(session, reference);
             string collection = Path.Combine(session, reference + Suffix);
 
-            // A damaged final still counts as a final. Recovery from a checkpoint then
-            // needs an explicit choice. Missing output alone cannot establish a crash.
+            // Even a damaged final candidate requires an explicit checkpoint choice.
+            // Missing output alone cannot establish a crash.
             if (selected == null && Directory.Exists(collection) && (checkpoints || rows.Length == 0))
             {
                 try

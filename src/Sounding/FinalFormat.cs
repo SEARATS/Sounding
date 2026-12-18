@@ -3,7 +3,8 @@
 // Purpose
 //   Connect the final manifest to the common cumulative recording schema.
 // Responsibilities
-//   Map final metadata and verify measurements against original observations.
+//   Combine final metadata and retained measurement tables with the shared
+//   manifest, markers, and phases. Check statistics against available rows.
 
 using System;
 using System.Collections.Generic;
@@ -14,8 +15,8 @@ using System.Text.Json;
 
 namespace Sounding
 {
-    // Final-specific fields supplement the shared checkpoint accounting. Scenarios and
-    // percentiles live once at the top level. The summary describes the retained CSV.
+    // The final summary and percentiles describe retained frames. Cumulative fields
+    // describe the full recording, including observations lost from retained tables.
     internal static class FinalFormat
     {
 #if !SOUNDING_READER

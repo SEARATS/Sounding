@@ -137,7 +137,7 @@ internal static class RecordingOutcomeFixture
         Check(File.ReadAllBytes(path).SequenceEqual(original) && !File.Exists(stage), "Damaged prior evidence on failure.");
     }
 
-    /// <summary>Distinguishes readable minor additions from damaged records and protects both against replacement.</summary>
+    /// <summary>Checks that additive minor versions remain readable and that damaged records and newer schemas resist replacement.</summary>
     private static void Validate(string folder, string path, string stage, RecordingOutcome next)
     {
         string original = File.ReadAllText(path);
