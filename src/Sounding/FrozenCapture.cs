@@ -30,6 +30,7 @@ namespace Sounding
         internal CaptureHistory History => history;
         internal MethodHistory? Methods => history.Methods;
         internal InvocationTrace? Invocations { get; set; }
+        internal BroadCoverage? BroadCoverage { get; set; }
         internal CheckpointMeasurements Measurements => history.Measurements;
         internal Guid? Controller { get; set; }
         internal string? ControllerName { get; set; }

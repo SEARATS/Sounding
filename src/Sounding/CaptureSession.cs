@@ -6,6 +6,7 @@
 //   Manage identity, lifecycle transitions, and ownership of retained data.
 
 using System;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 
@@ -202,8 +203,26 @@ namespace Sounding
 
         internal RecordingMode ManualMode { get; set; }
         internal RecordingMode Mode { get; private set; }
-        /// <summary>Arms manually with the selected mode and checkpoint settings.</summary>
-        internal void StartCapture() => StartCapture(ManualMode);
+        internal bool ManualBroadDiscovery { get; set; }
+
+        /// <summary>Arms with the current manual options, including an optional broad pass over the latest catalog.</summary>
+        internal void StartCapture() => StartCapture(empty: null);
+
+        /// <summary>Uses the same manual path with offline calibration dispatch.</summary>
+        /// <param name="empty">Offline calibration stand-in when broad discovery selects probes. Leave null in the player.</param>
+        internal void StartCapture(Action? empty)
+        {
+            if (!ManualBroadDiscovery)
+            {
+                StartCapture(ManualMode);
+                return;
+            }
+            var plan = methodCatalog == null ? null : new BroadPlan(methodCatalog);
+            if (plan == null) warn?.Invoke("Broad discovery unavailable because the method catalog is missing.");
+            StartCapture(false, ManualMode, ManualCheckpoints,
+                targets: plan != null && plan.Selected.Count > 0 ? plan.Selected.ToArray() : null,
+                broad: plan, empty: empty);
+        }
 
         /// <summary>Arms one manual capture with explicit method probes on the game thread.</summary>
         /// <param name="targets">One to 256 selected definitions. Inspect the returned failures before using coverage.</param>
@@ -219,6 +238,8 @@ namespace Sounding
         private ProbeRun? probes;
         private InvocationTrace? closingTrace;
         private MethodCatalog? methodCatalog;
+        private BroadPlan? broadPlan;
+        private (BroadPlan Plan, ProbeRun? Run)? closingBroad;
 
         /// <summary>Updates the main-thread catalog and publishes new bindings to active probes together.</summary>
         /// <param name="catalog">A newer immutable discovery result. Existing invocations keep their entry binding.</param>
@@ -281,7 +302,7 @@ namespace Sounding
         /// <summary>Prepares the capture and starts both schedules on the same recording clock.</summary>
         private void StartCapture(bool automated, RecordingMode mode, CheckpointOptions checkpoints = default,
             string? sessionName = null, string? captureName = null, long? durationSeconds = null,
-            MethodInfo[]? targets = null, Action? empty = null)
+            MethodInfo[]? targets = null, Action? empty = null, BroadPlan? broad = null)
         {
             if (phase != CaptureState.Idle)
                 throw new InvalidOperationException("Arming requires an idle session.");
@@ -330,6 +351,7 @@ namespace Sounding
             CurrentSegment = first;
             generation = nextGeneration;
             lastHeartbeat = null;
+            broadPlan = broad;
             if (attach != null || durationSeconds.HasValue || targets != null)
             {
                 phase = CaptureState.Arming;
@@ -615,6 +637,8 @@ namespace Sounding
             }
             probes?.Close(cutoff.HasValue);
             closingTrace = cutoff.HasValue ? probes?.Trace : null;
+            if (cutoff.HasValue && broadPlan != null) closingBroad = (broadPlan, probes);
+            broadPlan = null;
             probes = null;
             pendingCutoff = cutoff;
             completion = reason;
@@ -635,6 +659,7 @@ namespace Sounding
             if (!pendingCutoff.HasValue || disposed)
             {
                 closingTrace = null;
+                closingBroad = null;
                 History = null;
                 CurrentSegment = null;
             }
@@ -652,6 +677,7 @@ namespace Sounding
                     Frozen = new FrozenCapture(CurrentSegment!, History!, Clock.Timebase, pendingCutoff.Value, completion)
                     {
                         Invocations = closingTrace,
+                        BroadCoverage = closingBroad is { } broad ? broad.Plan.Coverage(broad.Run) : null,
                         Controller = Controller,
                         ControllerName = ControllerName,
                         Takeover = Takeover,
@@ -665,6 +691,7 @@ namespace Sounding
                 History = null;
                 pendingCutoff = null;
                 closingTrace = null;
+                closingBroad = null;
                 closingTarget = null;
                 phase = Frozen == null ? CaptureState.Idle : CaptureState.Frozen;
                 if (Frozen == null) ClearOwnership();

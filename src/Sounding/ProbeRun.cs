@@ -81,7 +81,7 @@ namespace Sounding
         internal void Attach(CaptureSampling sampling, MethodInfo[] targets, Action? empty,
             CaptureSegment capture, SessionClock clock, MethodCatalog? catalog)
         {
-            if (targets.Length == 0 || targets.Length > 256)
+            if (targets.Length == 0 || targets.Length > BroadPlan.Budget)
                 throw new ArgumentOutOfRangeException(nameof(targets));
             Calibration = Calibrate(sampling, empty, capture);
             var keys = new List<(Guid, int)>();

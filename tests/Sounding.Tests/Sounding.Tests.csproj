@@ -59,6 +59,7 @@
     <Compile Include="../../src/Sounding/PhaseHistory.cs" Link="PhaseHistory.cs" />
     <Compile Include="../../src/Sounding/CaptureHistory.cs" Link="CaptureHistory.cs" />
     <Compile Include="../../src/Sounding/ProbeRun.cs" Link="ProbeRun.cs" />
+    <Compile Include="../../src/Sounding/BroadPlan.cs" Link="BroadPlan.cs" />
     <Compile Include="../../src/Sounding/InvocationTrace.cs" Link="InvocationTrace.cs" />
     <Compile Include="../../src/Sounding/InvocationTiming.cs" Link="InvocationTiming.cs" />
     <Compile Include="../../src/Sounding/ProbeHook.cs" Link="ProbeHook.cs" />

@@ -31,6 +31,7 @@ namespace Sounding
         private Guid pendingTarget;
         private bool uiFailed;
         private Guid sessionId;
+        private Guid reportedBroadCapture;
         private ControlSettings? controlSettings;
         private ExternalControl? control;
         private StartupSession? session;
@@ -155,6 +156,8 @@ namespace Sounding
                 warn: message => Logger.LogWarning(message),
                 detect: () => RetailScenario.Read(mission));
             session.Captures.DetectionEnabled = detection.Value;
+            session.Captures.ManualBroadDiscovery = Config.Bind("Recording", "BroadDiscovery", false,
+                "Select up to 256 method probes on manual Arm and log coverage when the recording freezes.").Value;
             session.Captures.SaveDetection = enabled => detection.Value = enabled;
             if (System.IO.Path.IsPathFullyQualified(Paths.BepInExRootPath))
                 session.Captures.InstallationRoot = Paths.BepInExRootPath;
@@ -263,7 +266,27 @@ namespace Sounding
             if (control != null && session != null) control.Tick(session.Captures, Time.unscaledTime);
             // Apply any manual or external termination before considering a due write.
             session?.Captures.PollCheckpoints();
+            ReportBroadCoverage();
             RefreshWindows();
+        }
+
+        /// <summary>Logs the frozen arm-time coverage once, including groups with no successful probe.</summary>
+        private void ReportBroadCoverage()
+        {
+            var capture = session?.Captures.Frozen;
+            var coverage = capture?.BroadCoverage;
+            if (capture == null || coverage == null ||
+                reportedBroadCapture == capture.LastSegment.CaptureId) return;
+            reportedBroadCapture = capture.LastSegment.CaptureId;
+            Logger.LogInfo($"Sounding broad discovery {capture.LastSegment.CaptureRef}, catalog {coverage.Revision}, " +
+                (coverage.Limited ? "eligible counts are lower bounds." : "complete catalog scan."));
+            foreach (var row in coverage.Rows)
+            {
+                string group = row.Guid ?? (row.Shared ? "[shared]" : "[unresolved]");
+                Logger.LogInfo($"Sounding broad discovery {group}: eligible={row.Eligible}, " +
+                    $"budget excluded={row.BudgetExcluded}, failed={row.Failed}, installed={row.Instrumented}, " +
+                    $"observed={row.Observed}, installed with zero observed calls={row.NoCalls}.");
+            }
         }
 
         /// <summary>Retains the first pending action with the capture and any phase or review target shown at click time.</summary>
