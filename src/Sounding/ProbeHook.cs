@@ -6,10 +6,9 @@
 //   Bind a slot before sampling, close each call once, and remove only this owner's patches.
 // Threading and performance
 //   The game thread creates closed hook types once per slot. Their static fields let
-//   callbacks reach the current counter without a method lookup or reflection.
+//   callbacks reach the current counter and invocation trace without reflection.
 
 using System;
-using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -23,12 +22,16 @@ namespace Sounding
         internal long Calls, Exceptions, Ticks, NearFloor;
         internal double Floor;
         internal volatile bool Closed;
+        internal InvocationTrace? Trace;
+        internal int Slot;
     }
 
     internal struct ProbeCall
     {
         internal ProbeCounts? Counts;
         internal long Start;
+        internal InvocationLane? Lane;
+        internal int Sequence;
     }
 
     internal abstract class ProbeHook : IDisposable
@@ -112,7 +115,7 @@ namespace Sounding
                 __state = default;
                 var counts = Volatile.Read(ref current);
                 if (counts == null || counts.Closed) return;
-                __state.Start = Stopwatch.GetTimestamp();
+                counts.Trace!.Enter(counts.Slot, ref __state);
                 __state.Counts = counts;
             }
 
@@ -122,7 +125,9 @@ namespace Sounding
                 var counts = __state.Counts;
                 __state.Counts = null;
                 if (counts == null || counts.Closed) return;
-                long elapsed = Stopwatch.GetTimestamp() - __state.Start;
+                long end = counts.Trace!.Clock.ReadTicks();
+                long elapsed = end - __state.Start;
+                __state.Lane?.Exit(__state.Sequence, end, __exception != null, elapsed <= counts.Floor);
                 Interlocked.Add(ref counts.Ticks, elapsed);
                 if (elapsed <= counts.Floor) Interlocked.Increment(ref counts.NearFloor);
                 if (__exception != null) Interlocked.Increment(ref counts.Exceptions);

@@ -675,7 +675,26 @@ The [offline dispatcher](../tests/Sounding.Tests/ProbeDispatch.cs) calls the pro
 
 For the player check, install a separate test mod with a non-inlined method, a known exception instance, and two peer Harmony owners. Give the peers different priorities. Trace their prefixes, original, postfixes, and finalizer. Change a result and skip an original on separate inputs. Compare the trace, result, original count, and exception reference before, during, and after a capture. Use a main-thread observer to call the session's internal `StartProbed` with a `MethodInfo[]` and a null calibration override. Include a duplicate and a method that cannot be instrumented. Inspect `Installed` and `Failed`. Verify one prefix and finalizer per successful body under `dev.sewerlabs.sounding.probes` and none after detach. Require both peers to survive. Re-arm in the same process and invoke the target once.
 
-Calibration uses 256 warmup calls and five batches of 2,048 calls to the same empty body on each side of installation. Divide median empty span ticks by 2,048 for the observed floor. Divide the difference between median instrumented and bare wall ticks by 2,048 for incremental cost. Convert with the stopwatch frequency. Keep raw durations. Count completions at or below the floor separately. An optional final manifest records calibration. The fixture does not enable detail presets, provide thread accounting, or establish frame pacing.
+Calibration uses 256 warmup calls and five batches of 2,048 calls to the same empty body on each side of installation. Divide median empty span ticks by 2,048 for the observed floor. Divide the difference between median instrumented and bare wall ticks by 2,048 for incremental cost. Convert with the stopwatch frequency. Keep raw durations. Count completions at or below the floor separately. An optional final manifest records calibration. The fixture does not enable detail presets or establish frame pacing.
+
+## Check per-thread timing
+
+Run the [3.2b fixture](../tests/Sounding.Tests/TimingFixture.cs) with the same offline command.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release -- --probes
+```
+
+The fixture drives the production callbacks and heartbeat with a 1,000 Hz clock. An outer call runs from tick 100 through the start of tick 108. An unmeasured intermediary invokes a measured child from 102 to 105. Expect 8 ms inclusive and 5 ms observed self for the parent. A rescan changes the child's ownership evidence while the parent keeps its original binding.
+
+| Half-open frame | Parent inclusive / self | Child inclusive / self | Entries | Whole calls |
+|---|---:|---:|---:|---:|
+| [100, 104) | 4 / 2 ms | 2 / 2 ms | 2 | 0 |
+| [104, 108) | 4 / 3 ms | 1 / 1 ms | 0 | 0 |
+
+Check all 45 subwindows, including empty ones. Repeated or overlapping slices count once. Removing a parent must leave an ancestry gap. Removing a child must make the parent's self duration unavailable. Expect recursive self times of 1, 4, and 3 ms plus a 2 ms sibling. Two exceptional exits preserve the original exception. A subsequent zero-tick call starts a new root. Require 8 ms on each of three simultaneous threads, with one main-thread entry and two entries per worker.
+
+Check the warmed callback allocation separately from arming and reducing the retained entries. These are in-memory results from simulated dispatch. [3.2c](https://github.com/SEARATS/sp-sounding/issues/44) owns capacity, truncation, and late exits. [3.4e](https://github.com/SEARATS/sp-sounding/issues/185) owns final invocation exports and compatibility.
 
 ## Check Keel startup and teardown
 

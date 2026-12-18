@@ -208,7 +208,7 @@ namespace Sounding
         /// <summary>Arms one manual capture with explicit method probes on the game thread.</summary>
         /// <param name="targets">One to 256 selected definitions. Inspect the returned failures before using coverage.</param>
         /// <param name="empty">Offline calibration stand-in. Leave null in the player.</param>
-        /// <returns>Diagnostic counts for this arm only, independent of any later arm.</returns>
+        /// <returns>Counts and in-memory invocation evidence for this arm only. Keep the run for inspection.</returns>
         /// <remarks>Calibration and partial setup use the same cleanup and retry path as sampling providers.</remarks>
         internal ProbeRun StartProbed(MethodInfo[] targets, Action? empty = null)
         {
@@ -217,6 +217,17 @@ namespace Sounding
         }
 
         private ProbeRun? probes;
+        private MethodCatalog? methodCatalog;
+
+        /// <summary>Updates the main-thread catalog and publishes new bindings to active probes together.</summary>
+        /// <param name="catalog">A newer immutable discovery result. Existing invocations keep their entry binding.</param>
+        internal void PublishMethods(MethodCatalog catalog)
+        {
+            if (catalog.Revision <= (methodCatalog?.Revision ?? 0))
+                throw new ArgumentException("Expected a newer catalog.", nameof(catalog));
+            probes?.Trace.Publish(catalog);
+            methodCatalog = catalog;
+        }
 
         /// <summary>Uses the requested mode with the current manual checkpoint policy.</summary>
         internal void StartCapture(RecordingMode mode) => StartCapture(false, mode, ManualCheckpoints);
@@ -327,7 +338,7 @@ namespace Sounding
                     if (targets != null)
                     {
                         probes = new ProbeRun();
-                        probes.Attach(sampling!, targets, empty);
+                        probes.Attach(sampling!, targets, empty, first, Clock, methodCatalog);
                         History.Calibration = probes.Calibration;
                     }
                     if (!disposed) attach?.Invoke(sampling!);
