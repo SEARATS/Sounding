@@ -8,11 +8,11 @@ permissions: {}
 
 jobs:
   post:
-    # The 16 phase issues in the Sounding 1.0 implementation plan, in build order.
+    # The phase issues in the Sounding 1.0 implementation plan, in build order.
     if: >-
       github.repository == 'SEARATS/Sounding' &&
       github.event.issue.state_reason == 'completed' &&
-      contains(fromJSON('[3, 7, 11, 15, 19, 24, 28, 32, 37, 41, 45, 49, 54, 58, 62, 66]'), github.event.issue.number)
+      contains(fromJSON('[3, 7, 11, 15, 19, 24, 28, 92, 93, 32, 37, 41, 45, 94, 49, 123, 54, 58, 62, 124, 66]'), github.event.issue.number)
     runs-on: ubuntu-latest
     steps:
       - name: Post phase completion to Discord
