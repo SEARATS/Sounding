@@ -32,7 +32,7 @@ dotnet build src/Sounding/Sounding.csproj -c Release -t:PackageWorkshop "-p:Game
 dotnet run --project tests/Sounding.Tests -c Release --no-build -- dist/Sounding
 ```
 
-**Current development package.** `PackageWorkshop` builds the shared plugin and publishes the CLI for `win-x64` and `linux-x64` from one project. The first restore needs the .NET 10 runtime packs for both platforms, the single-file and trimming tools, and the host’s ReadyToRun compiler. The target copies only the [five package files](#planned-packaging-and-versions) into `dist/Sounding/`. It stops if it finds another file in the staging directory. Move any unexpected files out before retrying. Sea Power, Unity, BepInEx, and HarmonyX provide the compile references in place. The Steam **Add/Remove Required Items** setting for Keel is a release step. [Task 4.4b](https://github.com/SEARATS/Sounding/issues/68) · [Keel’s Workshop packaging guide](https://github.com/SEARATS/RatsSeaPowerKeel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
+**Current development package.** `PackageWorkshop` builds the shared plugin and publishes the CLI for `win-x64` and `linux-x64` from one project. The first restore needs the .NET 10 runtime packs for both platforms, the single-file and trimming tools, and the host’s ReadyToRun compiler. The target copies only the [five package files](#planned-packaging-and-versions) into `dist/Sounding/`. It stops if it finds another file in the staging directory. Move any unexpected files out before retrying. Sea Power, Unity, BepInEx, and HarmonyX provide the compile references in place. The Steam **Add/Remove Required Items** setting for Keel is a release step. [Task 4.4b](https://github.com/SEARATS/sp-sounding/issues/68) · [Keel’s Workshop packaging guide](https://github.com/SEARATS/sp-rats-keel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
 
 Each CLI bundles its runtime, trims unused code, precompiles managed assemblies with ReadyToRun, and compresses the bundle. Keep [client requests](../src/Sounding.Client/ClientJson.cs) and [CLI reports](../src/Sounding.Cli/ReportJson.cs) in the generated JSON contracts. Register new result types carried in `object` fields. For schema 1.x, the original data contract reader preserves its closed set of types. The [contract check](../tests/Sounding.Client.Tests/LegacyContractFixture.cs) walks the graph, and the [executable check](../tests/Sounding.Cli.Tests/PublishedReaderFixture.cs) opens historical recordings. Run these checks against the actual package on both platforms after changing publication settings.
 
@@ -44,7 +44,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-On Windows, expect 49 `PASS` lines followed by the SHA-256 of `Sounding.dll`. The [offline runner](../tests/Sounding.Tests/Program.cs) checks startup, External Control, recording and recovery, phase review, annotations, UI behavior, and the Workshop payload. Record the source revision and DLL hash in the build report. [Task 1.1a](https://github.com/SEARATS/Sounding/issues/4)
+On Windows, expect 49 `PASS` lines followed by the SHA-256 of `Sounding.dll`. The [offline runner](../tests/Sounding.Tests/Program.cs) checks startup, External Control, recording and recovery, phase review, annotations, UI behavior, and the Workshop payload. Record the source revision and DLL hash in the build report. [Task 1.1a](https://github.com/SEARATS/sp-sounding/issues/4)
 
 When comparing packages, use the same checkout line endings for both builds. The plugin embeds XAML as bytes. A change from LF to CRLF in a view can change the DLL hash even if the rendered text is identical.
 
@@ -101,7 +101,7 @@ Copy just the executable into an empty directory and repeat the second command w
 
 Expect passing checks for validation, confirmation, exit statuses, diagnostics, evidence, native interruptions, inspection, waits, recovery, and help. The tests capture both streams from child processes. A Windows child uses an isolated console for Ctrl+C. Check for a reported skip if Windows cannot isolate the console. Linux children send themselves SIGINT and SIGQUIT. Both handled signals return 9, with native codes 2 and 3, respectively. The observing process checks forced termination separately.
 
-The fixtures also simulate partial writes, failed flushes, and a prompt that cannot be displayed. On Linux they use `/bin/sh` and `/dev/full` to exercise the actual executable. Run `sounding-cli help --json > /dev/full` and check `$?` immediately. Expect 16 and a short diagnostic on stderr. Repeat without `--json`. A typo with failed diagnostics (`sounding-cli hepl 2> /dev/full`) retains exit 2 and leaves stdout empty. Keep these tests outside the game. [#113](https://github.com/SEARATS/Sounding/issues/113) owns the complete Workshop package.
+The fixtures also simulate partial writes, failed flushes, and a prompt that cannot be displayed. On Linux they use `/bin/sh` and `/dev/full` to exercise the actual executable. Run `sounding-cli help --json > /dev/full` and check `$?` immediately. Expect 16 and a short diagnostic on stderr. Repeat without `--json`. A typo with failed diagnostics (`sounding-cli hepl 2> /dev/full`) retains exit 2 and leaves stdout empty. Keep these tests outside the game. [#113](https://github.com/SEARATS/sp-sounding/issues/113) owns the complete Workshop package.
 
 ## Check the primary recording commands
 
@@ -117,7 +117,7 @@ On each retail rig, leave the panel closed. Use [separate Freeze and Export](gui
 
 ## Check timed recording
 
-For [#112](https://github.com/SEARATS/Sounding/issues/112), run the recorder, client, and CLI fixtures above. The [recorder fixture](../tests/Sounding.Tests/CheckpointFixture.cs) starts sampling after a simulated setup delay. At 60 seconds with a 30-second interval, expect one checkpoint and an owned Frozen capture. Delay the next update from 59.5 to 62 seconds. Verify two seconds of overshoot, no checkpoint at cutoff, and a three-second gap including half a second lost at the simulated clock rewind. Repeat with a sealed writer and no client requests. The [CLI integration fixture](../tests/Sounding.Cli.Tests/RunFixture.cs) drives the real offline recorder, checks both formats and all five validation outcomes, and drops acknowledgements before recovery.
+For [#112](https://github.com/SEARATS/sp-sounding/issues/112), run the recorder, client, and CLI fixtures above. The [recorder fixture](../tests/Sounding.Tests/CheckpointFixture.cs) starts sampling after a simulated setup delay. At 60 seconds with a 30-second interval, expect one checkpoint and an owned Frozen capture. Delay the next update from 59.5 to 62 seconds. Verify two seconds of overshoot, no checkpoint at cutoff, and a three-second gap including half a second lost at the simulated clock rewind. Repeat with a sealed writer and no client requests. The [CLI integration fixture](../tests/Sounding.Cli.Tests/RunFixture.cs) drives the real offline recorder, checks both formats and all five validation outcomes, and drops acknowledgements before recovery.
 
 With the same plugin on both rigs, leave the panel closed, start a paused scenario, move focus away, and use the native client. Run `sounding-cli run --duration 35 --checkpoint-interval 30 --verbose --json`. Capture stdout and stderr separately. Compare the GUIDs, clock frequency, requested seconds, and cutoff ticks against the manifest. Verify each SHA-256 independently and verify Idle with live Status. Repeat with Ctrl+C after Armed. Expect exit 9 with a shorter saved recording. Terminate a separate client after Armed and verify the owned Frozen recording without a final. Use explicit Export, Validate, and Finish on that target. See the [Run guide](guides/integrators.md#one-timed-recording) and [acceptance cases](design/client-tasks.md#151--task-222i--timed-recording-and-automated-completion).
 
@@ -138,7 +138,7 @@ For the [controlled recovery fixture](../tests/Sounding.Client.Tests/RetailRecov
 
 ## Check the External Control handshake
 
-The development build publishes a [session snapshot](guides/integrators.md#initial-session-snapshot) after Keel startup. Command handling starts in [#26](https://github.com/SEARATS/Sounding/issues/26). To check [#25](https://github.com/SEARATS/Sounding/issues/25) offline, run the following from the repository root.
+The development build publishes a [session snapshot](guides/integrators.md#initial-session-snapshot) after Keel startup. Command handling starts in [#26](https://github.com/SEARATS/sp-sounding/issues/26). To check [#25](https://github.com/SEARATS/sp-sounding/issues/25) offline, run the following from the repository root.
 
 ```powershell
 dotnet run --project tests/Sounding.Tests -c Release -- --control
@@ -155,7 +155,7 @@ For retail checks, use [the opt-in setting or process flags](guides/user-guide.m
 
 ## Check shared command execution
 
-Use the file commands from [#26](https://github.com/SEARATS/Sounding/issues/26), [#27](https://github.com/SEARATS/Sounding/issues/27), and [#95](https://github.com/SEARATS/Sounding/issues/95) only in controlled verification. Use the [packaged CLI](guides/user-guide.md#run-the-packaged-tools) for ordinary scripted workflows.
+Use the file commands from [#26](https://github.com/SEARATS/sp-sounding/issues/26), [#27](https://github.com/SEARATS/sp-sounding/issues/27), and [#95](https://github.com/SEARATS/sp-sounding/issues/95) only in controlled verification. Use the [packaged CLI](guides/user-guide.md#run-the-packaged-tools) for ordinary scripted workflows.
 
 ```powershell
 dotnet run --project tests/Sounding.Tests -c Release -- --commands
@@ -216,7 +216,7 @@ Build `0.2.12.1` adds live phases to [Mark](guides/integrators.md#controlled-com
 - [Lifecycle](../tests/Sounding.Tests/PhaseLifecycleFixture.cs) checks a phase spanning five scenario changes, segment changes, and gaps. It verifies completed children, early Stop, and manual and automatic Freeze. Open phases truncate at the cutoff without extra markers. After warmup, 100,000 samples with eight open phases must cause zero managed allocations and zero new control snapshots.
 - On each rig, use the same package and [controlled requests](guides/integrators.md#controlled-command-verification). Leave the panel closed. Replay Begin and End after consuming their replies. Check that an old ID cannot close a replacement with the same label. Keep a root open while switching away from the game, loading an Intro scenario, pausing, returning to the menu, and loading a second scenario. Open and close children in the background and while paused. Verify the root remains first in `active_phases`. Begin another child in Tail. Check that Frozen shows an empty stack and rejects End. Export, Finish, start another recording, verify numbering restarts at `P0001`, and Cancel.
 
-[Task #98](https://github.com/SEARATS/Sounding/issues/98) covers live boundaries.
+[Task #98](https://github.com/SEARATS/sp-sounding/issues/98) covers live boundaries.
 
 ## Check phase statistics
 
@@ -228,7 +228,7 @@ Build `0.2.13.1` measures the whole capture and each investigation phase in memo
 - Check nine memory metrics, including a zero reading and unavailable observations. Compare endpoints within one segment. An exclusive interval cannot claim a net change spanning a child.
 - At 256 records, compare depths zero, one, and eight. Every valid frame updates the capture. Only the innermost phase receives an additional update. Expect zero managed allocations across 500,000 warmed updates at each depth. The fixture reports setup allocations, time per update, snapshot time, and snapshot allocations separately.
 
-For [#99](https://github.com/SEARATS/Sounding/issues/99) retail verification, compare the previous and candidate packages at the same main menu on both rigs. Keep the panel closed. In each mode, open eight levels, close seven, freeze, and let Tail truncate the root. Record any earlier hitch trigger separately. Compare the frozen totals with independent calculations from the retained frames, markers, and memory samples when the full recording fits. Manual controls and review follow in [#101](https://github.com/SEARATS/Sounding/issues/101) and [#102](https://github.com/SEARATS/Sounding/issues/102).
+For [#99](https://github.com/SEARATS/sp-sounding/issues/99) retail verification, compare the previous and candidate packages at the same main menu on both rigs. Keep the panel closed. In each mode, open eight levels, close seven, freeze, and let Tail truncate the root. Record any earlier hitch trigger separately. Compare the frozen totals with independent calculations from the retained frames, markers, and memory samples when the full recording fits. Manual controls and review follow in [#101](https://github.com/SEARATS/sp-sounding/issues/101) and [#102](https://github.com/SEARATS/sp-sounding/issues/102).
 
 ## Verify saved phases
 
@@ -258,7 +258,7 @@ On both rigs, use the [file protocol](guides/integrators.md#controlled-command-v
 
 [RetailScenario](../src/Sounding/RetailScenario.cs) reads loaded Unity scenes and the existing `SceneCreator` on the [qualified scripts build](../src/Sounding/MissionClock.cs). It checks once at arm and then at most once per 250 ms of unscaled game time while sampling. A stalled game loop or a short-lived scene can hide a transition. Setting `[Recording]` → `DetectScenario = false` disables both checks. Missing signals never block the capture. A later title can refine a known scenario without counting another transition.
 
-With Sea Power 0.9.3-261116 on Windows and Ubuntu with Proton, both Intro briefings matched the detected titles. Each recording went from Main menu through Loading, the first mission, Main menu, Loading, and the second mission. The menu includes scenario selection. A loaded Mission scene with a creator still initializing reports Loading. When `IsLoadingDone` becomes true, the localized `CurrentMissionName` can appear before the loading screen clears. Titles are not unique scenario identifiers. The editor scene, campaign scenes, and linear campaign flag supply additional context when available. The Intro scenarios exercise standalone missions. Editor and campaign identification still need [separate retail checks](https://github.com/SEARATS/Sounding/issues/101). An unrecognized scripts build, a missing creator, or incomplete initialization can leave the context unknown. The last confirmed context survives a temporary failure. Check [detection and fallback](design/storage.md#115--automatic-scenario-detection-and-fallback) before extending these signals.
+With Sea Power 0.9.3-261116 on Windows and Ubuntu with Proton, both Intro briefings matched the detected titles. Each recording went from Main menu through Loading, the first mission, Main menu, Loading, and the second mission. The menu includes scenario selection. A loaded Mission scene with a creator still initializing reports Loading. When `IsLoadingDone` becomes true, the localized `CurrentMissionName` can appear before the loading screen clears. Titles are not unique scenario identifiers. The editor scene, campaign scenes, and linear campaign flag supply additional context when available. The Intro scenarios exercise standalone missions. Editor and campaign identification still need [separate retail checks](https://github.com/SEARATS/sp-sounding/issues/101). An unrecognized scripts build, a missing creator, or incomplete initialization can leave the context unknown. The last confirmed context survives a temporary failure. Check [detection and fallback](design/storage.md#115--automatic-scenario-detection-and-fallback) before extending these signals.
 
 ## Check replay and recovery
 
@@ -276,7 +276,7 @@ dotnet run --project tests/Sounding.Tests -c Release -- --housekeeping
 
 ## Check session and capture identities
 
-Run the [#91](https://github.com/SEARATS/Sounding/issues/91) fixture without the game from the repository root.
+Run the [#91](https://github.com/SEARATS/sp-sounding/issues/91) fixture without the game from the repository root.
 
 ```powershell
 dotnet run --project tests/Sounding.Tests -c Release -- --identity
@@ -292,9 +292,9 @@ The first arm uses the active BepInEx root. Under `Sounding/`, each allocator ta
 
 Edit `Version` in [Directory.Build.props](../Directory.Build.props) for each development candidate. [Directory.Build.targets](../Directory.Build.targets) generates the compile-time constant for BepInEx and capture manifests from that same value. Build the offline fixtures from the candidate revision. They compare the package and exported version with their own assembly version, including the fourth component. Keep Milestone 1 evidence tied to `0.1.0`.
 
-Use `0.<milestone>.<task>.<build>`. The task sequence starts at 1 in each milestone. Assign the next unused number when adding a task, and start its build at 1. Routine compilation consumes no number. Record the task, issue, revision, version, and DLL SHA-256 with the verification results. Retest the exact same bytes on the other rig with the same number. For example, [#90](https://github.com/SEARATS/Sounding/issues/90) begins at `0.2.1.1`, a corrected candidate uses `0.2.1.2`, and [#91](https://github.com/SEARATS/Sounding/issues/91) starts at `0.2.2.1`. Compare components numerically, so build 10 follows build 9. Use the [version rules](design/recording-tasks.md#118--product-versions-and-stable-releases) for the coordinated transition to `1.0.0` and tag `v1.0.0`.
+Use `0.<milestone>.<task>.<build>`. The task sequence starts at 1 in each milestone. Assign the next unused number when adding a task, and start its build at 1. Routine compilation consumes no number. Record the task, issue, revision, version, and DLL SHA-256 with the verification results. Retest the exact same bytes on the other rig with the same number. For example, [#90](https://github.com/SEARATS/sp-sounding/issues/90) begins at `0.2.1.1`, a corrected candidate uses `0.2.1.2`, and [#91](https://github.com/SEARATS/sp-sounding/issues/91) starts at `0.2.2.1`. Compare components numerically, so build 10 follows build 9. Use the [version rules](design/recording-tasks.md#118--product-versions-and-stable-releases) for the coordinated transition to `1.0.0` and tag `v1.0.0`.
 
-For [#113](https://github.com/SEARATS/Sounding/issues/113), stage [the complete mod](design/client-tasks.md#152--combined-sounding-distribution) once in `dist/Sounding/`. The fixture compares exact relative paths and inspects the Windows PE and Linux ELF headers without running the tools. The separate [client build](guides/integrators.md#read-a-session-from-net) supplies the reusable DLL and XML documentation.
+For [#113](https://github.com/SEARATS/sp-sounding/issues/113), stage [the complete mod](design/client-tasks.md#152--combined-sounding-distribution) once in `dist/Sounding/`. The fixture compares exact relative paths and inspects the Windows PE and Linux ELF headers without running the tools. The separate [client build](guides/integrators.md#read-a-session-from-net) supplies the reusable DLL and XML documentation.
 
 | Relative path | Check |
 |---|---|
@@ -314,7 +314,7 @@ From the repository root, run this with the .NET SDK alone. It also runs as part
 dotnet run --project tests/Sounding.Tests -c Release -- --timeline
 ```
 
-The fake clock starts at tick 42,000,000 and advances at 3,000,000 ticks per second. The fixture replays an arm, an observation at a segment boundary, a cancellation, and a second arm. Expect `[0, 1250000, 1303000, 1303000, 4000000]` in whole microseconds from the original session origin. The equal values identify the observation and the next segment’s start at the same tick. The fixture also checks the UTC anchor, fresh identities, long-session conversion, and zero additional clock reads across 10,000 idle updates. File publication and reopening belong to phase 1.4. [Task 1.2a](https://github.com/SEARATS/Sounding/issues/8)
+The fake clock starts at tick 42,000,000 and advances at 3,000,000 ticks per second. The fixture replays an arm, an observation at a segment boundary, a cancellation, and a second arm. Expect `[0, 1250000, 1303000, 1303000, 4000000]` in whole microseconds from the original session origin. The equal values identify the observation and the next segment’s start at the same tick. The fixture also checks the UTC anchor, fresh identities, long-session conversion, and zero additional clock reads across 10,000 idle updates. File publication and reopening belong to phase 1.4. [Task 1.2a](https://github.com/SEARATS/sp-sounding/issues/8)
 
 ## Replay bounded history
 
@@ -324,7 +324,7 @@ Run the retention fixture with the SDK alone. The full package check includes th
 dotnet run --project tests/Sounding.Tests -c Release -- --history
 ```
 
-The long run supplies 290,520 frames and 7,264 one-second memory observations spanning 122 minute buckets. Expect 4,096 frames, 7,200 samples, and 120 buckets retained in chronological order, with zero managed bytes allocated on the recording thread during ingestion. Separate hitch runs exercise the inclusive 50 ms threshold, the ten-second lookback, and the two-second deadline. One fills the raw ring before the trigger and expects five rolling overwrites, short prehistory, and 40 dropped tail frames. Another retains a complete lookback after earlier overwrites. The segment fixture checks missing and measured-zero memory, discontinuities, and re-arm. [Task 1.2b](https://github.com/SEARATS/Sounding/issues/9) · [Retention fixture](../tests/Sounding.Tests/CaptureHistoryFixture.cs)
+The long run supplies 290,520 frames and 7,264 one-second memory observations spanning 122 minute buckets. Expect 4,096 frames, 7,200 samples, and 120 buckets retained in chronological order, with zero managed bytes allocated on the recording thread during ingestion. Separate hitch runs exercise the inclusive 50 ms threshold, the ten-second lookback, and the two-second deadline. One fills the raw ring before the trigger and expects five rolling overwrites, short prehistory, and 40 dropped tail frames. Another retains a complete lookback after earlier overwrites. The segment fixture checks missing and measured-zero memory, discontinuities, and re-arm. [Task 1.2b](https://github.com/SEARATS/sp-sounding/issues/9) · [Retention fixture](../tests/Sounding.Tests/CaptureHistoryFixture.cs)
 
 ## Replay capture controls
 
@@ -334,13 +334,13 @@ From the repository root, run the offline controller fixture with the .NET SDK. 
 dotnet run --project tests/Sounding.Tests -c Release -- --capture-lifecycle
 ```
 
-The manual freeze run requests a tail at tick 100 on a 1 kHz clock. Expect 105 completed frames and three memory reads through tick 2,100, then zero additional samples over 10,000 frozen updates. The fixture also drives freeze-on-hitch, a silent heartbeat, immediate stop in Armed and Tail, cancel, and rollback after partial setup. It counts one live registration after re-arm and checks a delayed callback from the old arm. While a simulated writer holds the frozen data, Finish and Discard must be rejected. Returning the reference permits retry or Discard. Finish also requires successful publication. [Task 1.2c](https://github.com/SEARATS/Sounding/issues/10) · [Controller fixture](../tests/Sounding.Tests/CaptureLifecycleFixture.cs)
+The manual freeze run requests a tail at tick 100 on a 1 kHz clock. Expect 105 completed frames and three memory reads through tick 2,100, then zero additional samples over 10,000 frozen updates. The fixture also drives freeze-on-hitch, a silent heartbeat, immediate stop in Armed and Tail, cancel, and rollback after partial setup. It counts one live registration after re-arm and checks a delayed callback from the old arm. While a simulated writer holds the frozen data, Finish and Discard must be rejected. Returning the reference permits retry or Discard. Finish also requires successful publication. [Task 1.2c](https://github.com/SEARATS/sp-sounding/issues/10) · [Controller fixture](../tests/Sounding.Tests/CaptureLifecycleFixture.cs)
 
 To reproduce the failed-detachment regression, use the same controller fixture. It keeps the provider callback registered across repeated cleanup errors and forces collection. Stop and an elapsed tail must retain all three histories for retry. Cancel, failed setup, and unload must release abandoned histories and leave the stale callback inert, including when unload happens inside Stop cleanup.
 
 ## Check the frame heartbeat and controls
 
-Run `dotnet run --project tests/Sounding.Tests -c Release -- --heartbeat`. The offline fixture brackets Update with known work, replaces the loop, and expects a single gap with no frame across the switch. Expect 10,000 complete intervals after warmup with no managed allocations, repeated loop searches, or duplicate samples. [Task 1.3a](https://github.com/SEARATS/Sounding/issues/12) · [Fixture](../tests/Sounding.Tests/FrameBoundaryFixture.cs)
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --heartbeat`. The offline fixture brackets Update with known work, replaces the loop, and expects a single gap with no frame across the switch. Expect 10,000 complete intervals after warmup with no managed allocations, repeated loop searches, or duplicate samples. [Task 1.3a](https://github.com/SEARATS/sp-sounding/issues/12) · [Fixture](../tests/Sounding.Tests/FrameBoundaryFixture.cs)
 
 With the game focused and Keel’s report closed, hold Ctrl+Shift and press one key at a time. Release it before the next command.
 
@@ -360,7 +360,7 @@ On a retail rig, bracket Sounding’s Update with work in a peer mod. Check one 
 
 ## Check the mission clock
 
-Run `dotnet run --project tests/Sounding.Tests -c Release -- --mission`. The fake clock first pauses, then records 1×, then advances 80 mission milliseconds in 20 real milliseconds at requested 5×. Expect achieved 4×. A reset starts a new segment. A failed read leaves a missing rate and working bookmarks. A prefix of the recognized hash must leave the adapter disabled. [Task 1.3b](https://github.com/SEARATS/Sounding/issues/13) · [Fixture](../tests/Sounding.Tests/MissionFixture.cs)
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --mission`. The fake clock first pauses, then records 1×, then advances 80 mission milliseconds in 20 real milliseconds at requested 5×. Expect achieved 4×. A reset starts a new segment. A failed read leaves a missing rate and working bookmarks. A prefix of the recognized hash must leave the adapter disabled. [Task 1.3b](https://github.com/SEARATS/sp-sounding/issues/13) · [Fixture](../tests/Sounding.Tests/MissionFixture.cs)
 
 The fixture also fails a read after 100 mission seconds. Recovery at 1 second must mark one `ClockReset`, start segment 2, and omit the interval across the reset. Recovery at 100.04 seconds must keep segment 1. Both cases retain the `ReadFailed` frame and resume at 1× after the next complete interval. The fixture exports each recording, releases it with Finish, and checks the markers, intervals, rate, and selection after reopen. A scene change clears the previous mission’s time even if the first read in the new scene fails.
 
@@ -372,7 +372,7 @@ For the [unload regression](verification/planned-tests.md#open-cases-and-evidenc
 
 ## Check counter availability
 
-Run `dotnet run --project tests/Sounding.Tests -c Release -- --counters`. The fixture expects 10,203 intervals, 103 memory samples, and a separate bounded GPU series. A draw-call read, a graphics memory read, and a process read each fail after a valid reading. The failed readers stop, healthy readings continue, a zero batch count remains zero, and a zero GPU duration reports a sentinel. [Task 1.3c](https://github.com/SEARATS/Sounding/issues/14) · [Counter fixture](../tests/Sounding.Tests/CounterFixture.cs)
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --counters`. The fixture expects 10,203 intervals, 103 memory samples, and a separate bounded GPU series. A draw-call read, a graphics memory read, and a process read each fail after a valid reading. The failed readers stop, healthy readings continue, a zero batch count remains zero, and a zero GPU duration reports a sentinel. [Task 1.3c](https://github.com/SEARATS/sp-sounding/issues/14) · [Counter fixture](../tests/Sounding.Tests/CounterFixture.cs)
 
 The same command runs the production recorder reader against simulated Unity handles. Deliver two distinct counts, then 10,000 updates with gaps, equal values, and floating-point nanosecond timings. Verify that a second read before the next sample is empty, the next frame supplies fresh data, and the measured loop allocates zero managed bytes. A recorder that stops after its first read fails this test. [Recorder fixture](../tests/Sounding.Tests/RecorderFixture.cs)
 
@@ -393,17 +393,17 @@ At the main menu, the fallback heartbeat sometimes ran before Unity supplied fre
 
 To check a gap, use a separate test mod to count samples in independent, larger recorders without clearing them. Compare their counts with Sounding’s recorder counts just before each read. In all four gaps observed with this diagnostic, the rendering counts stayed flat through `LateUpdate`. Each independent recorder then received two samples before the next read. Sounding retains only the latest sample per rendering counter. Keep the gap visible. A later value cannot reliably be assigned to the earlier interval.
 
-These observations apply to the tested configurations. Repeat the checks when the player, graphics API, or compatibility layer changes. [Task 1.3c](https://github.com/SEARATS/Sounding/issues/14)
+These observations apply to the tested configurations. Repeat the checks when the player, graphics API, or compatibility layer changes. [Task 1.3c](https://github.com/SEARATS/sp-sounding/issues/14)
 
 ## Reduce a recording
 
-Run `dotnet run --project tests/Sounding.Tests -c Release -- --statistics`. With a 3,000 Hz clock, expect 102 valid intervals, a median of 51 ticks, p95 of 97, p99 of 150, a maximum of 151, 52 intervals above the 60 FPS budget, and two hitches. The same assertions run before and after Stop. Three memory checkpoints include a zero and a missing reading. The fixture also wraps the frame ring and checks that an empty window has no FPS or percentiles. [Task 1.4a](https://github.com/SEARATS/Sounding/issues/16) · [Fixture](../tests/Sounding.Tests/StatisticsFixture.cs)
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --statistics`. With a 3,000 Hz clock, expect 102 valid intervals, a median of 51 ticks, p95 of 97, p99 of 150, a maximum of 151, 52 intervals above the 60 FPS budget, and two hitches. The same assertions run before and after Stop. Three memory checkpoints include a zero and a missing reading. The fixture also wraps the frame ring and checks that an empty window has no FPS or percentiles. [Task 1.4a](https://github.com/SEARATS/sp-sounding/issues/16) · [Fixture](../tests/Sounding.Tests/StatisticsFixture.cs)
 
 The [reducer](../src/Sounding/CaptureReducer.cs) uses positive-duration retained intervals only. A window selects frames ending after its lower bound and through its upper bound. It can select one segment or combine retained intervals without adding gaps. Nearest ranks use original ticks. Above budget is strictly greater than the selected frame budget. A hitch includes exactly 50 ms. Memory ranges use available managed heap readings, while the first and last checkpoints retain all their fields and missing reasons.
 
 ## Publish a baseline capture
 
-Run `dotnet run --project tests/Sounding.Tests -c Release -- --writer`. This offline test drives the [background writer](../src/Sounding/CaptureWriter.cs) through the recording controller. For the explicit directory option, expect nine streams closed before one rename. The fixture checks a French decimal culture, Unicode, quotes, four spreadsheet formula prefixes, and rejection of paths, account names, and control characters in labels. [Task 1.4b](https://github.com/SEARATS/Sounding/issues/17) · [Writer fixture](../tests/Sounding.Tests/WriterFixture.cs)
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --writer`. This offline test drives the [background writer](../src/Sounding/CaptureWriter.cs) through the recording controller. For the explicit directory option, expect nine streams closed before one rename. The fixture checks a French decimal culture, Unicode, quotes, four spreadsheet formula prefixes, and rejection of paths, account names, and control characters in labels. [Task 1.4b](https://github.com/SEARATS/sp-sounding/issues/17) · [Writer fixture](../tests/Sounding.Tests/WriterFixture.cs)
 
 The fixture rejects and throws during queue submission, cancels before the worker starts, and cancels a wait while the worker still owns the data. It injects errors after a short write, at flush, and at close. During one failure it also locks the staging file on Windows or injects the cleanup error on Unix. Both errors must survive. Every failed attempt leaves the same frozen recording available to retry.
 
@@ -447,7 +447,7 @@ Use disposable copies for damage checks. A missing checksum list, incomplete inv
 
 On each rig, record continuously beyond 4,096 frames with a Unicode bookmark and two 30-second checkpoints. Freeze, repeat the [failed export and explicit retry](#check-recording-recovery), and verify both the retained details and the end time beyond the last checkpoint. Repeat with a short recording and checkpoints off. Measure writes across all paths, inspect diagnostics, and check teardown. Use [the standalone CLI](#build-and-test-the-standalone-cli) to compare `status` and `status --live`. Follow the [recording workflows](guides/integrators.md#bracket-a-workload-yourself) with the same controller.
 
-[Task 2.2d](https://github.com/SEARATS/Sounding/issues/96) · [Format and coverage](../tests/Sounding.Tests/FinalFormatFixture.cs) · [Integrity](../tests/Sounding.Tests/FinalIntegrityFixture.cs) · [Capabilities](../tests/Sounding.Tests/FinalCapabilitiesFixture.cs)
+[Task 2.2d](https://github.com/SEARATS/sp-sounding/issues/96) · [Format and coverage](../tests/Sounding.Tests/FinalFormatFixture.cs) · [Integrity](../tests/Sounding.Tests/FinalIntegrityFixture.cs) · [Capabilities](../tests/Sounding.Tests/FinalCapabilitiesFixture.cs)
 
 ## Check compressed recordings
 
@@ -472,7 +472,7 @@ Listing compares manifest identities and checksum inventories. It leaves measure
 
 On both rigs, block the ZIP destination after two checkpoints and Freeze. Try Export, verify the blocking file, and remove it. Change the stored preference to `Uncompressed` and reload it through the test helper. Replay the failed request and then send a fresh one. Expect the original failure on replay and one ZIP on retry. Stop a second recording and verify a plain directory. Check the saved preference, reopen both publications, compare the extracted checksums, and check the [write budget](design/cli.md#31--exported-capability-reports-and-v1-io-acceptance).
 
-[Task 2.2e](https://github.com/SEARATS/Sounding/issues/97) · [Writer](../tests/Sounding.Tests/ZipWriterFixture.cs) · [Reader](../tests/Sounding.Tests/ZipReaderFixture.cs) · [Mixed libraries](../tests/Sounding.Tests/RecordingLibraryFixture.cs)
+[Task 2.2e](https://github.com/SEARATS/sp-sounding/issues/97) · [Writer](../tests/Sounding.Tests/ZipWriterFixture.cs) · [Reader](../tests/Sounding.Tests/ZipReaderFixture.cs) · [Mixed libraries](../tests/Sounding.Tests/RecordingLibraryFixture.cs)
 
 ## Reopen a capture offline
 
@@ -488,7 +488,7 @@ dotnet $tests --open $example
 
 Expect two frames, one hitch, four markers, two memory samples, and two independent GPU observations. The selected frame is number 2 in segment 2 with `update_fallback`. Its half-open interval is [1010343, 1060343) microseconds. The median is 103,333 ticks, and p95 and p99 are both 500,001 ticks at 10 MHz. Open the ZIP or the directory containing `manifest.json`. Keep the entire recording name when copying between machines. The standalone sample uses a timestamped name starting at `19700101T000000.000010Z`. That prefix must agree with the recorded start and capture ID. The reader also accepts legacy ID-only folders.
 
-The [reopen fixture](../tests/Sounding.Tests/ReopenFixture.cs) checks the UTC prefix, ID-only folders, empty and wrapped captures, a later minor schema with additive fields, a future major, truncated data, missing reasons, name conflicts, and retries. On Windows it temporarily denies subdirectory creation in a new fixture directory and holds an exclusive file handle to exercise a sharing violation. Separate disposable writers exit immediately before and after rename. Only the second capture should be discoverable and readable. A conflicting export must leave the original files intact. [Task 1.4c](https://github.com/SEARATS/Sounding/issues/18)
+The [reopen fixture](../tests/Sounding.Tests/ReopenFixture.cs) checks the UTC prefix, ID-only folders, empty and wrapped captures, a later minor schema with additive fields, a future major, truncated data, missing reasons, name conflicts, and retries. On Windows it temporarily denies subdirectory creation in a new fixture directory and holds an exclusive file handle to exercise a sharing violation. Separate disposable writers exit immediately before and after rename. Only the second capture should be discoverable and readable. A conflicting export must leave the original files intact. [Task 1.4c](https://github.com/SEARATS/sp-sounding/issues/18)
 
 ### Test actual space exhaustion
 
@@ -507,14 +507,14 @@ Expect error 28, no published directory from the failed attempt, and 4,096 retai
 
 ## Qualify the retail baseline
 
-For [1.5c](https://github.com/SEARATS/Sounding/issues/22), use the same staged package and [record each rig’s configuration](#smoke-test-one-package-on-both-rigs). Keep the functional run separate from the [paired pacing runs](#test-for-performance-regressions).
+For [1.5c](https://github.com/SEARATS/sp-sounding/issues/22), use the same staged package and [record each rig’s configuration](#smoke-test-one-package-on-both-rigs). Keep the functional run separate from the [paired pacing runs](#test-for-performance-regressions).
 
 1. Warm Intro 01 Red Sea Breakout. Start a recording, mark pause, 1×, and 2×, and compare the speed control with [mission readings](#check-the-mission-clock). Preserve any automatic cutoff and record the next observation in a new capture if needed.
 2. Stop, select **Slowest**, and record the ID, segment, frame number, interval, markers, and displayed statistics. Export, return to the menu, and [reopen the folder](#reopen-a-capture-offline) on the same rig. Check the UTC recording start, selection, and values against the frozen capture.
-3. Repeat with one optional provider failing after valid observations. Check that the affected cells retain a missing reason, valid frames continue, and a new segment clears the old graph history. Compare one-second FPS and five-second medians and peaks with the [original observations](#check-the-in-game-views). Check the [GPU clock warning](#check-gpu-clock-precision) on affected configurations. Keep the initial bottleneck placeholder. [4.2d](https://github.com/SEARATS/Sounding/issues/87) owns classification and expiry tests.
+3. Repeat with one optional provider failing after valid observations. Check that the affected cells retain a missing reason, valid frames continue, and a new segment clears the old graph history. Compare one-second FPS and five-second medians and peaks with the [original observations](#check-the-in-game-views). Check the [GPU clock warning](#check-gpu-clock-precision) on affected configurations. Keep the initial bottleneck placeholder. [4.2d](https://github.com/SEARATS/sp-sounding/issues/87) owns classification and expiry tests.
 4. For pacing, record the external logger’s observation point and cadence. Verify a known timing pattern outside the measured intervals and compare frame counts and elapsed time over marked windows. Compare individual frames only with a proven clock mapping and frame correspondence. Keep the same cap and indicator policy across comparable runs. Changing the overlay’s budget line does not change the game’s cap.
 
-A hitch of at least 50 ms starts a two-second tail. Verify that both ends of each global recording interval are **Armed** or **Tail** on the same capture. Report any interrupted interval separately. Exclude time spent frozen, exporting, or re-arming. Short, repeated windows within a process contribute to one run. They cannot establish the sustained overhead budgets in [4.3a](https://github.com/SEARATS/Sounding/issues/63).
+A hitch of at least 50 ms starts a two-second tail. Verify that both ends of each global recording interval are **Armed** or **Tail** on the same capture. Report any interrupted interval separately. Exclude time spent frozen, exporting, or re-arming. Short, repeated windows within a process contribute to one run. They cannot establish the sustained overhead budgets in [4.3a](https://github.com/SEARATS/sp-sounding/issues/63).
 
 ## Check GPU clock precision
 
@@ -528,7 +528,7 @@ In Intro 01 on the Ubuntu rig, the exported series contained one 137,438,953,472
 
 ## Check manual investigation controls
 
-For [#101](https://github.com/SEARATS/Sounding/issues/101), run the following with the same package and test binaries. Check the [field and shortcut reference](guides/user-guide.md#name-a-recording-and-mark-phases) and [acceptance cases](design/investigation-tasks.md#139--task-221d--tabbed-navigation-and-investigation-controls).
+For [#101](https://github.com/SEARATS/sp-sounding/issues/101), run the following with the same package and test binaries. Check the [field and shortcut reference](guides/user-guide.md#name-a-recording-and-mark-phases) and [acceptance cases](design/investigation-tasks.md#139--task-221d--tabbed-navigation-and-investigation-controls).
 
 ```powershell
 dotnet $tests --investigation
@@ -586,7 +586,7 @@ Press **Ctrl+Shift+F9** to toggle the [panel](../src/Sounding/Views/Panel.xaml).
 2. In a mission, choose **Arm**. Look for the recording indicator. Hide the panel and reopen it. Check that frame numbers advance on the same recording. **Mark** inserts a marker. **Freeze** starts a two-second tail, and **Stop now** goes directly to review. **Cancel recording** asks for confirmation before releasing the live recording.
 3. Select **Slowest**, **Previous**, **Next**, or **Latest**. Check the aligned columns for frame number, segment, timing, workload, mission, most recent memory sample, and marker. The top section follows the latest intervals even when you select an earlier frame. Check the detected context or enter a short scenario description and choose **Export**. The [published folder](#reopen-a-capture-offline) must reopen with the frame selected at export.
 4. For the [lifetime check](verification/planned-tests.md#open-cases-and-evidence), hold the writer in a separate test harness. Hide and reopen review during Writing. Verify the selection and the disabled release controls. Let the writer return. Check the selection again, choose **Finish**, and arm a new capture. Keep the previous window and handlers reachable while checking weak references to all five histories.
-5. Look for the overlay and recording indicator along the right edge below the time controls. Use **Move displays** to drag their headers, then **Lock displays** for play. **Reset Sounding layout** should restore Sounding-owned positions, including hidden ones. Use the UI mod’s own layout controls for views it manages. The previous preview’s exact default coordinates move to the new positions. Other saved coordinates remain in effect. Click a header without moving, then drag it and close both the panel and overlay. Reopen them to check that the last drop position survived. Hide the overlay, reset, and show it again. With the native UI at 1920 × 1080, both compact displays should end 18 UI units from the right edge. Placement, input, and compatibility with other UI mods are tracked in [task #21](https://github.com/SEARATS/Sounding/issues/21).
+5. Look for the overlay and recording indicator along the right edge below the time controls. Use **Move displays** to drag their headers, then **Lock displays** for play. **Reset Sounding layout** should restore Sounding-owned positions, including hidden ones. Use the UI mod’s own layout controls for views it manages. The previous preview’s exact default coordinates move to the new positions. Other saved coordinates remain in effect. Click a header without moving, then drag it and close both the panel and overlay. Reopen them to check that the last drop position survived. Hide the overlay, reset, and show it again. With the native UI at 1920 × 1080, both compact displays should end 18 UI units from the right edge. Placement, input, and compatibility with other UI mods are tracked in [task #21](https://github.com/SEARATS/sp-sounding/issues/21).
 
 **Finish** releases a successfully published frozen recording. An unsuccessful export leaves the recording available for retry. **Discard** always asks before release. From a closed panel, press **Ctrl+Shift+D**, decline, and verify the same capture. Compare the panel button’s prompt and confirm. Reopen any saved export and compare its bytes. During recording, try **Cancel recording**, decline, and confirm a fresh prompt. Neither Freeze nor Cancel has a default shortcut.
 
@@ -596,7 +596,7 @@ On Windows 11 and Ubuntu 26.04.1 with GE-Proton11-16, the recording indicator st
 
 ### Check window close, transfer, and recovery
 
-[Task 1.5b](https://github.com/SEARATS/Sounding/issues/21) covers the panel, overlay, and recording indicator. Repeat these checks for every independent view in [phase 4.3](implementation-plan.md#43--qualify-overhead-accuracy-and-every-v1-view). See the [test register](verification/planned-tests.md#open-cases-and-evidence) for coverage and follow-up checks.
+[Task 1.5b](https://github.com/SEARATS/sp-sounding/issues/21) covers the panel, overlay, and recording indicator. Repeat these checks for every independent view in [phase 4.3](implementation-plan.md#43--qualify-overhead-accuracy-and-every-v1-view). See the [test register](verification/planned-tests.md#open-cases-and-evidence) for coverage and follow-up checks.
 
 Before a retail run, record the DLL and game scripts hashes, game and loader versions, UI mod versions and settings, desktop session, renderer, GPU and driver, VM sharing, and Proton build. Record the primary display, both work areas in desktop coordinates, scaling, and the game’s resolution and UI scale. Compare an ordinary game window with and without Sounding on that configuration.
 
@@ -626,7 +626,7 @@ Keep logs, screen captures of both outputs, and the exact run plan under `artifa
 
 ### Tested window configurations
 
-The [1.5b checks](https://github.com/SEARATS/Sounding/issues/21) used Sea Power 0.9.3-261116, Keel 0.9.0, and Intro 01 Red Sea Breakout on Windows 11 Pro 26300 and Ubuntu 26.04.1 with GE-Proton11-16. Each guest ran at 100% UI scale with the native interface, Alternative Game Interface 2.10.0 alone, and Pop-Out Windows 2.1.0 alone. Both mods ran together at 110%. The game resolution changed from 1920 × 1080 to 1600 × 900 and back. Both guests also ran a control with the two UI mods and no profiler.
+The [1.5b checks](https://github.com/SEARATS/sp-sounding/issues/21) used Sea Power 0.9.3-261116, Keel 0.9.0, and Intro 01 Red Sea Breakout on Windows 11 Pro 26300 and Ubuntu 26.04.1 with GE-Proton11-16. Each guest ran at 100% UI scale with the native interface, Alternative Game Interface 2.10.0 alone, and Pop-Out Windows 2.1.0 alone. Both mods ran together at 110%. The game resolution changed from 1920 × 1080 to 1600 × 900 and back. Both guests also ran a control with the two UI mods and no profiler.
 
 | Check | Observed result |
 |---|---|
@@ -638,7 +638,7 @@ The [1.5b checks](https://github.com/SEARATS/Sounding/issues/21) used Sea Power 
 
 ## Check the capture view model
 
-Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offline fixture](../tests/Sounding.Tests/CaptureViewsFixture.cs) drives the [shared view model](../src/Sounding/CaptureViews.cs) with a fake clock. It checks the content shared by the overlay, recording indicator, and review panel for [task 1.5a](https://github.com/SEARATS/Sounding/issues/20).
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offline fixture](../tests/Sounding.Tests/CaptureViewsFixture.cs) drives the [shared view model](../src/Sounding/CaptureViews.cs) with a fake clock. It checks the content shared by the overlay, recording indicator, and review panel for [task 1.5a](https://github.com/SEARATS/sp-sounding/issues/20).
 
 - Expect four shared updates in the first second. A 60 ms hitch between updates must survive in the same graph column as a later fast frame. The first 250 ms contain 20 valid intervals, giving 80 FPS.
 - Hide both views during the tail. Sampling and the recording indicator must continue. Switching to fallback clears the old trace. A new 20 ms interval gives 50 FPS. After Stop, advancing the wall clock leaves the retained display fixed at the cutoff.
@@ -655,9 +655,9 @@ Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offl
 
 **Historical M1 fallback only.** To reproduce the original `0.1.0` check, use a compatible older loader without `GetUiState` in a test rig and back up the installed loader first. Wait for the main menu, close any open report, and press **Ctrl+Shift+F8**. Discovery should run on this first successful manual arm. Pressing the shortcut on a submenu before arming should be rejected.
 
-Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg` to choose a function key from `1` to `12`. The shortcut uses Ctrl+Shift with that key. Arming starts the [frame heartbeat](#check-the-frame-heartbeat-and-controls). The [panel shortcut](#check-the-in-game-views) uses a separate key. [Task 1.1b](https://github.com/SEARATS/Sounding/issues/5) · [Same-binary qualification in task 1.1c](https://github.com/SEARATS/Sounding/issues/6)
+Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg` to choose a function key from `1` to `12`. The shortcut uses Ctrl+Shift with that key. Arming starts the [frame heartbeat](#check-the-frame-heartbeat-and-controls). The [panel shortcut](#check-the-in-game-views) uses a separate key. [Task 1.1b](https://github.com/SEARATS/sp-sounding/issues/5) · [Same-binary qualification in task 1.1c](https://github.com/SEARATS/sp-sounding/issues/6)
 
-**Current startup ([#90](https://github.com/SEARATS/Sounding/issues/90)).** Install and enable Keel 0.9.0 or newer. If Sounding reports `Sounding inactive`, check Keel’s version, `GetUiState()`, and the public `StartupComplete` and `ReportOpen` flags. Correct the installation and restart. A missing loader can also prevent Sounding from running at all. Check Keel’s startup report and the BepInEx log in that case. The offline fixtures cover unsupported loaders, pending startup, a compatible later API, repeated teardown, and failure during capture. The offline reader requires no game installation. [Full acceptance](design/recording-tasks.md#120--versioning-requirements-for-the-keel-prerequisite)
+**Current startup ([#90](https://github.com/SEARATS/sp-sounding/issues/90)).** Install and enable Keel 0.9.0 or newer. If Sounding reports `Sounding inactive`, check Keel’s version, `GetUiState()`, and the public `StartupComplete` and `ReportOpen` flags. Correct the installation and restart. A missing loader can also prevent Sounding from running at all. Check Keel’s startup report and the BepInEx log in that case. The offline fixtures cover unsupported loaders, pending startup, a compatible later API, repeated teardown, and failure during capture. The offline reader requires no game installation. [Full acceptance](design/recording-tasks.md#120--versioning-requirements-for-the-keel-prerequisite)
 
 ## Smoke-test one package on both rigs
 
@@ -666,7 +666,7 @@ Change `[Controls] ArmFunctionKey` in `BepInEx/config/dev.sewerlabs.sounding.cfg
 3. At the main menu, confirm the fresh `BepInEx/Keel-report.txt` lists Sounding as a running BepInEx plugin. Press **Ctrl+Shift+K** and verify that the visible version and text report both show all four components from the package check. In `BepInEx/LogOutput.log`, expect `Sounding controls initialized` during startup and `Sounding startup discovery complete` after Keel’s `Started` line. Save the relevant report and log entries for each rig.
 4. Quit the game, confirm that the deployed DLL hash still matches the build, and restore any rig files or settings you replaced. Record the game build and scripts hash, Keel and BepInEx versions, host and guest OS, player architecture, and Proton version where applicable.
 
-This scenario qualifies loading and startup on the tested configurations. Later phases qualify the profiler features. [Task 1.1c](https://github.com/SEARATS/Sounding/issues/6) · [R.A.T.S. Test Rig guide](https://github.com/SEARATS/SeaPowerTestRig/blob/main/docs/agent-testing.md)
+This scenario qualifies loading and startup on the tested configurations. Later phases qualify the profiler features. [Task 1.1c](https://github.com/SEARATS/sp-sounding/issues/6) · [R.A.T.S. Test Rig guide](https://github.com/SEARATS/sp-testrig/blob/main/docs/agent-testing.md)
 
 ## Verify the planned recorder
 
