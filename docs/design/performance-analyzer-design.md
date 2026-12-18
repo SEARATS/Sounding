@@ -151,7 +151,7 @@ Release Unity omits `GC Allocated In Frame`. Unity 6's Boehm backend returns zer
 
 Warm the menu and mission once. Sample the same checkpoint after each load, close, and return, allowing the same settling time. Record natural collections, used and reserved heap, process memory, and any gauge for the suspected resource. Keep forced collections and snapshots in dedicated diagnostic runs. Repeated growth after equivalent work is a reason to inspect survivors.
 
-![Synthetic post-unload heap use over five cycles. Baseline rises from 160 to 163 MiB. Adding the test mod raises the ending value to 201 MiB.](pictures/performance-analyzer-memory.png)
+![Synthetic post-unload heap use over five cycles. Baseline rises from 160 to 163 MiB. Adding the test mod raises the ending value to 201 MiB.](https://raw.githubusercontent.com/SEARATS/sp-media/main/Sounding/docs/design/pictures/performance-analyzer-memory.png)
 
 *Illustrative data at ten seconds after each return. At cycle five the test run has grown 38 MiB more than the baseline. A panel subscription count or a reference path can distinguish retained panels from a cache filling up.*
 
