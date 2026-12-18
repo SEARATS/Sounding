@@ -112,3 +112,25 @@ Stop, cancellation, tail expiry, and component disable removed Sounding's hooks 
 | Sounding.dll | `739deb145f7a045be8bdbc51c62500df7cc786a8aec508ba431f619be7a1efed` |
 | CLI/Linux/sounding-cli | `fad5cc4d0c07885924423d54684840b7b2935cf2116da41eaa6748e39e53f41b` |
 | CLI/Windows/sounding-cli.exe | `a233aa194dfcd16a96d81ac2f27e63c9f03550f12627b16a7b916cbaee1dfc60` |
+
+## 3.2b · Per-thread invocation timing
+
+[#43](https://github.com/SEARATS/sp-sounding/issues/43) · [PR #194](https://github.com/SEARATS/sp-sounding/pull/194) · **0.3.5.2** · [Merge 7cd4707](https://github.com/SEARATS/sp-sounding/commit/7cd4707266d6a690ecd6e3c75b84e33b24d7c959)
+
+Tested [0ef4b56](https://github.com/SEARATS/sp-sounding/commit/0ef4b56ad923511100090fee26c93167ef063cc2) on `1cb108802a5d7ebad070d054cdeb9cff45f644e4`. The merge preserved tree `f0c2bf9fc8c9c0f4eddeb72478b89b7b25746481`. The first local **0.3.5.1** test (DLL SHA-256 `1c63d9646b020064a5167b4dd187992f380c4bbf87822c9dd0843ded91f9d710`) missed both workers' last millisecond in its expectations. Clearing simulated registrations before disposal masked the assertion. Moved cleanup after disposal, included [137,138) on both workers, and added heartbeat and grouped checks. Only the corrected build was packaged.
+
+SDK 10.0.402 built without warnings or errors. Six XML files parsed. The Windows recorder, client, and CLI logged 62, nine, and 12 passes. The native Ubuntu client and CLI on .NET 10.0.13 under WSL logged nine and 13. Windows denied the optional disposable symlink. The [offline timing fixture](../building.md#check-per-thread-timing) used simulated Harmony dispatch, production callbacks, and a 1 kHz clock. No retail run.
+
+- A measured parent around an unmeasured intermediary and measured child gave 8/5 and 3/3 ms inclusive/self. The same method kept direct ownership at revision 1 and shared ownership at revision 2. All 45 windows matched. Actual fixture heartbeats at 100, 104, and 108 split the parent into 4/2 and 4/3 ms and the child into 2/2 and 1/1 ms. Entries were two then zero, with no whole calls. Repeated disjoint slices retained 6 ms of work and two entries without duplication.
+- Recursion gave 10/7/3 ms inclusive and 1/4/3 ms self plus a 2 ms sibling. A missing middle call invalidated outer self and left a missing parent. Neither another lane nor a new generation repaired a missing relationship. Two exceptional exits preserved the thrown object, then a zero-tick call started a new root.
+- Main self was 8 ms. The workers contributed 3 + 5 and 4 + 4 ms. The trace had 14 entries and completions. A separate tick oracle with seed 4302 found zero differences across 5,000 three-lane traces, 527,442 invocations, and 39,360 contributing groups.
+
+The focused run retained 11,000 intervals and allocated zero managed bytes in 10,000 warmed callback pairs, matching 3.2a. Arming with capture setup and calibration allocated 17,693,056 bytes. Reduction of already materialized entries allocated 3,897,336 bytes (3,897,160 in the full suite). These are cumulative calling-thread allocations. No retained-heap, maximum-capacity, retail overhead, or pacing claim. [#44](https://github.com/SEARATS/sp-sounding/issues/44) owns saturation, loss, drain, and late exits. [#50](https://github.com/SEARATS/sp-sounding/issues/50) retains real-probe revision replay. Invocation persistence and caller analysis remain with [#185–#187](../design/later-milestones.md#167--method-and-caller-analysis).
+
+| Package file | SHA-256 |
+|---|---|
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+| Sounding.dll | `56edc9866503b1cfe31adc13cd866bc50112ee9d0775c35c1bff46470be4d733` |
+| CLI/Linux/sounding-cli | `f879d9246982c5c1a0d328bca8a1d48eef0ed4c680ac2e4fec1a35449d059972` |
+| CLI/Windows/sounding-cli.exe | `eb5a7e0f7184c3e5860692a692c8fc179497f06815cd47333c9d19497b0abf51` |

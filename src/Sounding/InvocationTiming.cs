@@ -15,16 +15,16 @@ namespace Sounding
     /// <summary>One observation. Sequence numbers and parent references are local to this capture and lane.</summary>
     internal readonly struct Invocation
     {
-        internal readonly (Guid Capture, long Generation, int Thread, int Lane, int Sequence) Id;
-        internal readonly int ParentSequence, Children;
+        internal readonly (Guid Capture, long Generation, int Thread, int Lane, long Sequence) Id;
+        internal readonly long ParentSequence, Children;
         internal readonly ProbeMethod Method;
         internal readonly long Start;
         internal readonly long? End;
-        internal readonly bool Threw, NearFloor;
+        internal readonly bool Threw, NearFloor, Truncated;
 
         /// <summary>Retains entry identity and the available exit evidence in absolute session ticks.</summary>
-        internal Invocation((Guid, long, int, int, int) id, int parent, ProbeMethod method,
-            long start, long? end, int children, bool threw, bool nearFloor)
+        internal Invocation((Guid, long, int, int, long) id, long parent, ProbeMethod method,
+            long start, long? end, long children, bool threw, bool nearFloor, bool truncated = false)
         {
             Id = id;
             ParentSequence = parent;
@@ -34,6 +34,7 @@ namespace Sounding
             Children = children;
             Threw = threw;
             NearFloor = nearFloor;
+            Truncated = truncated;
         }
     }
 

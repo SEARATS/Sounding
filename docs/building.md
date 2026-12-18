@@ -694,7 +694,17 @@ The fixture drives the production callbacks and heartbeat with a 1,000 Hz clock.
 
 Check all 45 subwindows, including empty ones. Repeated or overlapping slices count once. Removing a parent must leave an ancestry gap. Removing a child must make the parent's self duration unavailable. Expect recursive self times of 1, 4, and 3 ms plus a 2 ms sibling. Two exceptional exits preserve the original exception. A subsequent zero-tick call starts a new root. Require 8 ms on each of three simultaneous threads, with one main-thread entry and two entries per worker.
 
-Check the warmed callback allocation separately from arming and reducing the retained entries. These are in-memory results from simulated dispatch. [3.2c](https://github.com/SEARATS/sp-sounding/issues/44) owns capacity, truncation, and late exits. [3.4e](https://github.com/SEARATS/sp-sounding/issues/185) owns final invocation exports and compatibility.
+Check the warmed callback allocation separately from arming and reducing the retained entries. These are in-memory results from simulated dispatch. [3.4e](https://github.com/SEARATS/sp-sounding/issues/185) owns final invocation exports and compatibility.
+
+## Check detail limits and late exits
+
+The same `--probes` command runs the [3.2c fixture](../tests/Sounding.Tests/DetailFixture.cs). Fill all 262,144 slots from one lane. Recycle a parent while its child remains, then collide with a still-open call. Expect four overwrites, one rejected reservation, one suppressed descendant, and a valid next root. All retained inclusive durations should survive. The pinned parent's self time must be unavailable. Measure callback allocations and the full-pool reduction cost separately.
+
+Nest 66 calls and admit 32 workers after claiming the main lane. Expect 64 recorded levels, 32 occupied lanes, a depth drop, a suppressed descendant, and a thread drop. Check the next root and the missing self duration. During concurrent wrap, count every attempted call as retained, overwritten, or dropped, and reject torn reads.
+
+Keep two nested calls open through Stop. Save the frozen recording, release the inner call, and compare the records and freshly serialized final tables byte for byte. Finish, re-arm, and throw from the outer call while the reused lane holds a new root. Expect the original exception, two truncated old calls, and two complete new ones with 5 and 3 ms self. Pause a finalizer in the clock across re-arm. Separately hold a publication across Stop and require Closing until it returns.
+
+On each retail rig, use the same package and internal plan with non-inlined fixture methods. At the main menu, check Harmony detours, pool wrap, depth, thread exhaustion, both late exits, and cleanup. Keep peer registrations intact and verify the original thrown object at the worker. Record the platform, build, hashes, call and loss counts, and surviving samples for [#52](design/later-milestones.md#166--task-34c--io-qualification-at-maximum-instrumentation). This check does not measure maximum-instrumentation writes or frame pacing.
 
 ## Check Keel startup and teardown
 

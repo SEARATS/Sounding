@@ -5,7 +5,7 @@
 // Responsibilities
 //   Publish immutable method evidence on the main thread and keep one stack per executing thread.
 // Threading and performance
-//   Callbacks write only to their own preallocated lane. Entries and exits publish separately.
+//   Each thread owns its stack. A shared ring recycles only completed entries.
 //   A reader can see a missing exit without consuming partially written completion fields.
 
 using System;
@@ -38,21 +38,77 @@ namespace Sounding
 
     internal sealed class InvocationTrace
     {
-        private readonly InvocationLane[] lanes;
+        internal const int Capacity = 16 * 1024 * 1024 / 64;
+        internal const int MaxThreads = 32, MaxDepth = 64;
+        private const int DrainMilliseconds = 10;
+        private readonly Guid capture;
+        private readonly long generation;
+        private readonly Lane[] lanes;
+        private readonly Entry[] pool;
         private ProbeMethod[] methods;
-        private int missedThreads;
+        private long tickets, overwritten, threadDrops, depthDrops, poolDrops, suppressed, mismatches;
+        private int writers, pending, open;
+        private volatile bool stopping;
         internal readonly SessionClock Clock;
 
-        /// <summary>Prepares one capture's lanes. The calibration control needs only the calling thread.</summary>
-        internal InvocationTrace(CaptureSegment capture, SessionClock clock, IEnumerable<(Guid, int)> keys,
-            int threadCount = 32)
+        // Only completed slots may be recycled. A negative stamp reserves the slot,
+        // odd publishes the entry, and the next even stamp publishes the exit.
+        // A new ticket always changes the stamp, including on the same lane.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Size = 64)]
+        internal struct Entry
         {
+            internal long Stamp, Sequence, Parent, Start, End, Children;
+            internal ProbeMethod Method;
+            internal int Lane;
+            internal bool Threw, NearFloor;
+        }
+
+        internal struct Frame
+        {
+            internal long Sequence;
+            internal int Index;
+        }
+
+        private sealed class Lane
+        {
+            internal readonly Frame[] Stack = new Frame[MaxDepth];
+            internal int Depth, Skipped;
+            internal long Sequence;
+            internal Thread? Owner;
+
+            /// <summary>Claims a lane once. Thread objects distinguish recycled managed IDs.</summary>
+            internal bool Owns(Thread thread)
+            {
+                var current = Volatile.Read(ref Owner);
+                return current == thread || (current == null &&
+                    Interlocked.CompareExchange(ref Owner, thread, null) == null);
+            }
+        }
+
+        /// <summary>Preallocates one shared pool. The separate calibration needs only its own batch of calls.</summary>
+        internal InvocationTrace(CaptureSegment segment, SessionClock clock, IEnumerable<(Guid, int)> keys,
+            int calibrationCalls = 0)
+        {
+            capture = segment.CaptureId;
+            generation = segment.Generation;
             Clock = clock;
             methods = keys.Select(key => new ProbeMethod(key, null, null)).ToArray();
-            lanes = new InvocationLane[threadCount];
-            for (int i = 0; i < lanes.Length; i++)
-                lanes[i] = new InvocationLane(capture.CaptureId, capture.Generation, i);
+            lanes = new Lane[calibrationCalls == 0 ? MaxThreads : 1];
+            for (int i = 0; i < lanes.Length; i++) lanes[i] = new Lane();
+            pool = new Entry[calibrationCalls == 0 ? Capacity : calibrationCalls];
         }
+
+        internal int Used => (int)Math.Min(Interlocked.Read(ref tickets), pool.Length);
+        internal long Overwritten => Interlocked.Read(ref overwritten);
+        internal long ThreadDrops => Interlocked.Read(ref threadDrops);
+        internal long DepthDrops => Interlocked.Read(ref depthDrops);
+        internal long PoolDrops => Interlocked.Read(ref poolDrops);
+        internal long Suppressed => Interlocked.Read(ref suppressed);
+        internal long Mismatches => Interlocked.Read(ref mismatches);
+        internal bool Sealed => Volatile.Read(ref writers) == int.MinValue;
+        internal int Truncated => Sealed ? Volatile.Read(ref open) : 0;
+        internal bool Incomplete => Overwritten != 0 || ThreadDrops != 0 || DepthDrops != 0 ||
+            PoolDrops != 0 || Suppressed != 0 || Mismatches != 0 || Truncated != 0;
 
         /// <summary>Rebinds the entire plan in one publication, including definitions absent from this scan.</summary>
         internal void Publish(MethodCatalog catalog)
@@ -66,8 +122,36 @@ namespace Sounding
             Volatile.Write(ref methods, next);
         }
 
-        /// <summary>Samples the binding and clock together, then reserves a sequence on this thread only.</summary>
-        internal void Enter(int slot, ref ProbeCall call)
+        /// <summary>Acquires permission for one short publication, never for the instrumented body or clock.</summary>
+        internal bool TryBeginWrite()
+        {
+            int count = Volatile.Read(ref writers);
+            while (count >= 0)
+            {
+                int prior = Interlocked.CompareExchange(ref writers, count + 1, count);
+                if (prior == count) return true;
+                count = prior;
+            }
+            return false;
+        }
+
+        /// <summary>Releases the final write before the session can expose the sealed trace.</summary>
+        internal void EndWrite() => Interlocked.Decrement(ref writers);
+
+        /// <summary>Closes admission, allows a short drain, and atomically bars every later publication.</summary>
+        /// <param name="drain">Wait for exits only when keeping a recording.</param>
+        /// <remarks>Only the game thread calls this once. If a writer was preempted, cleanup checks
+        /// Sealed again on a later update. A game method that never returns cannot hold a write.</remarks>
+        internal void Close(bool drain)
+        {
+            stopping = true;
+            if (drain && Volatile.Read(ref pending) != 0)
+                SpinWait.SpinUntil(() => Volatile.Read(ref pending) == 0, DrainMilliseconds);
+            Interlocked.Add(ref writers, int.MinValue);
+        }
+
+        /// <summary>Samples the binding and clock before acquiring write access to this generation.</summary>
+        internal void Enter(ProbeCounts counts, ref ProbeCall call)
         {
             ProbeMethod[] current;
             do
@@ -76,112 +160,144 @@ namespace Sounding
                 call.Start = Clock.ReadTicks();
             } while (current != Volatile.Read(ref methods));
 
-            // Compare thread objects too. The runtime can recycle a managed ID after a thread ends.
-            var thread = Thread.CurrentThread;
-            foreach (var lane in lanes)
+            if (!TryBeginWrite()) return;
+            try
             {
-                if (!lane.Owns(thread)) continue;
-                call.Sequence = lane.Enter(current[slot], call.Start);
-                if (call.Sequence != 0) call.Lane = lane;
+                if (stopping) return;
+                Interlocked.Increment(ref pending);
+                call.Counts = counts;
+                var thread = Thread.CurrentThread;
+                for (int i = 0; i < lanes.Length; i++)
+                {
+                    if (!lanes[i].Owns(thread)) continue;
+                    call.Lane = i;
+                    Push(lanes[i], current[counts.Slot], ref call);
+                    return;
+                }
+                call.Lane = -1;
+                Interlocked.Increment(ref threadDrops);
+            }
+            finally { EndWrite(); }
+        }
+
+        /// <summary>Counts a missing direct child once and suppresses its subtree until that wrapper unwinds.</summary>
+        private void Push(Lane lane, ProbeMethod method, ref ProbeCall call)
+        {
+            if (lane.Skipped != 0)
+            {
+                lane.Skipped++;
+                Interlocked.Increment(ref suppressed);
                 return;
             }
-            Interlocked.Increment(ref missedThreads);
-        }
-
-        internal bool Incomplete => Volatile.Read(ref missedThreads) != 0 || lanes.Any(lane => lane.Incomplete);
-
-        /// <summary>Reads published entries in sequence order within each lane, without joining worker stacks.</summary>
-        internal IEnumerable<Invocation> Read() => lanes.SelectMany(lane => lane.Read());
-    }
-
-    internal sealed class InvocationLane
-    {
-        private readonly Guid capture;
-        private readonly long generation;
-        private readonly int index;
-        private Thread? owner;
-        private int threadId;
-        private int published, top, depth;
-        internal volatile bool Incomplete;
-
-        // Append only. The previous top is both the measured parent and the return link.
-        // Sequence zero denotes a known root. Slots are never recycled within this trace.
-        // Fixed staging for explicit runs, enough for the warmed 11,000-call control.
-        // Shared capacity, rolling retention, and truncation belong to 3.2c.
-        private readonly Entry[] entries = new Entry[12 * 1024];
-        private struct Entry
-        {
-            internal ProbeMethod Method;
-            internal long Start, End;
-            internal int Parent, Children;
-            internal bool Threw, NearFloor, Complete;
-        }
-
-        /// <summary>Reserves an independent sequence namespace even if the runtime reuses a thread ID.</summary>
-        internal InvocationLane(Guid capture, long generation, int index)
-        {
-            this.capture = capture;
-            this.generation = generation;
-            this.index = index;
-        }
-
-        /// <summary>Claims a free lane once, or checks the permanent owner of an occupied lane.</summary>
-        internal bool Owns(Thread thread)
-        {
-            var current = Volatile.Read(ref owner);
-            return current == thread || (current == null &&
-                Interlocked.CompareExchange(ref owner, thread, null) == null);
-        }
-
-        /// <summary>Publishes entry before the call runs. Even a lost child prevents a false self duration.</summary>
-        internal int Enter(ProbeMethod method, long start)
-        {
-            if (top != 0) entries[top - 1].Children++;
-            int next = published + 1;
-            if (next == 1) threadId = Environment.CurrentManagedThreadId;
-            if (next > entries.Length || depth == 64)
+            long parent = 0;
+            if (lane.Depth != 0)
             {
-                Incomplete = true;
-                return 0;
+                var frame = lane.Stack[lane.Depth - 1];
+                pool[frame.Index].Children++;
+                parent = frame.Sequence;
             }
-            ref var entry = ref entries[next - 1];
+            if (lane.Depth == MaxDepth)
+            {
+                lane.Skipped++;
+                Interlocked.Increment(ref depthDrops);
+                return;
+            }
+
+            long ticket = Interlocked.Increment(ref tickets);
+            int index = (int)((ticket - 1) % pool.Length);
+            ref var entry = ref pool[index];
+            long previous = Volatile.Read(ref entry.Stamp);
+            // Never wait on a live call, a concurrent reservation, or a later lap.
+            if (previous < 0 || (previous & 1) != 0 || previous / 2 >= ticket ||
+                Interlocked.CompareExchange(ref entry.Stamp, -ticket, previous) != previous)
+            {
+                lane.Skipped++;
+                Interlocked.Increment(ref poolDrops);
+                return;
+            }
+            if (previous != 0) Interlocked.Increment(ref overwritten);
+            call.Sequence = ++lane.Sequence;
+            lane.Stack[lane.Depth++] = new Frame { Sequence = call.Sequence, Index = index };
+            entry.Lane = call.Lane;
+            entry.Sequence = call.Sequence;
+            entry.Parent = parent;
             entry.Method = method;
-            entry.Start = start;
-            entry.Parent = top;
-            top = next;
-            depth++;
-            Volatile.Write(ref published, next);
-            return next;
+            entry.Start = call.Start;
+            entry.Children = 0;
+            Interlocked.Increment(ref open);
+            Volatile.Write(ref entry.Stamp, 2 * ticket - 1);
         }
 
-        /// <summary>Completes only the active invocation. An exception closes the same interval as a return.</summary>
-        internal void Exit(int sequence, long end, bool threw, bool nearFloor)
+        /// <summary>Commits stack, interval, and diagnostic counts together, or ignores the retired call entirely.</summary>
+        internal void Exit(ProbeCounts counts, in ProbeCall call, bool threw)
         {
-            if (top != sequence || owner != Thread.CurrentThread)
+            long end = Clock.ReadTicks();
+            if (!TryBeginWrite()) return;
+            try
             {
-                Incomplete = true;
+                long elapsed = end - call.Start;
+                bool near = elapsed <= counts.Floor;
+                if (call.Lane >= 0) Pop(lanes[call.Lane], call.Sequence, end, threw, near);
+                Interlocked.Add(ref counts.Ticks, elapsed);
+                if (near) Interlocked.Increment(ref counts.NearFloor);
+                if (threw) Interlocked.Increment(ref counts.Exceptions);
+                Interlocked.Increment(ref counts.Calls);
+                Interlocked.Decrement(ref pending);
+            }
+            finally { EndWrite(); }
+        }
+
+        /// <summary>Closes only the owning thread's top frame. An open slot cannot have changed hands.</summary>
+        private void Pop(Lane lane, long sequence, long end, bool threw, bool near)
+        {
+            if (lane.Owner != Thread.CurrentThread ||
+                (sequence == 0 ? lane.Skipped == 0 : lane.Depth == 0 || lane.Stack[lane.Depth - 1].Sequence != sequence))
+            {
+                Interlocked.Increment(ref mismatches);
                 return;
             }
-            ref var entry = ref entries[sequence - 1];
-            top = entry.Parent;
-            depth--;
+            if (sequence == 0)
+            {
+                lane.Skipped--;
+                return;
+            }
+            ref var entry = ref pool[lane.Stack[--lane.Depth].Index];
             entry.End = end;
             entry.Threw = threw;
-            entry.NearFloor = nearFloor;
-            Volatile.Write(ref entry.Complete, true);
+            entry.NearFloor = near;
+            Interlocked.Decrement(ref open);
+            Volatile.Write(ref entry.Stamp, entry.Stamp + 1);
         }
 
-        /// <summary>Copies a published prefix. An open record contributes an entry without a fabricated duration.</summary>
+        /// <summary>Streams consistent records in physical slot order without pinning slots against callbacks.</summary>
+        /// <returns>Live observations may span publications. Sealed observations are stable and mark every
+        /// unfinished interval as truncated. Use invocation identity, never array position, for ancestry.</returns>
         internal IEnumerable<Invocation> Read()
         {
-            int count = Volatile.Read(ref published);
+            int count = Used;
             for (int i = 0; i < count; i++)
+                if (TryRead(ref pool[i], out var call)) yield return call;
+        }
+
+        /// <summary>Rejects a concurrent recycle and reads completion fields only after exit publication.</summary>
+        private bool TryRead(ref Entry entry, out Invocation call)
+        {
+            while (true)
             {
-                bool complete = Volatile.Read(ref entries[i].Complete);
-                yield return new Invocation((capture, generation, threadId, index, i + 1),
-                    entries[i].Parent, entries[i].Method, entries[i].Start,
-                    complete ? entries[i].End : (long?)null, complete ? entries[i].Children : 0,
-                    complete && entries[i].Threw, complete && entries[i].NearFloor);
+                bool sealedTrace = Sealed;
+                long stamp = Volatile.Read(ref entry.Stamp);
+                if (stamp <= 0)
+                {
+                    call = default;
+                    return false;
+                }
+                int lane = entry.Lane;
+                bool complete = (stamp & 1) == 0;
+                call = new Invocation((capture, generation, lanes[lane].Owner!.ManagedThreadId, lane, entry.Sequence),
+                    entry.Parent, entry.Method, entry.Start, complete ? entry.End : (long?)null,
+                    complete ? entry.Children : 0, complete && entry.Threw, complete && entry.NearFloor,
+                    sealedTrace && !complete);
+                if (Interlocked.Read(ref entry.Stamp) == stamp) return true;
             }
         }
     }

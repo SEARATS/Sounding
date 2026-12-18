@@ -129,6 +129,7 @@ internal static class ProbeFixture
         Console.WriteLine("PASS probe results, skipped original, exception identity, duplicate finalizer, " +
             "calibration round trip, tail, rollback, retry, unload, and clean re-arm");
         TimingFixture.Run();
+        DetailFixture.Run();
     }
 
     /// <summary>Injects an installation fault, an aborted arm, and failed cleanup during setup and Stop.</summary>
