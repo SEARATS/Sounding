@@ -468,7 +468,7 @@ The player tests terminated just the game process. The guest OS trial used a con
 
 ## Milestone 2 code documentation audit
 
-[#153](https://github.com/SEARATS/Sounding/issues/153) · [Audited source 17f3ae5](https://github.com/SEARATS/Sounding/commit/17f3ae5afb3c005f2b0011d9171975c787b2d4ce) against [04696e3](https://github.com/SEARATS/Sounding/commit/04696e3a3bbf73c846382b1bb31a3d1dc56ab3b6) · **0.2.31.1**
+[#153](https://github.com/SEARATS/Sounding/issues/153) · [PR #174 and final evidence](https://github.com/SEARATS/Sounding/pull/174) · [Audited source 17f3ae5](https://github.com/SEARATS/Sounding/commit/17f3ae5afb3c005f2b0011d9171975c787b2d4ce) against [04696e3](https://github.com/SEARATS/Sounding/commit/04696e3a3bbf73c846382b1bb31a3d1dc56ab3b6) · **0.2.31.1**
 
 The [standard](#code-documentation-standard), [External Control and identity](#external-control-and-identity-documentation), [storage and publication](#storage-and-publication-documentation), and [recorder and UI](#recorder-and-ui-documentation) passes cover the original assignments. The [final checklist](planned-tests.md#milestone-2-code-documentation) reconciles later additions and the workflow exception.
 
