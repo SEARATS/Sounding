@@ -49,14 +49,18 @@ namespace Sounding
     {
         internal MethodIdentity Identity { get; }
         internal Discovery Sources { get; }
+        internal CatalogOwnership Ownership { get; }
+        internal string? PublishedFile { get; }
         internal IReadOnlyList<(Discovery Role, string Owner, MethodIdentity Target)> Patches { get; }
 
         /// <summary>Freezes the builder's evidence before exposing this body.</summary>
         internal CatalogBody(MethodIdentity identity, Discovery sources,
-            IEnumerable<(Discovery, string, MethodIdentity)> patches)
+            IEnumerable<(Discovery, string, MethodIdentity)> patches, CatalogOwnership ownership, string? publishedFile)
         {
             Identity = identity;
             Sources = sources;
+            Ownership = ownership;
+            PublishedFile = publishedFile;
             Patches = Array.AsReadOnly(patches.ToArray());
         }
     }
@@ -65,13 +69,19 @@ namespace Sounding
     internal sealed class CatalogEntry
     {
         internal Type Type { get; }
+        internal string? PublishedFile { get; }
+        internal bool Registered => Aliases.Any(a => a.Source == "BepInEx instance");
+
+        // Keel exposes its combined preparation and start duration only in a report for people.
+        internal double? StartupMilliseconds => null;
         internal Guid ModuleId { get; }
         internal IReadOnlyList<(string Guid, string Source, bool? Running)> Aliases { get; }
 
         /// <summary>Retains declarations and instance evidence even when Keel cannot confirm startup.</summary>
-        internal CatalogEntry(Type type, IEnumerable<(string, string, bool?)> aliases)
+        internal CatalogEntry(Type type, IEnumerable<(string, string, bool?)> aliases, string? publishedFile)
         {
             Type = type;
+            PublishedFile = publishedFile;
             ModuleId = type.Module.ModuleVersionId;
             Aliases = Array.AsReadOnly(aliases.ToArray());
         }
