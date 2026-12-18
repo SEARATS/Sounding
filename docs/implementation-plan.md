@@ -1,6 +1,6 @@
 # Sounding implementation and build plan
 
-Sounding is an optional Keel companion. [Milestone 1](verification/milestone-1.md) records the tested baseline. [Milestone 2](verification/milestone-2.md) is in progress. Milestones 3 and 4 are planned. Each issue retains its identifier when the build order changes. [Implementation board](https://github.com/orgs/SEARATS/projects/3/views/3) · [Build sequence](https://github.com/orgs/SEARATS/projects/3/views/2) · [Design index](design/README.md) · [Architecture](design/architecture-overview.md)
+Sounding is an optional Keel companion. [Milestone 1](verification/milestone-1.md) records the tested baseline. [Milestone 2](verification/milestone-2.md) is complete. Milestone 3 is in progress, and Milestone 4 is planned. Each issue retains its identifier when the build order changes. [Implementation board](https://github.com/orgs/SEARATS/projects/3/views/3) · [Build sequence](https://github.com/orgs/SEARATS/projects/3/views/2) · [Design index](design/README.md) · [Architecture](design/architecture-overview.md)
 
 ## Build order
 
@@ -9,9 +9,9 @@ Sounding is an optional Keel companion. [Milestone 1](verification/milestone-1.m
 | 1 · Capture a trustworthy retail baseline | 5 | 15 | A reopened retail capture from each rig |
 | 2 · Run repeatable captures without opening the panel | 5 | 31 | Two recordings per rig, verified CLI and package, replay, and interruption recovery |
 | 3 · Find a costly mod and trace its methods | 6 | 20 | Blind attribution, UI matrix, I/O stress, two investigation decisions, and the preview PDF |
-| 4 · Qualify memory investigations and release v1 | 5 | 19 | Three illustrated PDFs, full qualification, and matching release packages |
+| 4 · Qualify memory investigations and release v1 | 6 | 21 | Three illustrated PDFs, full qualification, a PR and automation decision, and matching release packages |
 
-The plan has **21 phases and 85 build tasks**. Project #3 also holds four milestone trackers and [five Milestone 2 documentation tasks](#milestone-2-code-documentation). Evidence **Both** requires offline and retail results. Use the linked criteria for the required environments. [Preview schedule and guide owners](preview-schedule.md)
+The plan has **22 phases and 87 build tasks**. Project #3 also holds four milestone trackers and [five Milestone 2 documentation tasks](#milestone-2-code-documentation). Evidence **Both** requires offline and retail results. Use the linked criteria for the required environments. [Preview schedule and guide owners](preview-schedule.md)
 
 ## Working from a task issue
 
@@ -286,6 +286,13 @@ Complete 3.3.1a → 3.3.1b → 3.3.1c in order. Preserve the Keel minimum and sp
 - **4.3.1b · Illustrate the full v1 UI and CLI guide.** [#129](https://github.com/SEARATS/sp-sounding/issues/129) Map every shipped view, option, shortcut, and CLI command to instructions and examples. Use annotated views and worked investigations for attribution, memory, comparisons, and recovery. Include all 20 commands with copyable invocations, meaningful output, and troubleshooting. Generate the user PDF. *Verify offline and on both platforms.* *After [#62](https://github.com/SEARATS/sp-sounding/issues/62).*
 - **4.3.1c · Illustrate the v1 developer and integrator guide.** [#130](https://github.com/SEARATS/sp-sounding/issues/130) Walk through a scripted run, a buildable Sounding.Client consumer, lost-reply recovery, and a third-party import. Pair real tool screenshots with copyable code, sanitized JSON and CSV, and verified results on Windows and native Linux controlling Proton. Generate the integrator PDF. *Verify offline and on both platforms.* *After [#62](https://github.com/SEARATS/sp-sounding/issues/62).*
 - **4.3.1d · Qualify the three release PDFs together.** [#131](https://github.com/SEARATS/sp-sounding/issues/131) Rebuild and inspect all three PDFs. Run the examples from copied text and have readers follow each workflow on both platforms. Match screenshots, commands, support claims, links, and version labels to the qualified build. Record hashes and corrections for #67, tagged verification in #68, and publication in #69. *Verify offline and on both platforms.* *After [#128](https://github.com/SEARATS/sp-sounding/issues/128), [#129](https://github.com/SEARATS/sp-sounding/issues/129), and [#130](https://github.com/SEARATS/sp-sounding/issues/130).*
+
+### 4.3.2 · Investigate GitHub Actions, CI/CD, and pull request requirements
+
+[#181](https://github.com/SEARATS/sp-sounding/issues/181) · After [#62](https://github.com/SEARATS/sp-sounding/issues/62), alongside the guides in [#124](https://github.com/SEARATS/sp-sounding/issues/124). Bring the recommendations to release review in [#67](https://github.com/SEARATS/sp-sounding/issues/67). Adopting new rules or automation requires a separate decision.
+
+- **4.3.2a · Define cross-platform contribution and pull request criteria.** [#182](https://github.com/SEARATS/sp-sounding/issues/182) Compare the [contributor guide](../AGENTS.md), [PR template](../.github/pull_request_template.md), and [build checks](building.md) with actual PR evidence. Draft a checklist by change type covering every applicable local check on Windows and Ubuntu. Distinguish native Linux tools, WSL, and retail runs on Windows and Ubuntu under Proton with the same packaged DLL. Test how a reviewer handles missing, stale, or inapplicable results.
+- **4.3.2b · Assess CI/CD and other GitHub Actions for Sounding.** [#183](https://github.com/SEARATS/sp-sounding/issues/183) Use the checklist from #182 to compare local checks with automation for PRs, builds, project tracking, and releases. Weigh cost, maintenance, permissions, and artifact handling. Walk through success and failure cases, retain release-owner approval, and recommend what to adopt, defer, or decline. *After 4.3.2a.*
 
 ### 4.4 · Package, verify, and release v1
 
