@@ -97,8 +97,9 @@ internal static class PercentileStudy
         var table = new long[(PhaseHistory.Capacity + 1) * bins];
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         double[] baseline = new double[9], candidate = new double[9], delta = new double[9];
-        Sample(data, width, bins, table, false);
-        Sample(data, width, bins, table, true);
+        // Keep first-use allocations visible and separate from the nine measured pairs.
+        Sample(data, width, bins, table, false, log);
+        Sample(data, width, bins, table, true, log);
         for (int i = 0; i < delta.Length; i++)
         {
             for (int j = 0; j < 2; j++)
@@ -115,7 +116,8 @@ internal static class PercentileStudy
     }
 
     /// <summary>Times capture and leaf totals, optionally incrementing both histograms from one bin lookup.</summary>
-    private static double Sample(ulong[] data, int width, int bins, long[] table, bool add)
+    private static double Sample(ulong[] data, int width, int bins, long[] table, bool add,
+        Action<string>? warmup = null)
     {
         Array.Clear(table, 0, table.Length);
         FrameTotals capture = default, leaf = default;
@@ -137,8 +139,11 @@ internal static class PercentileStudy
             }
         }
         long elapsed = Stopwatch.GetTimestamp() - start;
-        if (GC.GetAllocatedBytesForCurrentThread() != before)
-            throw new InvalidOperationException("Recording allocated.");
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        if (warmup != null)
+            warmup($"Warm-up histogram={add} allocated={allocated}");
+        else if (allocated != 0)
+            throw new InvalidOperationException($"Recording allocated {allocated} bytes.");
         long total = 0;
         for (int i = 0; i < bins; i++)
         {
