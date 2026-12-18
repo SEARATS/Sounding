@@ -9,7 +9,7 @@
 <Project>
   <PropertyGroup>
     <!-- Shared by assembly metadata and the generated product version constant. -->
-    <Version>0.3.6.2</Version>
+    <Version>0.3.7.1</Version>
     <!-- Disable automatic source control queries. Record the revision with the test evidence. -->
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
