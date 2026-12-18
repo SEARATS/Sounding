@@ -10,6 +10,7 @@
 - [164 · Task 3.4d — Investigate Sea Power CLI interoperability and integration](#164--task-34d--investigate-sea-power-cli-interoperability-and-integration) · [#119](https://github.com/SEARATS/sp-sounding/issues/119)
 - [165 · Task 3.2d — Investigate bounded-memory approximate percentiles](#165--task-32d--investigate-bounded-memory-approximate-percentiles) · [#115](https://github.com/SEARATS/sp-sounding/issues/115)
 - [166 · Task 3.4c — I/O qualification at maximum instrumentation](#166--task-34c--io-qualification-at-maximum-instrumentation) · [#44](https://github.com/SEARATS/sp-sounding/issues/44) · [#48](https://github.com/SEARATS/sp-sounding/issues/48) · [#52](https://github.com/SEARATS/sp-sounding/issues/52)
+- [167 · Method and caller analysis](#167--method-and-caller-analysis) · [3.4](https://github.com/SEARATS/sp-sounding/issues/49) · [4.2g](https://github.com/SEARATS/sp-sounding/issues/188) · [4.3d](https://github.com/SEARATS/sp-sounding/issues/189)
 
 ## 161 · Keel as the only required mod dependency
 
@@ -56,7 +57,7 @@ Keep integration optional for players. Keel remains the only required mod under 
 
 ## 164 · Task 3.4d — Investigate Sea Power CLI interoperability and integration
 
-Track the investigation in §§10 and 163 under **3.4d** within Milestone 3 phase **3.4 · Deliver ranking, drill-down, and hitch attribution**. Keep the phase title, primary deliverable, and existing 3.4a–c sequence unchanged.
+Track the investigation in §§10 and 163 under **3.4d** within Milestone 3 phase **3.4 · Deliver ranking, drill-down, and hitch attribution**. The independent investigation keeps its prerequisites while [§167](#167--method-and-caller-analysis) adds three steps between 3.4a and 3.4b.
 
 - **Scheduling.** Start 3.4d alongside 3.4a once their shared prerequisites are complete. These are phases 3.2, 3.3, and 3.3.1 under §162. The investigation and the ranking work can proceed independently. Neither requires the other to finish first.
 - **Deliverables.** Record the architecture decision, feasibility assessment, and supporting evidence under §163. Address discovery, availability, and supported capabilities. Propose the implementation tasks needed in both repositories, including ownership, prerequisites, sequencing, compatibility requirements, and acceptance criteria. Demonstrate a working prototype if feasible.
@@ -91,3 +92,45 @@ Expand [3.4c](https://github.com/SEARATS/sp-sounding/issues/52) within phase 3.4
 5. Record the §31 measurements on each platform, including throughput, operation frequency, write and flush latency, queue size, skipped checkpoints, export duration, memory use, dropped measurements, and frame pacing. Assess pacing independently of the write limits.
 
 Phase 4.3 retains final release qualification under combined worst-case conditions, including slow storage and concurrent UI activity. No additional task or phase is required for the M3 stress scenario.
+
+## 167 · Method and caller analysis
+
+**Planned for phases 3.4, 4.2, and 4.3.** Start at a mod or hitch, follow the measured work through other mods, and reopen the same call. The [timing rules](performance-analyzer-design.md#timing-mod-code-and-assigning-ownership) and [detail limits](performance-analyzer-design.md#capture-budgets-and-hot-path-requirements) apply throughout. [Acceptance fixtures](../verification/planned-tests.md#method-and-caller-analysis)
+
+### What the recording can prove
+
+[3.2b](https://github.com/SEARATS/sp-sounding/issues/43) records a distinct invocation on its executing thread. Resolve it by capture, generation, thread, and a sequence that cannot alias a reused slot. Retain the measured parent reference, method key, applicable catalog revision, entry and exit ticks, and validity. A parent can belong to a different mod or catalog revision. Resolve each endpoint against its own evidence. Keep recursion levels distinct.
+
+A measured parent is the nearest enclosing instrumented call. An intervening method might have no probe. Label that limitation even with no dropped events. Keep a known root separate from an unavailable parent. Never invent an edge from overlapping timestamps, a Harmony registration, a possible patch target, or a worker starting during another call. An iterator or async step ends when it returns. Do not charge suspended time or stitch stacks across threads.
+
+[3.2c](https://github.com/SEARATS/sp-sounding/issues/44) must preserve explicit gaps on drops, truncation, overwrite, depth overflow, and late exits. Keep the 16 MiB detail pool, 32 thread slots, depth 64, and 256 selected bodies. Bound derived indexes and scratch space separately and measure their cost. No new per-call allocation, symbol lookup, formatting, logging, or I/O in measured callbacks. Reduce numeric records outside probes. Reuse the shared four-refresh-per-second budget, render only visible rows, and skip hidden view work.
+
+### Method statistics and scope
+
+[3.4a](https://github.com/SEARATS/sp-sounding/issues/50) passes the current capture, thread, frame or phase selection, and coverage to [3.4e](https://github.com/SEARATS/sp-sounding/issues/185). Keep the ranking denominator of complete covered frames, including zero-call frames. In Methods, show call count and valid sample count. For both inclusive and observed self duration, show total, arithmetic mean, minimum, maximum, median (p50), p95, and p99 in milliseconds, with the timing floor and missing reasons.
+
+| Question | Population and calculation |
+|---|---|
+| How much measured work overlapped the selection? | Intersect each span with the union of selected half-open intervals, including disjoint Exclusive phase slices. For observed self time, subtract only the union of its directly measured children over the same slices. Sum by method. Missing child evidence invalidates affected self time. Inclusive totals can overlap, especially under recursion. |
+| How often did it run? | Count entries inside the selection once. A call already running at the left edge can contribute time without a new entry. Keep per-covered-frame cost separate from cost per call. |
+| How long was a complete call? | Use valid, fully retained calls wholly inside the selection for each metric. Show the population and its total separately when it differs from the overlapping work. Divide that total by the valid count for the mean. Use exact nearest rank, one-based index `ceil(p × N)`, on those observations. Never divide clipped work by the entry count. |
+
+Label partial retention and the covered interval. Do not compute full-history quantiles from an incomplete window or average batch percentiles. If no valid sample exists, leave durations unavailable with a reason. Distinguish a covered zero count from a failed probe, unselected method, or missing history. [§165](#165--task-32d--investigate-bounded-memory-approximate-percentiles) remains a separate frame-time study.
+
+### Navigating calls across mods
+
+[3.4f](https://github.com/SEARATS/sp-sounding/issues/186) provides an expandable **Call tree** per thread, grouped by ordered measured path. **Callers** groups incoming edges to the selected method. **Callees** groups its outgoing edges. Each row shows both methods and their owners, confidence, calls, child inclusive and observed self cost, and coverage. Count a child once per actual edge. Keep shared and unknown owners visible. Do not attribute child cost to the parent's mod a second time. Selecting a row narrows to that path. Back restores the prior selection and expansion state.
+
+[3.4g](https://github.com/SEARATS/sp-sounding/issues/187) provides **Hot path** and **Invocations**. Score each actual root-to-leaf chain by summing its clipped observed self times within the selected thread and scope. Highlight the highest score automatically. Break ties by earliest root entry, then by the ordered invocation sequences. Show the score and tie. Never combine different executions or add siblings to a path. At a selection boundary retain known ancestry for context with zero out-of-scope cost. Withhold a winner when missing records could change it. State that uninstrumented work and waits can remain in observed self time.
+
+For example, a 12 ms root spends 2 ms in its own work. Its 7 ms child A has 1 ms self and two separate 3 ms leaf calls. Its 3 ms child B has no measured children. The two paths through A each score **6 ms**. The path through B scores **5 ms**. Highlight the earlier tied leaf. The separate [branching fixture](../verification/planned-tests.md#method-and-caller-analysis) also tests a winner outside the largest inclusive branch.
+
+Open any retained call by identity. Show the method, owner, parent, thread, entry and exit offsets, inclusive and observed self time, frame range, and validity. Jump to the frame, parent, child, or method and back. Report an expired selection instead of selecting a replacement slot. [3.4b](https://github.com/SEARATS/sp-sounding/issues/51) connects the hitch explanation to this navigation.
+
+### Persistence and acceptance
+
+3.4e establishes a versioned final-export representation and reader checks for the retained evidence. Include identities, clock units, scope, coverage, and gaps. Validate references, bounds, and acyclic ancestry. Distinguish recorded loss from invalid references. Preserve existing recording readability. An older file or summary-only checkpoint without invocation detail reports that limitation. The existing schema does not promise these fields. Reconstruct each view from the same retained records and selection in live, frozen, and reopened results. [3.4c](https://github.com/SEARATS/sp-sounding/issues/52) verifies the blind investigation before revealing the fixture truth. Repeat maximum-instrumentation I/O separately under §166.
+
+[4.2g](https://github.com/SEARATS/sp-sounding/issues/188) compares methods, directed edges, and ordered paths across matched runs. Compare thread roles, phase scope, metric definition, units, coverage, and retained population. Match every endpoint by effective key for identical binaries. Label a unique GUID and signature match across builds. Withhold ambiguous or incompatible deltas. Compare cost per call and frequency independently. If the hot path changes, show both paths. Inspect individual invocations within their own capture only. Preserve the same decisions in the shared summary and in both reading directions.
+
+[4.3d](https://github.com/SEARATS/sp-sounding/issues/189) combines the independent timing oracle with [overhead](https://github.com/SEARATS/sp-sounding/issues/63) and [UI](https://github.com/SEARATS/sp-sounding/issues/64) evidence. Verify the candidate on Windows and Ubuntu/Proton with neither optional UI mod, Alternative Game Interface only, Pop-Out only, and both. Carry exact-build evidence forward, repeat affected checks, and link results and gaps before [4.3c](https://github.com/SEARATS/sp-sounding/issues/65).

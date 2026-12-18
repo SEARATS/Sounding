@@ -22,6 +22,8 @@ Save a focused selection for the suspected mod. Start a fresh game process with 
 
 In **Methods**, compare the worst call with the number of calls. A single long call and many small calls can cost the same total. Compare inclusive and observed self time on the main thread. Keep worker times separate. Save the result and check the selected frame again after reopening. [Interpret the numbers](user-guide.md#investigate-a-slow-frame)
 
+Follow **Hot path** from the hitch into the measured call tree. Check **Callers** and **Callees** for a change of mod owner, then open one retained call in **Invocations**. Save and reopen the recording. Check the same frame, parent, duration, and coverage. An unmeasured method can sit between two measured calls.
+
 ## Send useful feedback
 
 Use the feedback route in your invitation. Include the build, platform, mission, reproduction steps, mod versions, capture reference, frame, suspected method, and any missing coverage. Explain whether it happened again. Report installation or data loss problems immediately. Review names and notes before sharing, and send captures only when needed.
