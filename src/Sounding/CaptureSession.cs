@@ -579,6 +579,7 @@ namespace Sounding
             completion = reason;
             phase = CaptureState.Closing;
             History!.Seal();
+            if (Checkpoints?.Busy == true) Checkpoints.Pacing.Draining = true;
             RetryCleanup();
         }
 

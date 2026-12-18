@@ -19,6 +19,13 @@ namespace Sounding
     {
         internal enum Traffic { State, Control, Checkpoint, Final }
 
+        // One per capture with checkpoints. A stream already open on the worker
+        // must see the cutoff without reading mutable recorder state.
+        internal sealed class CheckpointPacing
+        {
+            internal volatile bool Draining;
+        }
+
         private static readonly Pacer Shared = new Pacer(Stopwatch.GetTimestamp, Stopwatch.Frequency, Thread.Sleep);
 
         /// <summary>Charges control writes against the shared and normal recording allowances.</summary>
@@ -32,14 +39,15 @@ namespace Sounding
         /// <summary>Hashes original entry bytes when requested. The archive wrapper charges compressed bytes and ZIP overhead.</summary>
         internal static Output ZipEntry(Stream entry, SHA256? hash) => new Output(null, entry, Traffic.Final, hash);
         internal static long FinalBytes => Interlocked.Read(ref Shared.Bytes[(int)Traffic.Final]);
-        /// <summary>Paces checkpoint output and optionally feeds its bytes into the checksum.</summary>
-        internal static Output Checkpoint(Stream output, SHA256? hash) => new Output(Shared, output, Traffic.Checkpoint, hash);
+        /// <summary>Charges checkpoint bytes to their original counter through sampling and drain.</summary>
+        internal static Output Checkpoint(Stream output, SHA256? hash, CheckpointPacing? pacing = null) =>
+            new Output(Shared, output, Traffic.Checkpoint, hash, pacing);
 
         internal sealed class Pacer
         {
             // Each token bucket bounds bytes charged in an interval by burst plus rate times duration.
             // In decimal MB the combined bounds are 4.95 in 1 s and 29.7 in 10 s.
-            // Control and checkpoints together get at most 2.9 MB per 30 s.
+            // During sampling, control and checkpoints together get at most 2.9 MB per 30 s.
             private const int Burst = 2_200_000, Rate = 2_750_000;
             private const int NormalBurst = 1_100_000, NormalRate = 60_000;
             private readonly object gate = new object();
@@ -63,7 +71,7 @@ namespace Sounding
             }
 
             /// <summary>Reserves and counts bytes before writing, so a downstream failure keeps the attempted bytes charged.</summary>
-            internal void Charge(int bytes, Traffic traffic)
+            internal void Charge(int bytes, Traffic traffic, CheckpointPacing? pacing = null)
             {
                 if (bytes < 0) throw new ArgumentOutOfRangeException(nameof(bytes));
                 if (bytes == 0) return;
@@ -88,13 +96,16 @@ namespace Sounding
                         normal = Math.Min(NormalBurst, normal + elapsed * NormalRate);
                         last = now;
                         double wait = (required - available) / Rate;
-                        if (recording) wait = Math.Max(wait, (ordinary - normal) / NormalRate);
+                        // Recheck after a sleep. Once sampling ends, the sealed checkpoint
+                        // shares the final export deadline and still spends aggregate credit.
+                        bool useNormal = recording && !(traffic == Traffic.Checkpoint && pacing?.Draining == true);
+                        if (useNormal) wait = Math.Max(wait, (ordinary - normal) / NormalRate);
                         if (wait <= 0)
                         {
                             Bytes[(int)traffic] += bytes;
                             Operations[(int)traffic]++;
                             available -= bytes;
-                            if (recording) normal -= bytes;
+                            if (useNormal) normal -= bytes;
                             return;
                         }
                         // Allocation is synchronous on first Arm. Never sleep on the game thread.
@@ -114,15 +125,17 @@ namespace Sounding
             private readonly Pacer? pacer;
             private readonly Stream output;
             private readonly Traffic traffic;
+            private readonly CheckpointPacing? pacing;
             private readonly SHA256? hash;
             internal long Written { get; private set; }
 
             /// <summary>Wraps a caller-owned stream with optional pacing and incremental hashing.</summary>
-            internal Output(Pacer? pacer, Stream output, Traffic traffic, SHA256? hash)
+            internal Output(Pacer? pacer, Stream output, Traffic traffic, SHA256? hash, CheckpointPacing? pacing = null)
             {
                 this.pacer = pacer;
                 this.output = output;
                 this.traffic = traffic;
+                this.pacing = pacing;
                 this.hash = hash;
             }
 
@@ -134,7 +147,7 @@ namespace Sounding
                 {
                     int size = Math.Min(count, Chunk);
                     hash?.TransformBlock(buffer, offset, size, buffer, offset);
-                    pacer?.Charge(size, traffic);
+                    pacer?.Charge(size, traffic, pacing);
                     output.Write(buffer.AsSpan(offset, size));
                     Written += size;
                     offset += size;
@@ -151,7 +164,7 @@ namespace Sounding
                     var chunk = buffer.Slice(0, size);
                     if (hash == null)
                     {
-                        pacer?.Charge(size, traffic);
+                        pacer?.Charge(size, traffic, pacing);
                         output.Write(chunk);
                         Written += size;
                     }

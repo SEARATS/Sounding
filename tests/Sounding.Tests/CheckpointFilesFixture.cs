@@ -32,6 +32,7 @@ internal static class CheckpointFilesFixture
             Paths(root);
             Publication(root);
             Budget();
+            DrainBudget();
             Console.WriteLine("PASS checkpoint paths, independent digests, atomic publication, failures, and aggregate write pacing");
         }
         finally { Directory.Delete(root, true); }
@@ -251,21 +252,7 @@ internal static class CheckpointFilesFixture
             Charge(65_536, i % 17 == 0 ? Traffic.Control : Traffic.Final);
             if (i % 10 == 0) Charge(65_536, Traffic.Checkpoint);
         }
-        long Peak(int window, bool normal = false)
-        {
-            long total = 0, peak = 0;
-            var queue = new Queue<(long Time, int Bytes)>();
-            foreach (var entry in events)
-            {
-                if (normal && entry.Traffic is Traffic.Final or Traffic.State) continue;
-                while (queue.Count > 0 && entry.Time - queue.Peek().Time >= window) total -= queue.Dequeue().Bytes;
-                queue.Enqueue((entry.Time, entry.Bytes));
-                total += entry.Bytes;
-                peak = Math.Max(peak, total);
-            }
-            return peak;
-        }
-        long second = Peak(1000), ten = Peak(10_000), recording = Peak(30_000, true);
+        long second = Peak(events, 1000), ten = Peak(events, 10_000), recording = Peak(events, 30_000, true);
         Check(now > 30_000 && second <= 5_000_000 && ten <= 30_000_000 && recording < 3_000_000,
             "Aggregate or normal recording write limits exceeded.");
         using var output = new MemoryStream();
@@ -283,5 +270,71 @@ internal static class CheckpointFilesFixture
         Check(now - start > 30_000 && hash.Hash!.SequenceEqual(SHA256.HashData(data)),
             "An oversized checkpoint exceeded its interval budget or lost streamed bytes.");
         Console.WriteLine($"  Simulated aggregate peaks {second} B/s and {ten} B/10 s. Recording traffic {recording} B/30 s.");
+    }
+
+    /// <summary>Stops during a paced write and bounds the limiter wait for a full checkpoint and final publication.</summary>
+    private static void DrainBudget()
+    {
+        const int mib = 1024 * 1024;
+        // A checkpoint admits a 1 MiB manifest, two 8 MiB tables, and 1 KiB of digests.
+        // Allow the larger ZIP reader limit for the final, plus annotations and outcome.
+        const int checkpoint = 17 * mib + 1024, final = 256 * mib + 8 * mib + 16 * 1024;
+        var pacing = new CheckpointPacing();
+        long now = 0;
+        var ledger = new Pacer(() => now, 1000, ms =>
+        {
+            pacing.Draining = true;
+            now += ms;
+        });
+        // Leave the next chunk waiting on the recording allowance at cutoff.
+        ledger.Charge(1_000_000, Traffic.Checkpoint, pacing);
+        ledger.Charge(1_136_000, Traffic.Final);
+        ledger.Charge(64_000, Traffic.State);
+        Check(!pacing.Draining && now == 0, "Unexpected wait before cutoff.");
+        var events = new List<(long Time, int Bytes, Traffic Traffic)>
+        {
+            (0, 1_000_000, Traffic.Checkpoint), (0, 1_136_000, Traffic.Final), (0, 64_000, Traffic.State)
+        };
+        var chunk = new byte[65_536];
+        void Submit(int total, Traffic traffic)
+        {
+            using var output = new Output(ledger, Stream.Null, traffic, null, traffic == Traffic.Checkpoint ? pacing : null);
+            while (total > 0)
+            {
+                int bytes = Math.Min(chunk.Length, total);
+                if (events.Count % 2 == 0) output.Write(chunk, 0, bytes);
+                else output.Write(chunk.AsSpan(0, bytes));
+                events.Add((now, bytes, traffic));
+                total -= bytes;
+            }
+        }
+        Submit(checkpoint, Traffic.Checkpoint);
+        Submit(final, Traffic.Final);
+        Check(pacing.Draining && now < 120_000 && ledger.Bytes[(int)Traffic.Checkpoint] == 1_000_000 + checkpoint &&
+            ledger.Bytes[(int)Traffic.Final] == 1_136_000 + final, "Drain missed the deadline or reclassified traffic.");
+        long second = Peak(events, 1000), ten = Peak(events, 10_000);
+        Check(second <= 5_000_000 && ten <= 30_000_000, "Drain bypassed the shared write budget.");
+        var next = new CheckpointPacing();
+        long start = now;
+        ledger.Charge(1_000_000, Traffic.Checkpoint, next);
+        ledger.Charge(65_536, Traffic.Checkpoint, next);
+        Check(now - start >= 1000 && !next.Draining, "The next recording inherited drain pacing.");
+        Console.WriteLine($"  Simulated drain and final wait {start} ms. Peaks {second} B/s and {ten} B/10 s.");
+    }
+
+    /// <summary>Finds the largest rolling byte total for the selected traffic over a window in milliseconds.</summary>
+    private static long Peak(IEnumerable<(long Time, int Bytes, Traffic Traffic)> events, int window, bool normal = false)
+    {
+        long total = 0, peak = 0;
+        var queue = new Queue<(long Time, int Bytes)>();
+        foreach (var entry in events)
+        {
+            if (normal && entry.Traffic is Traffic.Final or Traffic.State) continue;
+            while (queue.Count > 0 && entry.Time - queue.Peek().Time >= window) total -= queue.Dequeue().Bytes;
+            queue.Enqueue((entry.Time, entry.Bytes));
+            total += entry.Bytes;
+            peak = Math.Max(peak, total);
+        }
+        return peak;
     }
 }

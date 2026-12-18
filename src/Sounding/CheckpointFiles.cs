@@ -196,7 +196,8 @@ namespace Sounding
 
 #if !SOUNDING_READER
         /// <summary>Writes the required evidence and checksums to a stage, then moves it to the numbered destination.</summary>
-        internal string Publish(long sequence, Action<Action<string, Action<Stream>>> writeFiles, PublicationFiles files)
+        internal string Publish(long sequence, Action<Action<string, Action<Stream>>> writeFiles, PublicationFiles files,
+            WriteBudget.CheckpointPacing? pacing = null)
         {
             if (sequence < 1) throw new ArgumentOutOfRangeException(nameof(sequence));
             EnsureSessionDirectory();
@@ -244,7 +245,7 @@ namespace Sounding
                 var stream = files.Create(Path.Combine(staging, name));
                 try
                 {
-                    using var paced = WriteBudget.Checkpoint(stream, hash);
+                    using var paced = WriteBudget.Checkpoint(stream, hash, pacing);
                     write(paced);
                     if (paced.Written == 0) throw new InvalidDataException("An empty checkpoint file cannot be published.");
                     paced.Flush();
