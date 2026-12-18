@@ -27,7 +27,7 @@ Use the Build order field and the linked prerequisites. Phase 2.3 runs in the or
 
 ### Discord phase updates
 
-The [phase workflow](../.github/workflows/discord-phase-completed.yml) recognizes 16 of the 21 phase issues. It listens for an issue closed as Completed. A board change alone sends no notification. **Coverage gap** — 2.2.1 ([#92](https://github.com/SEARATS/Sounding/issues/92)), 2.2.2 ([#93](https://github.com/SEARATS/Sounding/issues/93)), 3.3.1 ([#94](https://github.com/SEARATS/Sounding/issues/94)), 3.5 ([#123](https://github.com/SEARATS/Sounding/issues/123)), and 4.3.1 ([#124](https://github.com/SEARATS/Sounding/issues/124)) are outside the current list. Keep deliverable and evidence review independent of notification delivery.
+The [phase workflow](../.github/workflows/discord-phase-completed.yml) posts when a phase issue in this plan is closed as **Completed**. When the plan adds a phase issue, add its issue number to the workflow. Keep deliverable and evidence review independent of notification delivery.
 
 To enable delivery, create an incoming webhook in the intended Discord channel and save its URL in Sounding's [Actions secrets](https://github.com/SEARATS/Sounding/settings/secrets/actions) as `DISCORD_FEED_WEBHOOK`. If delivery fails because the secret is missing or the webhook was revoked, fix the secret and rerun the failed workflow.
 
