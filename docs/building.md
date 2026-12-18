@@ -645,6 +645,18 @@ Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offl
 - With a 1,001 Hz clock, refreshes must be at least 251 ticks apart. The warmed loop expects 39 updates from 10,000 polls and zero managed bytes. Hidden idle views make no clock reads.
 - Select frame 2 and close and reopen the review model while a queued export holds the recording. The exported selection must match. Finish and re-arm with the model still reachable. The previous frame, memory, trend, marker, and GPU buffers must all become collectible.
 
+## Check the method catalog
+
+Run the [3.1a fixture](../tests/Sounding.Tests/CatalogFixture.cs) and the counted startup checks without a game installation.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release -- --catalog
+```
+
+Expect one dual entry with three sources of alias evidence, an Anchor Chain entry without a component, four callbacks, two generated steps, and one patch body with two possible targets. The fixture gives two modules token `06000001` and expects both bodies. It also checks an open generic, missing patch metadata, a capped assembly stream, and zero additional scans during 10,000 idle and 1,000 armed frames.
+
+On a test rig, enable the same package with a known BepInEx component and an Anchor Chain fixture that applies one prefix to two distinct methods. At the main menu, compare the running entries in Keel's report with the `Sounding startup discovery complete` log. Inspect the plugin's internal `Methods` snapshot with a test observer. Compare each loaded method's module MVID and definition token with the stored key. Verify both targets on the same body, and check the generated steps separately from the methods that start them. Save the logs locally. No capture or timing probe is required.
+
 ## Check Keel startup and teardown
 
 **Local installation.** With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll` and `_info.ini` sit under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start. Check `BepInEx/Keel-log.txt` for the final cleanup message if BepInEx stops logging during shutdown.

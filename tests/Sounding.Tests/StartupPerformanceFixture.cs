@@ -31,6 +31,7 @@ internal static class StartupPerformanceFixture
     private static void Exercise(string root)
     {
         var plugin = new Plugin();
+        int scans = HarmonyLib.Harmony.Reads;
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         Action Message(string name) => typeof(Plugin).GetMethod(name, flags)!.CreateDelegate<Action>(plugin);
         StartupSession? Session() => (StartupSession?)typeof(Plugin).GetField("session", flags)!.GetValue(plugin);
@@ -105,6 +106,7 @@ internal static class StartupPerformanceFixture
         Require(domain.Searches == searches && ModernKeel.Reads == 2 && Application.FocusReads == focusReads,
             "A settled idle frame performed assembly lookup, snapshot, or focus work.");
 
+        Require(HarmonyLib.Harmony.Reads == scans + 1 && plugin.Methods != null, "Expected one ready catalog.");
         Application.Focused = false;
         Press();
         Require(ModernKeel.Reads == 2, "An unfocused shortcut reached Keel.");
@@ -120,10 +122,12 @@ internal static class StartupPerformanceFixture
         Require(Session()!.Captures.CaptureRef == "S0001-C0001" &&
             !Directory.EnumerateDirectories(Path.Combine(root, "Sounding")).Any(),
             "Manual shortcut failed to reserve independently of control and export storage.");
+        for (int i = 0; i < 1000; i++) Frame(false);
+        Require(HarmonyLib.Harmony.Reads == scans + 1, "Sampling repeated discovery.");
         ModernKeel.Throw = true;
         Press();
         Press();
-        Require(ModernKeel.Reads == 4 && Session() == null && !SceneManager.Subscribed && NativeWindows.Last == null &&
+        Require(ModernKeel.Reads == 4 && plugin.Methods == null && Session() == null && !SceneManager.Subscribed && NativeWindows.Last == null &&
             PlayerLoop.Sets == sets + 2 && PlayerLoop.Current.subSystemList!.Length == 1 &&
             warnings[^1].Contains("fixture failure"), "Failing live API left a hook or kept polling.");
         disable();
@@ -135,7 +139,7 @@ internal static class StartupPerformanceFixture
         ModernKeel.Version = "0.10.0";
         enable();
         Frame(false);
-        Require(Session()?.DiscoveryComplete == true, "Compatible later Keel failed after re-enable.");
+        Require(HarmonyLib.Harmony.Reads == scans + 2 && Session()?.DiscoveryComplete == true, "Compatible later Keel failed after re-enable.");
         Require(Session()!.Captures.Id != id && Session()!.Captures.SessionRef == null,
             "Re-enable reused the session identity.");
         long now = 0;
@@ -149,7 +153,7 @@ internal static class StartupPerformanceFixture
         Require(startup.Captures.Frozen?.CutoffTicks == 2000 && ModernKeel.Reads == 5,
             "A quiet plugin frame missed the cutoff or polled Keel again.");
         disable();
-        Console.WriteLine("PASS inactive and settled idle work (10,000 frames each), startup polling, input edges, and hook cleanup");
+        Console.WriteLine("PASS one catalog per enable, no rescans over 1,000 armed frames, inactive and settled idle work (10,000 frames each), startup polling, input edges, and hook cleanup");
     }
 
     /// <summary>Reports unexpected work or a missed callback effect.</summary>

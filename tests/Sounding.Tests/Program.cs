@@ -314,6 +314,14 @@ try
     }
 
     // A package path selects the full suite. Focused modes return before this point.
+    if (args[0] == "--catalog")
+    {
+        CatalogFixture.Run();
+        StartupPerformanceFixture.Run();
+        return 0;
+    }
+
+    CatalogFixture.Run();
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
     ControlFixture.Run();

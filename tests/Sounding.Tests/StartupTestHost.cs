@@ -174,7 +174,7 @@ namespace BepInEx
 
     internal static class Paths { internal static string BepInExRootPath { get; set; } = ""; }
 
-    public class BaseUnityPlugin
+    public class BaseUnityPlugin : UnityEngine.MonoBehaviour
     {
         internal Configuration.ConfigFile Config { get; } = new();
         internal TestLogger Logger { get; } = new();
@@ -194,7 +194,8 @@ namespace BepInEx.Bootstrap
 {
     internal static class Chainloader
     {
-        public static readonly Dictionary<string, object> PluginInfos = new() { ["test.example"] = new() };
+        public static readonly Dictionary<string, Registration> PluginInfos = new() { ["test.example"] = new() };
+        internal sealed record Registration(BaseUnityPlugin? Instance = null);
     }
 }
 

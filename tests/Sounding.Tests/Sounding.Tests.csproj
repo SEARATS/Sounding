@@ -67,6 +67,8 @@
     <Compile Include="../../src/Sounding/ControlReply.cs" Link="ControlReply.cs" />
     <Compile Include="../../src/Sounding/RecorderCommands.cs" Link="RecorderCommands.cs" />
     <Compile Include="../../src/Sounding/ExternalControl.cs" Link="ExternalControl.cs" />
+    <Compile Include="../../src/Sounding/MethodCatalog.cs" Link="MethodCatalog.cs" />
+    <Compile Include="../../src/Sounding/CatalogScan.cs" Link="CatalogScan.cs" />
     <Compile Include="../../src/Sounding/Plugin.cs" Link="Plugin.cs" />
     <Compile Include="../../src/Sounding/KeelUiProbe.cs" Link="KeelUiProbe.cs" />
     <Compile Include="../../src/Sounding/StartupSession.cs" Link="StartupSession.cs" />
