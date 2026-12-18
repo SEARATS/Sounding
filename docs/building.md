@@ -204,6 +204,10 @@ On a disposable installation on each rig, use the [file protocol](guides/integra
 
 The shared writer charges logical bytes for numbering, control, checkpoints, and final data before each write. The [shared limiter](../src/Sounding/WriteBudget.cs) bounds bursts and sustained output. Check loader diagnostics and reads separately during [full I/O qualification](design/cli.md#31--exported-capability-reports-and-v1-io-acceptance). Physical disk traffic can differ.
 
+Run `--checkpoints` to check a cutoff during a paced write. While sampling, control and checkpoints share the recording allowance. After the recorder seals history, the outstanding checkpoint finishes under the aggregate limit and keeps its checkpoint byte count. The final export waits for that worker. Compare the simulated limiter wait with the [measured Stop times](verification/milestone-2.md#checkpoint-drain-and-lost-replies) for both formats. The default 120-second wait includes serialization, storage, and reply delivery.
+
+Run `--replay` on Windows to exercise failure to create a Stop reply after publication. Confirm that recovery returns the saved result and an identical retry leaves the publication count unchanged.
+
 ## Check investigation phase boundaries
 
 Build `0.2.12.1` adds live phases to [Mark](guides/integrators.md#controlled-command-verification). Use the [offline harness](#reopen-a-capture-offline) and run `dotnet $tests --phases`. Expect two passes on Windows. The file exchange fixture requires Windows. The lifecycle fixture also runs on Linux.
