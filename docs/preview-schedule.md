@@ -13,7 +13,7 @@
 
 1. **Recorder.** Carry forward the [five M2 phases](implementation-plan.md), including both control paths, all 20 commands, continuous and triggered recording, phases, bookmarks, annotations, checkpoint recovery, export, validation, and reuse. Recheck any later changes on both rigs.
 2. **Overlay.** Keep the indicator, graph, controls, and selection usable through hiding and transfer. Attach the [UI matrix](design/later-milestones.md#162--phase-331--align-sounding-with-sea-powers-native-ui) from [#118](https://github.com/SEARATS/sp-sounding/issues/118). State exact versions and open issues.
-3. **Attribution.** Attach the blind investigation and separate maximum-instrumentation write results from [#52](https://github.com/SEARATS/sp-sounding/issues/52). Verify that live, frozen, and reopened timing, calls, coverage, and uncertainty agree. Withhold the invitation if a tester cannot reproduce that workflow.
+3. **Attribution.** Attach the blind investigation and separate maximum-instrumentation write results from [#52](https://github.com/SEARATS/sp-sounding/issues/52). Verify that live, frozen, and reopened timing, calls, coverage, and uncertainty agree. Each reader follows a measured cross-mod path to one retained invocation and explains one coverage limit. Withhold the invitation if a tester cannot reproduce that workflow.
 4. **Instructions.** Turn the [preview quick start](guides/preview.md) into an [illustrated PDF](guides/pdf-editions.md#first-preview). Have a first-time tester on each platform follow it without coaching. Record corrections, installation, recovery, and rollback. Pair the verified PDF with the exact build.
 5. **Scope.** List unfinished features, unsupported configurations, known overhead, and outstanding qualification. Memory investigations, matched comparisons, bottleneck diagnosis, and final customization may still be incomplete. A preview grants no additional platform support.
 
@@ -24,6 +24,8 @@ The release owner chooses the recipients and approves each distribution separate
 Collect the reproduction steps, precise version, mod set, selected frame, observed timings, and coverage. Ask before collecting any recording. Review file names, notes, and scenario text for private information. Link confirmed regressions to the affected task. Pause distribution for data loss, attribution errors, or startup failures. Issue a new numbered build after a fix and repeat affected checks. End a round by recording the findings, unresolved issues, and replacement or rollback instructions.
 
 ## Documentation before v1
+
+Use [#188](https://github.com/SEARATS/sp-sounding/issues/188) for the optional comparison walkthrough. Carry the [#189 qualification matrix](https://github.com/SEARATS/sp-sounding/issues/189) into #65 and the release guides. Show both a comparable path and a change that cannot be calculated reliably.
 
 [PDF production and review](guides/pdf-editions.md) follows the guide walkthroughs. The three stable editions can proceed in parallel after phase 4.3. All three must pass [#131](https://github.com/SEARATS/sp-sounding/issues/131) before release preparation.
 

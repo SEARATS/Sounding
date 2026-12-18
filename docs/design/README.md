@@ -21,7 +21,7 @@ The [verified baseline](../verification/milestone-1.md) gives the actual support
 | 134–141 | [Investigation task acceptance](investigation-tasks.md) and [phase CSV columns](phase-table.md) | Check timing, phase selection, and annotations |
 | 142–153 | [Client and CLI task acceptance](client-tasks.md) | Deliver a client, command, or combined package |
 | 154–160 | [Unattended qualification and milestone exit](qualification.md) | Prove repeatable operation and recovery |
-| 161–166 | [UI compatibility, investigations, and instrumentation costs](later-milestones.md) | Qualify UI compatibility, attribution, and cost |
+| 161–167 | [UI compatibility, investigations, and instrumentation costs](later-milestones.md) | Qualify UI compatibility, [caller analysis](later-milestones.md#167--method-and-caller-analysis), attribution, and cost |
 
 [Guide drafts and release gates](../preview-schedule.md) · [Automation guide](../guides/integrators.md)
 

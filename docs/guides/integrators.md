@@ -921,4 +921,6 @@ Control reports `annotation_schema`, `unsaved_annotations`, and `annotation_erro
 5. For an interrupted recording, show the latest completed checkpoint as a cumulative snapshot. Never add consecutive snapshots. Avoid subtracting maxima or percentiles. Label absent frame detail explicitly.
 6. Load optional annotations only when their GUIDs match. Keep a way to view original values. Remove private labels, paths, logs, and free text from shared reports. Review the [third-party comparison guidance](../design/performance-analyzer-design.md#capture-format-and-external-tools) before combining external traces.
 
+**Planned method detail.** [§167](../design/later-milestones.md#167--method-and-caller-analysis) requires versioned evidence in final exports. Check the declared format and coverage before using invocation records. Resolve a parent only within the same recording, generation, and thread. Use each endpoint's catalog revision. A missing relationship can reflect lost detail. Older recordings and summary-only checkpoints cannot establish that no calls occurred. Compare ordered method paths across runs, never invocation IDs.
+
 [All 20 commands](user-guide.md#cli-reference) · [Failure and recovery scenarios](../design/qualification.md) · [Example verification](../design/wire-format.md#95--protocol-and-cli-example-assignments)

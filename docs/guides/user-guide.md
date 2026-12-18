@@ -145,12 +145,20 @@ A session spans one enable of the plugin. It can contain several recordings. The
 
 ## Investigate a slow frame
 
-**Planned for M2 and M3.** Select the relevant interval in **Phases**. Inclusive includes its children. Exclusive removes child intervals, which can leave several separate stretches of time. Use **Whole Capture** to clear the selection. Check gaps, missing frames, and completion flags before interpreting a percentile. Select a bookmark or the worst retained frame to open the detail.
+Select the relevant interval in **Phases**. Inclusive includes its children. Exclusive removes child intervals, which can leave several separate stretches of time. Use **Whole Capture** to clear the selection. Check gaps, missing frames, and completion flags before interpreting a percentile. Select a bookmark or the worst retained frame to open the detail.
+
+**Planned for M3.** Follow a hitch from a mod to a measured call.
 
 1. With no known suspect, use **discovery**. In **Mods**, sort by observed main-thread self time per covered frame. Compare eligible, instrumented, and observed counts. Distinguish an unmeasured method from an installed probe that never ran.
 2. Choose a suspect and save a **focused** selection. Restart, confirm the binary and selected methods, and repeat the workload. With more than 256 eligible methods, repeat in batches. Keep each run’s totals separate.
 3. In **Methods**, inspect call counts, worst calls, and measured time. An 8 ms call containing a 3 ms measured child has 5 ms of observed self time. Unmeasured callees can remain inside that 5 ms. Adding parent and child inclusive times double-counts work.
-4. Check the thread and heartbeat source at the hitch. A worker can overlap the main thread. Shared ownership, dropped spans, and time outside measured methods limit the conclusion. Reopen the saved capture and confirm that ownership, frame, and coverage still agree. Repeat under matched conditions before attributing a regression.
+4. In **Call tree**, expand the selected thread. Choose **Callers** to see which measured methods led here or **Callees** to see where the work went next. Check both owners. A helper shared by several mods may have no single known owner. A missing probe can hide an intermediate call.
+5. Choose **Hot path** to highlight the connected chain with the most observed self time. Open **Invocations** for a single call, its parent, thread, start, end, duration, and frame range. Return to the same frame. If the recording lost detail, check the gap before drawing a conclusion.
+6. Check the thread and heartbeat source at the hitch. A worker can overlap the main thread. Shared ownership, dropped spans, and time outside measured methods limit the conclusion. Reopen the saved capture and confirm that ownership, frame, and coverage still agree. Repeat under matched conditions before attributing a regression.
+
+**Reading the planned statistics.** Compare total, average, minimum, maximum, median, p95, and p99 for inclusive and observed self time. Check the number of valid calls. A frame may contain part of a call that began earlier. Its overlapping work counts toward the frame, while the duration distribution uses complete calls in the selection. A retained interval may cover only part of a long recording.
+
+**Planned for M4.** In Compare, select matching scopes. Check whether a caller invoked the method more often or each call took longer. Follow each run's own hot path. If a method changed identity or coverage differs, check the explanation beside the unavailable change. [Measurement rules](../design/later-milestones.md#167--method-and-caller-analysis)
 
 ## Annotate a recording
 
