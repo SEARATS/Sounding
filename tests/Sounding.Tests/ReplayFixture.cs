@@ -93,10 +93,36 @@ internal sealed class ReplayFixture : IDisposable
                 exports.ExplicitExport();
             using (var continuous = new ReplayFixture(Directory.CreateDirectory(Path.Combine(root, "live")).FullName))
                 continuous.ContinuousCommands();
+            using (var observer = new ReplayFixture(Directory.CreateDirectory(Path.Combine(root, "observe")).FullName))
+                observer.DelayedStatus();
             CancelAtPathBudget(root);
             Console.WriteLine("PASS deterministic replay, sequencing, recovery, and lost acknowledgements");
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>Holds a snapshot across Status admission and verifies the same query survives one full retry interval.</summary>
+    private void DelayedStatus()
+    {
+        Tick();
+        var status = New("status", observer);
+        Send(status);
+        Tick();
+        using (File.Open(snapshot, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Tick();
+            int attempts = control.Attempts;
+            Check(control.Notice != null && File.Exists(slot) && !File.Exists(Response(status)),
+                "Snapshot contention did not hold Status admission.");
+            Tick(4.875);
+            Check(control.Attempts == attempts && File.ReadAllBytes(slot).SequenceEqual(status.Encode()),
+                "The pending Status changed or retried early.");
+        }
+        Tick();
+        Receive(status);
+        Check(control.Notice == null && !File.Exists(slot) && Next == status.Sequence + 1 && starts == 0,
+            "Status recovery lost the request or advanced twice.");
+        Console.WriteLine("  Status survived snapshot contention and completed once after five seconds.");
     }
 
     /// <summary>Creates an isolated installation whose longest C9999 path fits in exactly 240 UTF-16 units.</summary>
@@ -206,10 +232,17 @@ internal sealed class ReplayFixture : IDisposable
         if (before != CaptureState.Idle && session.State == CaptureState.Idle) releases++;
     }
 
-    /// <summary>Pumps a bounded number of ticks before failing with the operation and current control notice.</summary>
-    private void Until(Func<bool> done, string step)
+    /// <summary>Pumps a bounded number of ticks and reports any reply delayed beyond the initial four seconds.</summary>
+    private void Until(Func<bool> done, string step, bool allowRetry = false)
     {
         for (int i = 0; i < 32 && !done(); i++) Tick();
+        // Allow one five-second publication retry inside the ten-second request lifetime.
+        // Keep shorter bounds for checking intermediate states such as pending admission.
+        if (allowRetry && !done() && control.Notice != null)
+        {
+            Console.WriteLine($"  Delayed {step}. {control.Notice}");
+            for (int i = 0; i < 44 && !done(); i++) Tick();
+        }
         Check(done(), "No progress during " + step + ". " + control.Notice);
     }
 
@@ -228,7 +261,7 @@ internal sealed class ReplayFixture : IDisposable
     private Reply Receive(Request request, string outcome = "succeeded", string? reason = null)
     {
         string path = Response(request);
-        Until(() => File.Exists(path), request.Command + " reply");
+        Until(() => File.Exists(path), $"{request.Command} reply at sequence {request.Sequence}", allowRetry: true);
         var bytes = File.ReadAllBytes(path);
         var body = JsonSerializer.Deserialize<JsonElement>(bytes);
         Check(body.EnumerateObject().Count() == (request.Command == "recover" ? 22 : 19) &&

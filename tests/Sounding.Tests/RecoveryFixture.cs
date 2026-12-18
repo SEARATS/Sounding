@@ -180,6 +180,16 @@ internal static class RecoveryFixture
         }
     }
 
+    /// <summary>Checks the five native fields and the original signed code for the Windows player.</summary>
+    private static void CheckNative(JsonElement diagnostic, int code)
+    {
+        var native = diagnostic.GetProperty("details").GetProperty("native");
+        Check(native.EnumerateObject().Count() == 5 && native.GetProperty("platform").GetString() == "windows" &&
+            native.GetProperty("domain").GetString() == "hresult" && native.GetProperty("code").GetInt32() == code &&
+            native.GetProperty("name").ValueKind == JsonValueKind.Null &&
+            native.GetProperty("process").GetString() == "sea_power", "Lost the player's native diagnostic.");
+    }
+
     /// <summary>Checks primary results and replay when outcome publication fails, including explicit recovery after a failed Stop.</summary>
     private static void Commands(string root, string action)
     {
@@ -236,8 +246,11 @@ internal static class RecoveryFixture
         Drain(session);
         var reply = JsonSerializer.Deserialize<JsonElement>(result);
         var warning = reply.GetProperty("warnings").EnumerateArray().Single();
+        CheckNative(warning, session.Outcomes.Warning!.Native);
+        if (action == "stop") CheckNative(reply.GetProperty("errors")[0], unchecked((int)0x80070070));
         Check(warning.GetProperty("code").GetString() == "outcome_write_failed" &&
-            warning.GetProperty("details").GetProperty("native").GetProperty("hresult").GetInt32() != 0 &&
+            warning.GetProperty("details").GetProperty("capture_ref").GetString() == Reference &&
+            warning.GetProperty("details").GetProperty("reason_code").GetString() == session.Outcomes.Warning.Reason &&
             reply.GetProperty("outcome").GetString() == (action == "stop" ? "failed" : "succeeded") &&
             warnings.Count == 1 && CapturePanel.CheckpointLabel(session).Contains("outcome_write_failed"),
             "Supplementary warning changed or displaced the primary result.");

@@ -165,6 +165,7 @@ internal sealed partial class LiveFixture(Installation game)
                 Check(JsonNode.DeepEquals(providers, report["capabilities"]!["providers"]), "Provider states changed.");
             else Check(report["owner_actions"]!.AsArray().Count == 0, "Claimed control of a manual capture.");
         }
+        await OutcomeWarningAsync(state);
         state["ready"] = false;
         Set(state);
         await Run("status --live", 1, "startup_in_progress");
@@ -188,6 +189,27 @@ internal sealed partial class LiveFixture(Installation game)
             "An old session's matching reply established liveness after a restart.");
         Set(Snapshot(session, 1));
         await Run("capabilities --live");
+    }
+
+    /// <summary>Preserves a prior capture's sharing error in Status while excluding private extensions.</summary>
+    private async Task OutcomeWarningAsync(JsonObject state)
+    {
+        var warning = JsonNode.Parse("""
+            {"code":"outcome_write_failed","source":"recorder","message":"History may be incomplete.",
+             "guidance":"Check access.","details":{"capture_ref":"S0042-C0012","reason_code":"file_in_use",
+             "private":"SECRET","native":{"hresult":-2147024864}}}
+            """)!;
+        state["outcome_warning"] = warning;
+        Set(state);
+        foreach (string command in new[] { "status", "status --live --verbose" })
+        {
+            var result = await Run(command, warning: "outcome_write_failed");
+            var details = result["outcome_warning"]!["details"]!;
+            Check(details["capture_ref"]!.ToString() == "S0042-C0012" && details["reason_code"]!.ToString() == "file_in_use" &&
+                details["native"]!["process"]!.ToString() == "sea_power" && details["native"]!["code"]!.GetValue<long>() == -2147024864 &&
+                !result.ToJsonString().Contains("SECRET"), "Incomplete or unsafe prior outcome warning.");
+        }
+        state.Remove("outcome_warning");
     }
 
     /// <summary>Confirms every condition immediately and across a single transition without publishing at each tick.</summary>

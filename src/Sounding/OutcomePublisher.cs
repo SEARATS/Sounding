@@ -49,9 +49,7 @@ namespace Sounding
             json.WriteStartObject("details");
             json.WriteString("capture_ref", Reference);
             json.WriteString("reason_code", Reason);
-            json.WriteStartObject("native");
-            json.WriteNumber("hresult", Native);
-            json.WriteEndObject();
+            ControlReply.WriteNative(json, Native);
             json.WriteEndObject();
             json.WriteEndObject();
         }

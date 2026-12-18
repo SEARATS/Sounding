@@ -37,7 +37,7 @@ namespace Sounding
         internal readonly long? DurationSeconds;
         internal readonly bool Interrupted;
         // Intake can attach a destination access failure without changing the request identity.
-        internal Exception? StorageError { get; set; }
+        internal CaptureStorage? StorageError { get; set; }
         internal readonly OriginalOperation? Original;
         internal bool Observer => Command == "status" || Command == "capabilities" || Command == "recover";
 
