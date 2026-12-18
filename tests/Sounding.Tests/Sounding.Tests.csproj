@@ -58,6 +58,7 @@
     <Compile Include="../../src/Sounding/PhaseValidation.cs" Link="PhaseValidation.cs" />
     <Compile Include="../../src/Sounding/PhaseHistory.cs" Link="PhaseHistory.cs" />
     <Compile Include="../../src/Sounding/CaptureHistory.cs" Link="CaptureHistory.cs" />
+    <Compile Include="../../src/Sounding/MethodHistory.cs" Link="MethodHistory.cs" />
     <Compile Include="../../src/Sounding/HistoryRing.cs" Link="HistoryRing.cs" />
     <Compile Include="../../src/Sounding/SessionClock.cs" Link="SessionClock.cs" />
     <Compile Include="../../src/Sounding/ControlSnapshot.cs" Link="ControlSnapshot.cs" />

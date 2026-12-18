@@ -114,6 +114,7 @@ internal static class CatalogFixture
     internal static void Run()
     {
         OwnershipFixture.Run();
+        RevisionFixture.Run();
         var dual = typeof(DualEntry);
         var first = dual.GetMethod("Yield")!;
         var second = dual.GetMethod("Wait")!;

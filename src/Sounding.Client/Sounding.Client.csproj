@@ -41,6 +41,7 @@
     <Compile Include="../Sounding/PhaseValidation.cs" Link="Recordings/PhaseValidation.cs" />
     <Compile Include="../Sounding/PhaseHistory.cs" Link="Recordings/PhaseHistory.cs" />
     <Compile Include="../Sounding/CaptureHistory.cs" Link="Recordings/CaptureHistory.cs" />
+    <Compile Include="../Sounding/MethodHistory.cs" Link="Recordings/MethodHistory.cs" />
     <Compile Include="../Sounding/HistoryRing.cs" Link="Recordings/HistoryRing.cs" />
     <Compile Include="../Sounding/CaptureReducer.cs" Link="Recordings/CaptureReducer.cs" />
     <Compile Include="../Sounding/CaptureManifest.cs" Link="Recordings/CaptureManifest.cs" />

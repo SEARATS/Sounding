@@ -5,7 +5,7 @@
 // Responsibilities
 //   Separate patch targets from eligible bodies and merge independent discoveries by key.
 // Threading and performance
-//   One main-thread build publishes read-only collections. No per-frame reflection.
+//   Each main-thread scan publishes read-only collections. No per-frame reflection.
 
 using System;
 using System.Collections.Generic;
@@ -89,6 +89,8 @@ namespace Sounding
 
     internal sealed class MethodCatalog
     {
+        internal int Revision { get; }
+        internal DateTimeOffset ScannedUtc { get; }
         internal IReadOnlyList<CatalogEntry> Entries { get; }
         internal IReadOnlyList<string> Registrations { get; }
         internal IReadOnlyList<CatalogBody> Bodies { get; }
@@ -98,8 +100,10 @@ namespace Sounding
 
         /// <summary>Copies the scan results without publishing mutable builder state.</summary>
         internal MethodCatalog(IEnumerable<CatalogEntry> entries, IEnumerable<string> registrations,
-            IEnumerable<CatalogBody> bodies, bool limited, int errors, int excluded)
+            IEnumerable<CatalogBody> bodies, bool limited, int errors, int excluded, int revision)
         {
+            Revision = revision;
+            ScannedUtc = DateTimeOffset.UtcNow;
             Entries = Array.AsReadOnly(entries.ToArray());
             Registrations = Array.AsReadOnly(registrations.ToArray());
             Bodies = Array.AsReadOnly(bodies.ToArray());

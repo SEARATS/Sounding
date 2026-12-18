@@ -124,6 +124,9 @@ internal static class StartupPerformanceFixture
             "Manual shortcut failed to reserve independently of control and export storage.");
         for (int i = 0; i < 1000; i++) Frame(false);
         Require(HarmonyLib.Harmony.Reads == scans + 1, "Sampling repeated discovery.");
+        var previous = plugin.Methods!;
+        Require(plugin.RescanMethods().Revision == 2 && previous.Revision == 1 &&
+            HarmonyLib.Harmony.Reads == scans + 2, "Explicit scan must publish once.");
         ModernKeel.Throw = true;
         Press();
         Press();
@@ -139,7 +142,7 @@ internal static class StartupPerformanceFixture
         ModernKeel.Version = "0.10.0";
         enable();
         Frame(false);
-        Require(HarmonyLib.Harmony.Reads == scans + 2 && Session()?.DiscoveryComplete == true, "Compatible later Keel failed after re-enable.");
+        Require(HarmonyLib.Harmony.Reads == scans + 3 && plugin.Methods?.Revision == 1 && Session()?.DiscoveryComplete == true, "Compatible later Keel failed after re-enable.");
         Require(Session()!.Captures.Id != id && Session()!.Captures.SessionRef == null,
             "Re-enable reused the session identity.");
         long now = 0;
@@ -153,7 +156,7 @@ internal static class StartupPerformanceFixture
         Require(startup.Captures.Frozen?.CutoffTicks == 2000 && ModernKeel.Reads == 5,
             "A quiet plugin frame missed the cutoff or polled Keel again.");
         disable();
-        Console.WriteLine("PASS one catalog per enable, no rescans over 1,000 armed frames, inactive and settled idle work (10,000 frames each), startup polling, input edges, and hook cleanup");
+        Console.WriteLine("PASS one startup catalog per enable, one explicit refresh, no automatic rescans over 1,000 armed frames, inactive and settled idle work (10,000 frames each), startup polling, input edges, and hook cleanup");
     }
 
     /// <summary>Reports unexpected work or a missed callback effect.</summary>

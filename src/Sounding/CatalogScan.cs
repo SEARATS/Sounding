@@ -46,11 +46,12 @@ namespace Sounding
             internal Body(MethodIdentity identity) => Identity = identity;
         }
 
-        /// <summary>Reads a bounded snapshot on the main thread before any capture is armed.</summary>
+        /// <summary>Reads a bounded snapshot on the main thread at startup or on explicit rescan.</summary>
         /// <param name="keel">The public Keel API type used by the startup gate.</param>
-        /// <param name="assemblies">Loaded assemblies at readiness, without loading files from disk.</param>
+        /// <param name="assemblies">Currently loaded assemblies, without loading files from disk.</param>
+        /// <param name="revision">Increasing publication number in this enable cycle.</param>
         /// <returns>A partial inventory on metadata failures or limit exhaustion. Counts are then lower bounds.</returns>
-        internal MethodCatalog Read(Type keel, IEnumerable<Assembly> assemblies)
+        internal MethodCatalog Read(Type keel, IEnumerable<Assembly> assemblies, int revision = 1)
         {
             Try(() =>
             {
@@ -77,7 +78,7 @@ namespace Sounding
             var owners = new OwnershipIndex(inventory, incomplete);
             var definitions = bodies.Values.Select(b => new CatalogBody(b.Identity, b.Sources, b.Patches,
                 owners.Resolve(b.Identity, b.Patches), Published(b.Identity.Method.Module.Assembly))).ToArray();
-            return new MethodCatalog(inventory, registrations, definitions, limited, errors, excluded);
+            return new MethodCatalog(inventory, registrations, definitions, limited, errors, excluded, revision);
         }
 
         /// <summary>Queries each loaded image once. Keep only the published leaf, never a path or a substitute key.</summary>

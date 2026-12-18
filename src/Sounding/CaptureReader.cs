@@ -113,6 +113,7 @@ namespace Sounding
 
         internal JsonElement? Capabilities { get; }
         internal bool CapabilityWarning => Manifest.Major == 2 && Capabilities == null;
+        internal MethodHistory? Methods { get; }
         internal JsonElement? FinalManifest { get; }
         internal IReadOnlyList<PhaseSummary> Phases { get; } = Array.Empty<PhaseSummary>();
 
@@ -161,6 +162,8 @@ namespace Sounding
                     Manifest = FinalFormat.Read(source, root, version, out var phases);
                     Phases = phases;
                     FinalManifest = root.Clone();
+                    if (root.TryGetProperty("method_history", out var history))
+                        Methods = MethodHistory.Read(history, Manifest.Start, Manifest.End);
                     if (report) Capabilities = FinalCapabilities.Read(source, Manifest, root);
                 }
                 else

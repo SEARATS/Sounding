@@ -182,7 +182,22 @@ namespace Sounding
         private bool awaitingTriggerFrame;
 
         /// <summary>Blocks further sampling while the session detaches its providers.</summary>
-        internal void Seal() => sealedForWrites = true;
+        internal void Seal()
+        {
+            sealedForWrites = true;
+            Methods?.Seal();
+        }
+
+        internal MethodHistory? Methods { get; private set; }
+
+#if !SOUNDING_READER
+        /// <summary>Allocates a timeline only for captures with method evidence.</summary>
+        internal MethodHistory BeginMethods()
+        {
+            if (sealedForWrites) throw new InvalidOperationException("Capture sealed.");
+            return Methods ??= new MethodHistory();
+        }
+#endif
 
         /// <summary>Initializes segment timing and derives the first tick that qualifies as a 50 ms hitch.</summary>
         internal CaptureHistory(CaptureSegment segment, long frequency,
