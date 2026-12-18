@@ -454,8 +454,10 @@ internal static class CheckpointFixture
         session.Format = CaptureFormat.Uncompressed; // The first seal already committed the default ZIP.
         var schedule = session.Checkpoints!;
         var request = New(action, action == "cancel" ? new { confirmed = true } : new { });
+        Check(!schedule.Pacing.Draining, "An active recording bypassed the sampling budget.");
         Check(Apply(request) == null && session.State == CaptureState.Closing && session.CaptureRef == reference &&
-            commands.PollPublication(session) == null && !session.IsSampling && schedule.Busy, "Premature release.");
+            commands.PollPublication(session) == null && !session.IsSampling && schedule.Busy && schedule.Pacing.Draining,
+            "Closing must stop sampling and drain the sealed checkpoint before release.");
         now += 35000;
         session.PollCheckpoints();
         Check(schedule.Skipped == 0 && session.State == CaptureState.Closing, "Scheduled after cutoff.");
