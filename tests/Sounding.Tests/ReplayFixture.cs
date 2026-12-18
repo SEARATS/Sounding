@@ -226,10 +226,19 @@ internal sealed class ReplayFixture : IDisposable
     {
         now += seconds;
         var before = session.State;
+        var previous = session.Outcomes.Latest;
         session.PollTail();
         control.Tick(session, now);
         control.Complete(now);
-        if (before != CaptureState.Idle && session.State == CaptureState.Idle) releases++;
+        if (before != CaptureState.Idle && session.State == CaptureState.Idle)
+        {
+            releases++;
+            // Discard can hold its reply for a real outcome write. Keep the simulated
+            // clock still until that new worker completes, then poll the reply normally.
+            var outcome = session.Outcomes.Latest;
+            if (outcome != null && outcome != previous)
+                Check(outcome.Wait(TimeSpan.FromSeconds(4)), "Release outcome worker did not complete.");
+        }
     }
 
     /// <summary>Pumps a bounded number of ticks and reports any reply delayed beyond the initial four seconds.</summary>
@@ -395,12 +404,22 @@ internal sealed class ReplayFixture : IDisposable
         var delayed = New("finish");
         var occupant = New("status", observer);
         Send(occupant);
+        // Make the response name unavailable before Stop publishes the final.
+        // A successful write must survive failure to create the acknowledgement.
+        Directory.CreateDirectory(Response(success));
         CompleteWrite();
-        var published = Receive(success);
+        Until(() => control.Notice?.Contains("could not save a response") == true, "blocked Stop response");
+        Check(Directory.Exists(Response(success)) && files.Published == 1 && session.Frozen?.PublishedPath != null &&
+            session.Controller == owner && session.CaptureId == target && releases == 0, "Lost the published Stop.");
+        Directory.Delete(Response(success));
         Check(File.ReadAllBytes(slot).SequenceEqual(occupant.Encode()), "Stop consumed another request.");
         Receive(occupant);
         Check(Next == occupant.Sequence + 1 && Revision > delayed.Revision && session.State == CaptureState.Frozen &&
             session.Controller == owner && session.CaptureId == target && releases == 0, "A rejected Finish ran later.");
+        var recovered = Recover(success, "retained_result", "succeeded");
+        var published = Exchange(success, consume: false);
+        Check(JsonElement.DeepEquals(recovered, published.Body) && files.Published == 1 && writes == 2,
+            "Stop replay after response failure changed the result or repeated the write.");
         Replay(finishDuringWrite, refusal, "rejected", "invalid_recorder_state");
         Reject(delayed with { Sequence = Next }, "state_revision_mismatch");
         Reject(New("finish") with { Revision = frozen }, "state_revision_mismatch");

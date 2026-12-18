@@ -475,3 +475,27 @@ The [standard](#code-documentation-standard), [External Control and identity](#e
 - All 184 C# files passed the header and method review in both reader configurations. The 1,573 distinct method and constructor declarations had summaries. All 23 public client contracts, including the two options records, matched their parameters and return types. Three [client examples](../guides/integrators.md#read-a-session-from-net) compiled independently. The stored examples retain their original build numbers.
 - The [recorder runner](../../tests/Sounding.Tests/Program.cs) separates child processes, focused checks, and the full package run. The fixture exercised the five-file layout, both native host formats, version metadata, and the plugin entry point. The offline client probe checked implicit phase selection, cancellation before release, and recovery after a published request timed out.
 - Release and staging produced zero warnings or errors. Six generated XML files parsed. All 10,600 compiled method definitions matched the baseline, as did the six embedded views in the plugin and the test assembly. All six assemblies were byte-identical in builds without debug symbols. Every package hash matched [2.3c](#23c--cross-platform-recording-and-recovery). Windows passed 49 recorder checks, and Ubuntu under WSL passed 12 focused recorder checks. Both passed nine client groups. The shared-runtime, packaged, and copied CLI each passed 12 groups on Windows and 13 on Ubuntu. The [register](planned-tests.md#open-cases-and-evidence) records a diagnostic issue with oversized checkpoint collections on both revisions. This offline review adds no retail or pacing claims.
+
+## Checkpoint drain and lost replies
+
+[#175](https://github.com/SEARATS/Sounding/issues/175) · Tested [87c3e4f](https://github.com/SEARATS/Sounding/commit/87c3e4f6cf93bf7f43f3784890b0a3849d461a9b) against [ff321b8](https://github.com/SEARATS/Sounding/commit/ff321b8bf4d74cb13c0c3384388eafbafb836bb3) · **0.2.31.2** · Windows x64 offline
+
+The [§31](../design/cli.md#31--exported-capability-reports-and-v1-io-acceptance) workload filled the retained tables, 512 bookmarks, and 256 phases with dense Unicode text. With a 9,306,346-byte checkpoint in progress, the original Stop timed out before final publication began. Recovery found one successful publication in each format. The corrected writer keeps the sampling limit until cutoff, then drains the sealed checkpoint under the aggregate limit. Stop still waits up to 120 seconds.
+
+| Format | Original timeout and later publication | Corrected Stop during checkpoint | Corrected Stop after checkpoint |
+|---|---|---|---|
+| ZIP | 120.045 s and 140.082 s | 4.709 s | 1.450 s |
+| Directory | 120.040 s and 141.955 s | 6.631 s | 3.358 s |
+
+- With simulated sampling and real file writes, all four corrected runs published once, passed strict validation, and returned to unowned Idle with unchanged checkpoint and final hashes. The two overlap runs peaked at 4,936,129 B in one second and 20,266,436 B in ten seconds across recorder and client writes. With 24 live queries during each uninterrupted checkpoint, the 30-second peak was 2,801,419 B. Client reads were counted separately.
+- The [limiter fixture](../../tests/Sounding.Tests/CheckpointFilesFixture.cs) simulated 107.469 seconds of waiting for a full checkpoint, final, and sidecars at conservative byte limits. The simulation excludes serialization and storage latency. The [retail evidence](#23c--cross-platform-recording-and-recovery) remains specific to `0.2.31.1`. This offline run establishes no new physical disk, frame-pacing, or interruption result.
+- For [§156](../design/qualification.md#156--task-23b--command-failures-interference-and-client-recovery), preventing Stop and Finish response creation produced unconfirmed results on both formats. [Replay](../../tests/Sounding.Tests/ReplayFixture.cs) recovered the saved Stop result before retry. An independent client check reproduced the exact reply bytes, recovered Finish from retained state, and confirmed that a stale Finish could not release the next capture.
+- Windows passed 49 recorder checks, nine client groups, and 12 CLI groups for each of the shared-runtime, packaged, and copied tools. Six focused replay repeats passed after synchronizing the fixture with its release outcome worker. One separate permission-restoration check missed checkpoint 0002. The full suite and four focused repeats passed on the same binaries. The original failure remains unexplained.
+
+| Staged file | SHA-256 |
+|---|---|
+| Sounding.dll | `b6f49134c23d48d54bff8882bf0898fef0b8dc1bfac54398d5112940dc74924b` |
+| CLI/Windows/sounding-cli.exe | `6de285f1168709272cfedb36a5382ef2d79ef7d0de3d41dea5ba5b0d5ce107b9` |
+| CLI/Linux/sounding-cli | `93a8d6fb4955be3be6c24c24c180813d9530aea09fa3761d2b00b616b085e155` |
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |

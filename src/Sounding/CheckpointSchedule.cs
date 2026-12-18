@@ -63,6 +63,7 @@ namespace Sounding
         private readonly PublicationFiles files;
         private readonly Func<Func<string>, Task<string>> submit;
         private Task<string>? pending;
+        internal readonly WriteBudget.CheckpointPacing Pacing = new WriteBudget.CheckpointPacing();
         private long last;
         internal long? LastCompleted { get; private set; }
         internal long SealedSequence { get; private set; }
@@ -150,7 +151,7 @@ namespace Sounding
                 // Allocate the worker closure only after a due interval gets a slot.
                 pending = submit(() =>
                 {
-                    try { return destination.Publish(due, snapshot.Write, files); }
+                    try { return destination.Publish(due, snapshot.Write, files, Pacing); }
                     finally { CaptureWriter.ReleaseSlot(); }
                 });
             }
