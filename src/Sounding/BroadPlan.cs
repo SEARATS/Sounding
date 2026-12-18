@@ -17,8 +17,8 @@ namespace Sounding
     internal sealed class BroadPlan
     {
         internal const int Budget = 256;
-        internal int Revision { get; }
-        internal bool Limited { get; }
+        private readonly int revision;
+        private readonly bool limited;
         internal IReadOnlyList<MethodInfo> Selected { get; }
         private readonly (string? Guid, bool Shared, MethodInfo[] Methods)[] groups;
 
@@ -29,8 +29,8 @@ namespace Sounding
         internal BroadPlan(MethodCatalog catalog, int budget = Budget)
         {
             if (budget < 0 || budget > Budget) throw new ArgumentOutOfRangeException(nameof(budget));
-            Revision = catalog.Revision;
-            Limited = catalog.Limited || catalog.Errors != 0;
+            revision = catalog.Revision;
+            limited = catalog.Limited || catalog.Errors != 0;
             var byMod = catalog.Registrations.Concat(catalog.Entries.SelectMany(entry => entry.Aliases.Select(alias => alias.Guid)))
                 .Distinct(StringComparer.Ordinal).ToDictionary(guid => (Guid: (string?)guid, Shared: false),
                     _ => new List<MethodIdentity>());
@@ -74,16 +74,33 @@ namespace Sounding
         /// <summary>Returns an immutable report after probe admission has closed and all writes are sealed.</summary>
         /// <param name="run">The installation results, or null for an empty selection.</param>
         /// <returns>One row per group, retaining the status of every attempted definition.</returns>
-        internal IReadOnlyList<BroadCoverageRow> Coverage(ProbeRun? run)
+        internal BroadCoverage Coverage(ProbeRun? run)
         {
             var attempted = new HashSet<MethodInfo>(Selected);
-            return Array.AsReadOnly(groups.Select(group => new BroadCoverageRow(group.Guid, group.Shared,
+            var rows = Array.AsReadOnly(groups.Select(group => new BroadCoverageRow(group.Guid, group.Shared,
                 group.Methods.Length, Array.AsReadOnly(group.Methods.Where(attempted.Contains).Select(method =>
                 {
                     return run!.Installed.TryGetValue(method, out var counts)
                         ? (method, Failure: (string?)null, counts.Observed)
                         : (method, Failure: (string?)run.Failed[method], false);
                 }).ToArray()))).ToArray());
+            return new BroadCoverage(revision, limited, rows);
+        }
+    }
+
+    /// <summary>Frozen coverage and the arm-time inventory it applies to.</summary>
+    internal sealed class BroadCoverage
+    {
+        internal int Revision { get; }
+        internal bool Limited { get; }
+        internal IReadOnlyList<BroadCoverageRow> Rows { get; }
+
+        /// <summary>Pairs the frozen rows with the catalog's revision and discovery completeness.</summary>
+        internal BroadCoverage(int revision, bool limited, IReadOnlyList<BroadCoverageRow> rows)
+        {
+            Revision = revision;
+            Limited = limited;
+            Rows = rows;
         }
     }
 

@@ -637,7 +637,7 @@ namespace Sounding
             }
             probes?.Close(cutoff.HasValue);
             closingTrace = cutoff.HasValue ? probes?.Trace : null;
-            closingBroad = cutoff.HasValue && broadPlan != null ? (broadPlan, probes) : null;
+            if (cutoff.HasValue && broadPlan != null) closingBroad = (broadPlan, probes);
             broadPlan = null;
             probes = null;
             pendingCutoff = cutoff;
@@ -677,8 +677,7 @@ namespace Sounding
                     Frozen = new FrozenCapture(CurrentSegment!, History!, Clock.Timebase, pendingCutoff.Value, completion)
                     {
                         Invocations = closingTrace,
-                        BroadCoverage = closingBroad is { } broad
-                            ? (broad.Plan.Revision, broad.Plan.Limited, broad.Plan.Coverage(broad.Run)) : null,
+                        BroadCoverage = closingBroad is { } broad ? broad.Plan.Coverage(broad.Run) : null,
                         Controller = Controller,
                         ControllerName = ControllerName,
                         Takeover = Takeover,

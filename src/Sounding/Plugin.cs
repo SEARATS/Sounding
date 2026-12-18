@@ -273,7 +273,9 @@ namespace Sounding
         /// <summary>Logs the frozen arm-time coverage once, including groups with no successful probe.</summary>
         private void ReportBroadCoverage()
         {
-            if (session?.Captures.Frozen is not FrozenCapture capture || capture.BroadCoverage is not { } coverage ||
+            var capture = session?.Captures.Frozen;
+            var coverage = capture?.BroadCoverage;
+            if (capture == null || coverage == null ||
                 reportedBroadCapture == capture.LastSegment.CaptureId) return;
             reportedBroadCapture = capture.LastSegment.CaptureId;
             Logger.LogInfo($"Sounding broad discovery {capture.LastSegment.CaptureRef}, catalog {coverage.Revision}, " +
