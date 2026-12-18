@@ -13,6 +13,24 @@ using System.Runtime.Serialization;
 
 namespace Sounding
 {
+    /// <summary>Median warmed batch totals in stopwatch ticks, separate from recorded calls.</summary>
+    internal readonly struct ProbeCalibration
+    {
+        internal readonly int Batch, Rounds;
+        internal readonly long Bare, Timed, Spans;
+        internal double Floor => (double)Spans / Batch;
+
+        /// <summary>Preserves wall costs separately from the empty duration observed inside the wrapper.</summary>
+        internal ProbeCalibration(int batch, int rounds, long bare, long timed, long spans)
+        {
+            Batch = batch;
+            Rounds = rounds;
+            Bare = bare;
+            Timed = timed;
+            Spans = spans;
+        }
+    }
+
     // Wire names and versions are shared with the offline reader. No live objects enter the serializer.
     [DataContract]
     internal struct Bookmark
@@ -37,6 +55,7 @@ namespace Sounding
     [DataContract]
     internal sealed class CaptureManifest
     {
+        internal ProbeCalibration? Calibration;
         internal MethodHistory? Methods { get; private set; }
         [DataMember(Name = "schema_major", IsRequired = true)] internal int Major = 1;
         [DataMember(Name = "schema_minor", IsRequired = true)] internal int Minor = 1;
@@ -148,6 +167,7 @@ namespace Sounding
                 SessionId = last.SessionId.ToString("N"), CaptureId = last.CaptureId.ToString("N"),
                 Generation = last.Generation, Origin = clock.OriginTicks, Frequency = clock.Frequency,
                 Anchor = clock.UtcAnchor.ToString("O", CultureInfo.InvariantCulture),
+                Calibration = data.History.Calibration,
                 Methods = data.Methods,
                 Start = data.StartTicks, StartUs = clock.ToMicroseconds(data.StartTicks),
                 End = data.CutoffTicks, EndUs = clock.ToMicroseconds(data.CutoffTicks),
