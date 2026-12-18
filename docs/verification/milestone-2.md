@@ -433,3 +433,45 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | CLI/Linux/sounding-cli | `0de16c71755bac889870f360b59e111ce1b3fd4465c97a7d204247fb63e4095b` |
 | _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
 | LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+
+## 2.3c · Cross-platform recording and recovery
+
+[#35](https://github.com/SEARATS/Sounding/issues/35) · [PR #173](https://github.com/SEARATS/Sounding/pull/173) · [15a1c48](https://github.com/SEARATS/Sounding/commit/15a1c4897336cb040f348c8e059082f4f9cf28bb) against [a064f62](https://github.com/SEARATS/Sounding/commit/a064f6235d08fb9c6de99d36a7745319712de87f) · **0.2.31.1**
+
+The [ten exit conditions](../design/qualification.md#milestone-2-exit-criteria) draw on all five phases. Both rigs used the [2.3a player, game scripts, and loaders](#23a--repeatable-unattended-recording) and the five files below. The clean rebuild reproduced every hash. Windows 11 Pro 26300 used the standard library. Ubuntu 26.04.1 with GE-Proton11-16-x86_64 used a registered secondary Steam library with spaces in its path. Each native CLI found the running installation.
+
+- **Unattended recording.** In Red Sea Breakout at ×0, with Steam focused, the panel closed, and 100 ms polling, Transit and Survey recorded 1,002 and 652 frames on Windows and 246 and 172 on Proton. Each pair used one session, one controller, and 27 consecutive live requests. The independent trace matched every eligible frame. Both readers strictly validated all four ZIPs, including after transfer.
+- **Ownership and persistence.** An occupied ZIP target left each recording Frozen and owned. Finish was refused until fresh Export succeeded. Validation, checkpoint preservation, Finish, and reuse passed. Every successful sequence ended in unowned Idle. [Command recovery](#23b--command-failures-interference-and-client-recovery) and [storage faults](#23d--storage-failures-and-recording-recovery) cover lost replies, interference, and explicit retries.
+- **Player walkthrough.** Both rigs exercised Continuous, Freeze on hitch, annotations, and reopening. Whole-capture navigation worked live on Windows. The phase-specific Slowest click missed the shifted row there. The corrected click worked live on Proton. Replaying the review commands on the saved files selected frame 165 on Windows and 143 on Proton. Independent calculations agreed for 116 and 81 phase intervals. Normal Proton exit returned to Play in about two seconds. The [earlier stall](#22e--compressed-capture-packaging) remains unexplained, and the Unity log-writer error persisted.
+
+### Interruptions and restart
+
+In all three tests, readers selected 0002 and ignored unfinished 0003. Phase A was complete, Beacon survived, and phase B was **Active on disk**. Only the independent interruption witness supports reporting B as **Interrupted** through the last valid cutoff. The missing intervals below extend to the unpublished seal. Exact terminal durations remain unknown.
+
+| Interruption | Last valid cutoff and samples | Missing through seal | Restart evidence |
+|---|---|---|---|
+| Windows player before rename | 60.0081810 s, 3,597 | 30.0008653 s | Fresh session at sequence 1, two stale requests rejected, and 174 fresh frames validated. |
+| Proton player before rename | 60.0243764 s, 2,559 | 29.9789943 s | Fresh session at sequence 1, two stale requests rejected, and 68 fresh frames validated. |
+| Separate Ubuntu guest during a marker write | 60 s, 3,000 | At least 30 s | Same-volume journal replay preserved eight published files and two empty staging files. A fresh session rejected the stale request, validated a new recording, and released it. |
+
+The player tests terminated just the game process. The guest OS trial used a controlled native .NET 10.0.13 workload at 50 Hz on Ubuntu 26.04.1 with ordered ext4 on a fixed 2 GiB scratch VHDX. Its durability result applies only to that configuration.
+
+**Limits.** Only the measured [I/O workloads](../design/cli.md#31--exported-capability-reports-and-v1-io-acceptance) passed. Neither new storage run recorded a frame interval of 50 ms or longer. The [open cases](planned-tests.md#open-cases-and-evidence) retain #34’s unexplained Windows and Proton outliers, including the separate 70 ms observation, and #114’s 51.285 and 51.901 ms Proton intervals. Matched polling, nested phase, seal, overlay, Notes, and command latency comparisons remain outstanding. Keep the WSL ext4 contention diagnostic, the 9p held-reader failure, ownership through an outage and owner exit, and housekeeping during natural Tail open. Passing repeats did not explain the original housekeeping, Status, Save and Finish, annotation, #98 reservation, or #101 replacement failures. Broader performance and UI qualification remain on the [existing schedule](../implementation-plan.md#43--qualify-overhead-accuracy-and-every-v1-view).
+
+| Package file | SHA-256 |
+|---|---|
+| Sounding.dll | `3c2ad3683c52a684a6fc7bf8c09e1dbe96a6517ce3106e62a87e2db59d87f37a` |
+| CLI/Windows/sounding-cli.exe | `98320e63054b3f6f745241bd457720cb9abec3b48392b00a450ccc51a0ab545a` |
+| CLI/Linux/sounding-cli | `26180e82f359fe865ded103ca2b4e6d9cbd99bbb859515210955c240699c8270` |
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+
+## Milestone 2 code documentation audit
+
+[#153](https://github.com/SEARATS/Sounding/issues/153) · [Audited source 17f3ae5](https://github.com/SEARATS/Sounding/commit/17f3ae5afb3c005f2b0011d9171975c787b2d4ce) against [04696e3](https://github.com/SEARATS/Sounding/commit/04696e3a3bbf73c846382b1bb31a3d1dc56ab3b6) · **0.2.31.1**
+
+The [standard](#code-documentation-standard), [External Control and identity](#external-control-and-identity-documentation), [storage and publication](#storage-and-publication-documentation), and [recorder and UI](#recorder-and-ui-documentation) passes cover the original assignments. The [final checklist](planned-tests.md#milestone-2-code-documentation) reconciles later additions and the workflow exception.
+
+- All 184 C# files passed the header and method review in both reader configurations. The 1,573 distinct method and constructor declarations had summaries. All 23 public client contracts, including the two options records, matched their parameters and return types. Three [client examples](../guides/integrators.md#read-a-session-from-net) compiled independently. The stored examples retain their original build numbers.
+- The [recorder runner](../../tests/Sounding.Tests/Program.cs) separates child processes, focused checks, and the full package run. The fixture exercised the five-file layout, both native host formats, version metadata, and the plugin entry point. The offline client probe checked implicit phase selection, cancellation before release, and recovery after a published request timed out.
+- Release and staging produced zero warnings or errors. Six generated XML files parsed. All 10,600 compiled method definitions matched the baseline, as did the six embedded views in the plugin and the test assembly. All six assemblies were byte-identical in builds without debug symbols. Every package hash matched [2.3c](#23c--cross-platform-recording-and-recovery). Windows passed 49 recorder checks, and Ubuntu under WSL passed 12 focused recorder checks. Both passed nine client groups. The shared-runtime, packaged, and copied CLI each passed 12 groups on Windows and 13 on Ubuntu. The [register](planned-tests.md#open-cases-and-evidence) records a diagnostic issue with oversized checkpoint collections on both revisions. This offline review adds no retail or pacing claims.
