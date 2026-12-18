@@ -647,7 +647,7 @@ Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offl
 
 ## Check the method catalog
 
-Run the [3.1a catalog](../tests/Sounding.Tests/CatalogFixture.cs), [3.1b ownership](../tests/Sounding.Tests/OwnershipFixture.cs), and counted startup checks without a game installation.
+Run the [3.1a catalog](../tests/Sounding.Tests/CatalogFixture.cs), [3.1b ownership](../tests/Sounding.Tests/OwnershipFixture.cs), [3.1c revision](../tests/Sounding.Tests/RevisionFixture.cs), and counted startup checks without a game installation.
 
 ```powershell
 dotnet run --project tests/Sounding.Tests -c Release -- --catalog
@@ -657,7 +657,9 @@ Expect one dual entry with three sources of alias evidence, an Anchor Chain entr
 
 For ownership, check that two aliases corroborate one local patch helper. Two conflicting claims must leave the shared helper unresolved. A foreign module with only a matching Harmony ID stays unknown. The fixture models prepared images with two emitted assemblies and a synthetic public `SourceOf` response. Both images advertise the same GUID, version, source leaf, and callback token. Only the registered image supports an assembly inference. Reverse discovery order, drop the optional APIs, and interrupt metadata discovery. None may manufacture a unique owner.
 
-On a test rig, enable the same package with a known BepInEx component and an Anchor Chain fixture that applies one prefix to two distinct methods. At the main menu, compare the running entries in Keel's report with the `Sounding startup discovery complete` log. Inspect the plugin's internal `Methods` snapshot with a test observer. Compare each loaded method's module MVID and definition token with the stored key. Verify both targets on the same body, and check the generated steps separately from the methods that start them. Save the logs locally. No capture or timing probe is required.
+For revisions, keep one call open across the second patch claim. Expect two calls totaling 11 ticks under the first owner and one target. Later calls must show shared ownership, both targets, and 3 and 5 ticks in separate revisions. Check coverage 1, 2, 2, and 3 as the selection expands, reverses, and clears. Compare live, frozen, directory, and ZIP results. Refresh checksums after changing the first span to a later or missing revision. Both changes must fail reopening.
+
+On a test rig, enable the same package with a known BepInEx component and an Anchor Chain fixture that applies one prefix to two distinct methods. At the main menu, compare the running entries in Keel's report with the `Sounding startup discovery complete` log. Inspect the plugin's internal `Methods` snapshot with a test observer. Compare each loaded method's module MVID and definition token with the stored key. Verify both targets on the same body, and check the generated steps separately from the methods that start them. Save the logs locally. For 3.1c, register one helper under a single plugin before discovery. After startup, add a second plugin claim on another target in the same image. Invoke `RescanMethods` once from the main-thread observer. Compare both snapshots and synthetic observations. The first retains one owner and target. The second must list both targets and preserve uncertainty. No timing probe is required.
 
 Check the observer's instance against the Anchor Chain library declaration even if both GUID queries return false. Verify the patch-only entry's exact type and both targets. Compare starter MVIDs across guests even when versions match. Inspect `Ownership.Basis`, `Owner`, and `Candidates` on each body. Keep the report's loader timings separate from the catalog's unavailable startup duration. [Public evidence and limits](design/performance-analyzer-design.md#keel-interoperability)
 

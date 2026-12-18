@@ -57,6 +57,7 @@ namespace Sounding
             json.WriteString("unit_count", m.Units);
             json.WriteBoolean("detail_enabled", m.Detail);
             json.WriteNumber("coverage_id", m.Coverage);
+            m.Methods?.Write(json, m.Start, m.End);
             if (m.PluginIds == null) json.WriteNull("bepinex_plugin_ids");
             else
             {

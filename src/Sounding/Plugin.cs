@@ -58,6 +58,20 @@ namespace Sounding
         }
 
         internal MethodCatalog? Methods { get; private set; }
+        private Type? catalogApi;
+
+        /// <summary>Refreshes registration evidence on the main thread, including patches in already loaded images.</summary>
+        /// <returns>The newly published snapshot. Earlier snapshots remain unchanged.</returns>
+        /// <exception cref="InvalidOperationException">The startup gate has not opened or the plugin has stopped.</exception>
+        /// <remarks>Explicit discovery only. A failed scan leaves the previous publication in place.</remarks>
+        internal MethodCatalog RescanMethods()
+        {
+            var api = catalogApi ?? throw new InvalidOperationException("Method discovery is inactive.");
+            var next = new CatalogScan().Read(api, System.AppDomain.CurrentDomain.GetAssemblies(),
+                checked((Methods?.Revision ?? 0) + 1));
+            Methods = next;
+            return next;
+        }
         private string? loaderVersion;
 
         /// <summary>Binds Keel once per enable, reads control settings, and defers discovery until startup permits it.</summary>
@@ -126,10 +140,11 @@ namespace Sounding
                         Application.unityVersion, message => Logger.LogInfo(message), message => Logger.LogWarning(message));
                 try
                 {
-                    Methods = new CatalogScan().Read(keel!, System.AppDomain.CurrentDomain.GetAssemblies());
-                    Logger.LogInfo($"Sounding startup discovery complete ({Methods.Registrations.Count} BepInEx registrations). " +
-                        $"Catalog entries={Methods.Entries.Count}, bodies={Methods.Bodies.Count}, excluded={Methods.Excluded}, " +
-                        $"errors={Methods.Errors}, limited={Methods.Limited}.");
+                    catalogApi = keel;
+                    var catalog = RescanMethods();
+                    Logger.LogInfo($"Sounding startup discovery complete ({catalog.Registrations.Count} BepInEx registrations). " +
+                        $"Catalog entries={catalog.Entries.Count}, bodies={catalog.Bodies.Count}, excluded={catalog.Excluded}, " +
+                        $"errors={catalog.Errors}, limited={catalog.Limited}.");
                 }
                 catch (Exception error)
                 {
@@ -403,6 +418,7 @@ namespace Sounding
         {
             bindKeel = false;
             readKeel = null;
+            catalogApi = null;
             Methods = null;
             StartupSession? current = session;
             if (current == null)
