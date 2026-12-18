@@ -113,6 +113,7 @@ internal static class CatalogFixture
     /// <summary>Checks every role, alias, key, target, exclusion, and bounded traversal with independent reflection oracles.</summary>
     internal static void Run()
     {
+        OwnershipFixture.Run();
         var dual = typeof(DualEntry);
         var first = dual.GetMethod("Yield")!;
         var second = dual.GetMethod("Wait")!;

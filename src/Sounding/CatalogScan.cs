@@ -30,6 +30,8 @@ namespace Sounding
         private readonly HashSet<Type> callbacks = new HashSet<Type>();
         private readonly Dictionary<string, bool?> running = new Dictionary<string, bool?>();
         private Func<string, bool>? isRunning;
+        private Func<Assembly, string?>? sourceOf;
+        private readonly Dictionary<Assembly, string?> published = new Dictionary<Assembly, string?>();
         private int remaining = 65536, errors, excluded;
         private bool limited;
 
@@ -56,6 +58,12 @@ namespace Sounding
                     null, new[] { typeof(string) }, null);
                 if (method != null) isRunning = (Func<string, bool>)method.CreateDelegate(typeof(Func<string, bool>));
             });
+            Try(() =>
+            {
+                var method = keel.GetMethod("SourceOf", BindingFlags.Public | BindingFlags.Static,
+                    null, new[] { typeof(Assembly) }, null);
+                if (method != null) sourceOf = (Func<Assembly, string?>)method.CreateDelegate(typeof(Func<Assembly, string>));
+            });
             Try(() => Visit(Chainloader.PluginInfos, pair =>
             {
                 registrations.Add(pair.Key);
@@ -64,8 +72,27 @@ namespace Sounding
             }, 1024));
             Try(() => Visit(Harmony.GetAllPatchedMethods(), Target, 4096));
             Try(() => Visit(assemblies, Inspect, 1024));
-            return new MethodCatalog(entries.Select(e => new CatalogEntry(e.Key, e.Value)), registrations,
-                bodies.Values.Select(b => new CatalogBody(b.Identity, b.Sources, b.Patches)), limited, errors, excluded);
+            var incomplete = limited || errors != 0;
+            var inventory = entries.Select(e => new CatalogEntry(e.Key, e.Value, Published(e.Key.Assembly))).ToArray();
+            var owners = new OwnershipIndex(inventory, incomplete);
+            var definitions = bodies.Values.Select(b => new CatalogBody(b.Identity, b.Sources, b.Patches,
+                owners.Resolve(b.Identity, b.Patches), Published(b.Identity.Method.Module.Assembly))).ToArray();
+            return new MethodCatalog(inventory, registrations, definitions, limited, errors, excluded);
+        }
+
+        /// <summary>Queries each loaded image once. Keep only the published leaf, never a path or a substitute key.</summary>
+        private string? Published(Assembly assembly)
+        {
+            if (published.TryGetValue(assembly, out var file)) return file;
+            Try(() =>
+            {
+                var path = sourceOf?.Invoke(assembly);
+                if (string.IsNullOrEmpty(path)) return;
+                var leaf = path!.Substring(Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\')) + 1);
+                if (leaf.Length != 0) file = leaf;
+            });
+            published.Add(assembly, file);
+            return file;
         }
 
         /// <summary>Isolates an unreadable provider or element so independent evidence survives.</summary>

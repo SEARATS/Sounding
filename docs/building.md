@@ -647,7 +647,7 @@ Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offl
 
 ## Check the method catalog
 
-Run the [3.1a fixture](../tests/Sounding.Tests/CatalogFixture.cs) and the counted startup checks without a game installation.
+Run the [3.1a catalog](../tests/Sounding.Tests/CatalogFixture.cs), [3.1b ownership](../tests/Sounding.Tests/OwnershipFixture.cs), and counted startup checks without a game installation.
 
 ```powershell
 dotnet run --project tests/Sounding.Tests -c Release -- --catalog
@@ -655,7 +655,11 @@ dotnet run --project tests/Sounding.Tests -c Release -- --catalog
 
 Expect one dual entry with three sources of alias evidence, an Anchor Chain entry without a component, four callbacks, two generated steps, and one patch body with two possible targets. The fixture gives two modules token `06000001` and expects both bodies. It also checks an open generic, missing patch metadata, a capped assembly stream, and zero additional scans during 10,000 idle and 1,000 armed frames.
 
+For ownership, check that two aliases corroborate one local patch helper. Two conflicting claims must leave the shared helper unresolved. A foreign module with only a matching Harmony ID stays unknown. The fixture models prepared images with two emitted assemblies and a synthetic public `SourceOf` response. Both images advertise the same GUID, version, source leaf, and callback token. Only the registered image supports an assembly inference. Reverse discovery order, drop the optional APIs, and interrupt metadata discovery. None may manufacture a unique owner.
+
 On a test rig, enable the same package with a known BepInEx component and an Anchor Chain fixture that applies one prefix to two distinct methods. At the main menu, compare the running entries in Keel's report with the `Sounding startup discovery complete` log. Inspect the plugin's internal `Methods` snapshot with a test observer. Compare each loaded method's module MVID and definition token with the stored key. Verify both targets on the same body, and check the generated steps separately from the methods that start them. Save the logs locally. No capture or timing probe is required.
+
+Check the observer's instance against the Anchor Chain library declaration even if both GUID queries return false. Verify the patch-only entry's exact type and both targets. Compare starter MVIDs across guests even when versions match. Inspect `Ownership.Basis`, `Owner`, and `Candidates` on each body. Keep the report's loader timings separate from the catalog's unavailable startup duration. [Public evidence and limits](design/performance-analyzer-design.md#keel-interoperability)
 
 ## Check Keel startup and teardown
 
