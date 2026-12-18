@@ -22,6 +22,10 @@
 
 Add phase **3.3.1** to Milestone 3 between phases 3.3 and 3.4. At the start of 3.3, check whether Keel provides usable public controls under §161. Carry that finding into 3.3.1a. Complete the UI work before the ranking and method views in 3.4 so subsequent Milestone 3 and 4 views can follow the same approach. The existing 31 Milestone 2 tasks and their numbering are unchanged.
 
+### Phase 3.3 entry finding
+
+At [#46](https://github.com/SEARATS/sp-sounding/issues/46) pickup, Keel's latest release was [v0.9.0](https://github.com/SEARATS/sp-rats-keel/releases/tag/v0.9.0). Its [public API](https://github.com/SEARATS/sp-rats-keel/blob/v0.9.0/src/SeaPowerKeel/Keel.cs) and the [current main API](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/Keel.cs) exposed startup and report controls, with no UI building controls. The [loader project](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/SeaPowerKeel.csproj) had no sp-controls reference. [Controls & Settings](https://github.com/SEARATS/sp-controls/blob/775224e457b2a1c149c9f9e3e460f552739f3e60/src/Controls/README.md) documents its own installed assembly and Workshop dependency. Carry the existing Noesis styling path into [#116](https://github.com/SEARATS/sp-sounding/issues/116) under §161.
+
 | Task | Approved responsibility |
 |---|---|
 | 3.3.1a · Assess Keel integration | Review the phase 3.3 finding. If Keel provides suitable controls through its public API, prototype their use in Sounding. Record the findings and select the approach under §§02 and 161. If the controls are unavailable or the prototype exposes major blockers, proceed with styling the existing Noesis UI. |

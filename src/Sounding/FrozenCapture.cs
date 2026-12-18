@@ -6,6 +6,7 @@
 //   Retain the capture state, completion evidence, and annotations after recording.
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 
 namespace Sounding
@@ -30,6 +31,7 @@ namespace Sounding
         internal CaptureHistory History => history;
         internal MethodHistory? Methods => history.Methods;
         internal InvocationTrace? Invocations { get; set; }
+        internal (int Revision, bool Limited, IReadOnlyList<BroadCoverageRow> Rows)? BroadCoverage { get; set; }
         internal CheckpointMeasurements Measurements => history.Measurements;
         internal Guid? Controller { get; set; }
         internal string? ControllerName { get; set; }

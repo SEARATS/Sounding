@@ -20,6 +20,7 @@ namespace Sounding
     internal sealed class ProbeCounts
     {
         internal long Calls, Exceptions, Ticks, NearFloor;
+        internal volatile bool Observed;
         internal double Floor;
         internal volatile bool Closed;
         internal volatile InvocationTrace? Trace;

@@ -708,6 +708,18 @@ Keep two nested calls open through Stop. Save the frozen recording, release the 
 
 On each retail rig, use the same package and internal plan with non-inlined fixture methods. At the main menu, check Harmony detours, pool wrap, depth, thread exhaustion, both late exits, and cleanup. Keep peer registrations intact and verify the original thrown object at the worker. Record the platform, build, hashes, call and loss counts, and surviving samples for [#52](design/later-milestones.md#166--task-34c--io-qualification-at-maximum-instrumentation). This check does not measure maximum-instrumentation writes or frame pacing.
 
+## Check broad discovery
+
+Run the offline [3.3a fixture](../tests/Sounding.Tests/BroadDiscoveryFixture.cs) from a Release build.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release --no-build -- --broad-discovery
+```
+
+Expect identical one-per-mod rounds across 100 shuffled catalogs and budgets of 0, 2, 6, and 256. At the cap, the fixture presents 257 eligible bodies. It attempts 256 installations, records one budget exclusion and one install failure, retains two observed bodies including a truncated entry, and reports 253 installed bodies with zero observed calls. Verify that mods with zero eligible bodies remain present, a later catalog revision leaves the arm-time report intact, an empty pass skips calibration, and cancellation and re-arm release all hooks.
+
+The development option is `[Recording] BroadDiscovery = true` in `BepInEx/config/dev.sewerlabs.sounding.cfg`. Restart, then use manual Arm from the panel or shortcut. After Stop or a completed Freeze, look for `Sounding broad discovery` in `BepInEx/LogOutput.log`. Rows include mods with no probes and label an incomplete catalog's eligible counts as lower bounds. The setting defaults to false. External Control continues to use its existing recording options. Coverage is in memory and the log for 3.3a. Retail costs, per-window ranking, and export coverage have separate acceptance tasks.
+
 ## Check Keel startup and teardown
 
 **Local installation.** With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll` and `_info.ini` sit under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start. Check `BepInEx/Keel-log.txt` for the final cleanup message if BepInEx stops logging during shutdown.

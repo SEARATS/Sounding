@@ -164,6 +164,8 @@ namespace Sounding
             try
             {
                 if (stopping) return;
+                // A wrapper entry still establishes coverage if its span does not survive.
+                if (!counts.Observed) counts.Observed = true;
                 Interlocked.Increment(ref pending);
                 call.Counts = counts;
                 var thread = Thread.CurrentThread;

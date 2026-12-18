@@ -202,7 +202,7 @@ The issue checklists start from [the merge of #148](https://github.com/SEARATS/s
 
 ### 3.3 · Select useful probes within the 256-method budget
 
-[#45](https://github.com/SEARATS/sp-sounding/issues/45) · After 3.1. The same input produces the same broad pass, focused selection, and full-mod batches with recorded coverage. At the start of this phase, check whether Keel exposes usable public controls without a second required mod. Record the finding for 3.3.1a.
+[#45](https://github.com/SEARATS/sp-sounding/issues/45) · After 3.1. The same input produces the same broad pass, focused selection, and full-mod batches with recorded coverage. The [phase entry finding](design/later-milestones.md#phase-33-entry-finding) records Keel's public controls check for 3.3.1a.
 
 - **3.3a · Implement deterministic broad discovery.** [#46](https://github.com/SEARATS/sp-sounding/issues/46) Select one eligible method per mod in stable rounds. Keep uninstrumented mods visible and distinguish budget exclusions, failed installs, and successful installs with zero observed calls. *Verify with offline fixtures.*
 - **3.3b · Save and validate a focused next-run preset.** [#47](https://github.com/SEARATS/sp-sounding/issues/47) Persist the mod GUID, module identity, and method keys. Show selection differences after a binary change and record the actual subset in each capture manifest. *Verify offline and on a retail rig.* *After 3.3a.*

@@ -163,3 +163,39 @@ Both ZIPs carry calibration. Invocation history stays in memory. The fill rates 
 | Sounding.dll | `dceb031ca1d7983a455cae5621dec99e3b5e9501839f1b2e1edf7ff1dce985d5` |
 | CLI/Linux/sounding-cli | `bcda71a6de0a0c3712ddf4ae0bc1b4825704b1e3ae38e70fcb26a85c558fc08e` |
 | CLI/Windows/sounding-cli.exe | `41bc5630d38f8e5fd840c316da00e34ca7b3e4fc85613873fe4619237f8db851` |
+
+## 3.2d · Long-phase percentile study
+
+[#115](https://github.com/SEARATS/sp-sounding/issues/115) · [PR #196](https://github.com/SEARATS/sp-sounding/pull/196) · **0.3.7.1** · [Merge 12b4c6c](https://github.com/SEARATS/sp-sounding/commit/12b4c6ca53cfe54aacec5e179e5ce372ab897d59)
+
+One package built at `a3967b4cf899cdef511c7a7ef431fbca78095f13` from base `28f6b14ae5d24e66fb9698eeed09c9eb5625f838`. A real segment corrected the fixture's nullable warning at `1e03c9a`. A standalone run exposed a first-use allocation. Timer initialization alone did not resolve it. At `6e82a2b3bd2e0e01dc04858b0bc096ada012b6bf`, the fixture recorded warm-up separately and retained the strict allocation check on each measured pass. Three fresh processes reported 24 bytes in the first baseline warm-up and zero in the measured loops. The final [tested head](https://github.com/SEARATS/sp-sounding/commit/241912967054ebf6502310934b6a5ac3ac175bd5) changed only documentation and the merge preserved tree `f6beca1579c6f7e3c1ba9e2716742b0102f0ad3a`. Product files stayed identical after packaging.
+
+Release SDK 10.0.402, six parsed XML files, zero warnings or errors after the fixture correction, 69 recorder, nine Windows client, and 12 Windows CLI passes. Optional Windows symlink creation was denied. Native Ubuntu .NET 10.0.13 under WSL produced nine client and 13 CLI passes. All 1,261 relative links passed. [PR #196](https://github.com/SEARATS/sp-sounding/pull/196) records the commands and exact results.
+
+The production reducer agreed with exact sorting of 32,768 samples. An independent calculation verified the exact full and 4,096-frame retained ranks and all 12 signed errors offline and on both guests. Each group is p50 / p95 / p99 in µs.
+
+| Input | Exact full | Retained | Error at 1 ms | Error at 0.25 ms |
+|---|---|---|---|---|
+| Steady | 16543 / 17315 / 17383 | 12050 / 12096 / 12100 | −43 / +185 / +117 | +82 / +60 / −8 |
+| Hitch-heavy | 16631 / 81308 / 193995 | 12050 / 12096 / 12100 | −131 / +192 / −495 | −6 / +67 / −120 |
+
+A separate boundary check placed 255.999 ms inside the last finite bin and withheld the midpoint at 256 ms. At 256 exclusive rows the counter storage cost was 526,336 or 2,099,200 bytes. The flat .NET table including the capture row allocated 528,416 or 2,107,424 bytes. Nine alternating pairs of 262,144 updates per variant compared two baseline frame totals against the same work plus one lookup and two histogram increments. Cells show median baseline / candidate / paired difference in ns per frame.
+
+| Input and width | Windows .NET | Windows 11 Pro 10.0.26300 | Ubuntu 26.04.1 LTS, GE-Proton11-16-x86_64 |
+|---|---|---|---|
+| Steady 1 ms | 3.51 / 5.80 / +2.26 | 37.09 / 39.42 / +2.47 | 38.17 / 41.46 / +1.90 |
+| Steady 0.25 ms | 3.45 / 5.73 / +2.25 | 37.40 / 39.76 / +2.83 | 37.40 / 45.59 / +5.10 |
+| Hitch-heavy 1 ms | 5.63 / 9.60 / +4.05 | 38.11 / 40.37 / +2.12 | 38.73 / 42.19 / +2.86 |
+| Hitch-heavy 0.25 ms | 3.54 / 5.79 / +2.27 | 38.11 / 40.20 / +2.27 | 38.70 / 42.66 / +4.14 |
+
+One main-menu launch per guest used Sea Power 0.9.3-261116, the Windows x64 player, Unity 6000.0.85.11544624, BepInEx 5.4.23.2, HarmonyX 2.9.0.0, and Keel 0.9.0. Scripts SHA-256 was `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`. Observer SHA-256 was `707c170dcc5b0b2bfd8a5015fa98978bee61c7234333a86e206f56fa102ffae6`. Both matched rank scope, counts, and errors. Only the known Unity log-writer error appeared. **Retail allocation was unavailable** because both guests' counters read zero even during array allocation. Individual retail timing deltas spanned −6.22 to +11.83 ns/frame. The synthetic menu runs exclude setup, queries, descendant rollups, snapshots, persistence, mission load, sustained overhead, and game pacing. Original inventories and sync preferences were restored and both guests were shut down normally.
+
+**Decision.** Keep the existing exact reporting and label the actual retained window and sample count when full-phase ranks are unavailable. Both histogram layouts lose a finite estimate at overflow, and the narrower layout costs roughly four times as much storage. [Decision and labeling rules](../design/later-milestones.md#long-phase-percentile-decision)
+
+| Package file | SHA-256 |
+|---|---|
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+| Sounding.dll | `70af3c606d030d35c24ec8bf0474dc6501e5e6dddb72b3cf6dc9e95a2a39e93c` |
+| CLI/Linux/sounding-cli | `c2f5278b825ecb055a7da9c79aa4ddbb152b7e9118a7a2f496fc423b95f1d800` |
+| CLI/Windows/sounding-cli.exe | `b83a262aa6b8ff74daac6b68a1f7855e800554d10cc98c17364fc3d915178af8` |
