@@ -3,7 +3,9 @@
 // Purpose
 //   Keep tabular exports and their readers on the same schema.
 // Responsibilities
-//   Define column contracts and write original rows during publication.
+//   Define the measurement headers used by the final reader. Write frames,
+//   memory, trends, and GPU rows, and record counts for the marker and phase
+//   tables written by CheckpointSnapshot.
 
 using System;
 using System.Collections.Generic;
@@ -26,7 +28,7 @@ namespace Sounding
         internal const string Summary = "scenario,frames,total_ticks,median_ticks,p95_ticks,p99_ticks,max_ticks,over_60fps_budget,hitches,rank_reason";
 
 #if !SOUNDING_READER
-        /// <summary>Writes measurement rows and records the retained and overwritten counts in the manifest.</summary>
+        /// <summary>Writes the four measurement tables and records final table coverage in the manifest.</summary>
         internal static void Write(FrozenCapture data, CaptureManifest manifest, Action<string, Action<Stream>> save)
         {
             var tables = new List<TableInfo>();

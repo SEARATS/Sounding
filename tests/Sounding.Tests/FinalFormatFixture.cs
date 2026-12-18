@@ -33,7 +33,7 @@ internal static class FinalFormatFixture
         finally { Directory.Delete(root, true); }
     }
 
-    /// <summary>Checks shared metadata, final coverage, and recovery's estimate of the span after the last checkpoint.</summary>
+    /// <summary>Checks shared metadata, final coverage, and the missing span calculated from the checkpoint cutoff and final end.</summary>
     private static void Shared(string root)
     {
         long now = 0;

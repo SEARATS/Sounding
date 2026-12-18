@@ -3,7 +3,8 @@
 // Purpose
 //   Publish one frozen recording as a directory or archive.
 // Responsibilities
-//   Plan paths, serialize data, and commit completed output from staging.
+//   Plan paths, serialize the original files and their digests, and move the
+//   completed stage into place. Share the publication slot with checkpoints.
 
 using System;
 using System.Globalization;
@@ -20,7 +21,7 @@ namespace Sounding
         private readonly PublicationFiles files;
         private readonly Func<WaitCallback, bool> enqueue;
         private static int busy;
-        /// <summary>Acquires the process-wide publication slot if no writer owns it.</summary>
+        /// <summary>Returns true only when this caller acquires the shared checkpoint and export slot.</summary>
         internal static bool TryReserve() => Interlocked.CompareExchange(ref busy, 1, 0) == 0;
         /// <summary>Releases the shared slot after a final or checkpoint attempt.</summary>
         internal static void ReleaseSlot() => Volatile.Write(ref busy, 0);
@@ -127,7 +128,7 @@ namespace Sounding
             }
         }
 
-        /// <summary>Stages the chosen representation beside its destination and renames it after all output closes.</summary>
+        /// <summary>Stages the recording beside its destination and checks for conflicts again before renaming it.</summary>
         private string Publish(FrozenCapture capture, string root, string scenario, long? selectedFrame)
         {
             if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("Use an absolute BepInEx root.", nameof(root));
@@ -161,7 +162,7 @@ namespace Sounding
                         throw new IOException("Check linked recording directories.");
                 }
             }
-            // The capture identity occupies one name across directory, ZIP, and legacy layouts.
+            // Reject an existing copy in any supported layout before staging and before the move.
             void RequireVacant()
             {
                 if (Directory.Exists(plain) || File.Exists(plain) || Directory.Exists(archive) || File.Exists(archive) ||

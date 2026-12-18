@@ -3,7 +3,8 @@
 // Purpose
 //   Explain what each provider could measure during a recording.
 // Responsibilities
-//   Serialize and reconcile the supplementary environment and provider report.
+//   Write the recorded environment, coverage, and provider histories. Read
+//   the optional report against the manifest and its compact capability fields.
 
 using System;
 using System.Collections.Generic;
@@ -206,7 +207,7 @@ namespace Sounding
         }
 #endif
 
-        /// <summary>Reports whether the capability file can be reconciled with its original manifest.</summary>
+        /// <summary>Reports whether the capability file agrees with the manifest evidence after parsing.</summary>
         internal static bool Validate(string path, CaptureManifest manifest, JsonElement root) =>
             Read(path, manifest, root).HasValue;
 
@@ -250,7 +251,7 @@ namespace Sounding
             if (!valid) throw new InvalidDataException("Inconsistent supplementary capability evidence.");
         }
 
-        /// <summary>Checks shared JSON fields for equal scalar values and kinds.</summary>
+        /// <summary>Compares the kind and scalar value of each named field, including explicit nulls.</summary>
         private static void Same(JsonElement detail, JsonElement summary, params string[] keys)
         {
             foreach (var key in keys)

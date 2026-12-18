@@ -190,7 +190,10 @@ internal static class RecoveryFixture
             native.GetProperty("process").GetString() == "sea_power", "Lost the player's native diagnostic.");
     }
 
-    /// <summary>Checks primary results and replay when outcome publication fails, including explicit recovery after a failed Stop.</summary>
+    /// <summary>
+    /// Checks that an outcome write failure leaves the primary result and replay intact and preserves checkpoint status on rearm.
+    /// A failed Stop remains recoverable through an explicit Export.
+    /// </summary>
     private static void Commands(string root, string action)
     {
         long now = 0;
@@ -336,7 +339,10 @@ internal static class RecoveryFixture
         throw new InvalidDataException("Interrupt point missed.");
     }
 
-    /// <summary>Requires exit 86 and checks that only a published snapshot contributes measurements, with an unknown tail.</summary>
+    /// <summary>
+    /// Checks recovery after exit 86, including an empty start, selection of the newest published snapshot, and an unknown tail.
+    /// Damage to the newest snapshot still permits explicit access to an earlier one.
+    /// </summary>
     private static void InterruptAndReopen(string root, string moment)
     {
         var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };

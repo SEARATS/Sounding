@@ -4,11 +4,12 @@
 // -----------------------------------------------------------------------------
 //
 // Purpose
-//   Give each recording a stable destination across checkpoints and final export.
+//   Give checkpoints and final exports a common session directory.
 //
 // Responsibilities
-//   - Choose portable folder names within component and total path limits.
-//   - Stage all checkpoint files and their checksums before publishing a sequence.
+//   - Plan portable paths within component and total path limits.
+//   - Recognize canonical capture references in final basenames.
+//   - Stage checkpoint evidence and its checksums before publishing a sequence.
 //
 // -----------------------------------------------------------------------------
 
@@ -41,7 +42,7 @@ namespace Sounding
             FinalPath = Path.Combine(session, captureRef + captureSuffix);
         }
 
-        /// <summary>Chooses paths within the file budgets before the writer locks names or touches disk.</summary>
+        /// <summary>Plans paths without touching disk, shortening optional suffixes and honoring a locked session directory.</summary>
         internal static CheckpointDestination Create(string bepInExRoot, string sessionRef, DateTimeOffset sessionStart,
             string? sessionName, string captureRef, string? captureName, string? lockedSessionDirectory)
         {

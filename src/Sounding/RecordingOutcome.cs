@@ -3,7 +3,8 @@
 // Purpose
 //   Preserve the last known result independently of available measurements.
 // Responsibilities
-//   Check timing and identity, and publish supplementary terminal state when needed.
+//   Read and publish terminal and export state in a sidecar. Validate recording
+//   identity and clocks, and use a sibling stage to coordinate Sounding writers.
 
 using System;
 using System.Collections.Generic;
@@ -78,7 +79,7 @@ namespace Sounding
             Native = native;
         }
 
-        /// <summary>Checks the allowed diagnostics for each export state. Only Discard writes a sidecar for a published final.</summary>
+        /// <summary>Checks export diagnostics and accepts a published final only with a discarded outcome.</summary>
         private static bool ValidPublication(string outcome, string publication, string? reason, int? native)
         {
             if (publication == "failed")

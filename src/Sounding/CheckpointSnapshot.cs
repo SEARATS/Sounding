@@ -7,12 +7,12 @@
 //   Record measurements and their limits at a single capture cutoff.
 //
 // Responsibilities
-//   - Maintain fixed-size cumulative totals alongside the retained sample history.
-//   - Copy bounded evidence for a checkpoint and serialize the final from a frozen capture.
+//   - Maintain cumulative totals and bounded provider histories.
+//   - Write the manifest, marker table, and phase table shared by checkpoints and finals.
 //
 // Threading and performance
-//   The game thread copies checkpoint data at the cutoff. The writer sorts durations
-//   and serializes the snapshot without accessing the live session.
+//   The game thread copies checkpoint data at the cutoff. The writer builds a final
+//   snapshot from frozen history and sorts its own copy of the retained durations.
 //
 // -----------------------------------------------------------------------------
 
