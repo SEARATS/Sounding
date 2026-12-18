@@ -64,12 +64,13 @@ internal static class PercentileStudy
     private static ulong[] Ranks(ulong[] data, int capacity)
     {
         var frames = new HistoryRing<FrameRecord>(capacity);
+        var segment = new CaptureSegment(Guid.NewGuid(), Guid.NewGuid(), 1, 1, 0);
         long now = 0;
         for (int i = 0; i < data.Length; i++)
         {
             long start = now;
             now += (long)data[i];
-            frames.Append(new FrameRecord(default, i + 1, start, now, data[i] >= 50000, default, default, 1));
+            frames.Append(new FrameRecord(segment, i + 1, start, now, data[i] >= 50000, default, default, 1));
         }
         var ranks = CompletedRanks.Read(frames, new ulong[capacity], 1, 1, 0).Result(data.Length);
         if (ranks.Count != capacity || ranks.Complete != (capacity == data.Length))
