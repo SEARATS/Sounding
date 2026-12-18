@@ -8,6 +8,7 @@
 //   Unity owns the session. Script identification runs separately from game-state reads.
 
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using BepInEx;
@@ -152,6 +153,7 @@ namespace Sounding
                 {
                     Logger.LogWarning("Method catalog unavailable. " + error.GetType().Name);
                 }
+                ConfigureFocusedPreset(Methods);
             }, attach: Attach, sessionId: sessionId, reserve: new SessionAllocator(Paths.BepInExRootPath).Reserve,
                 warn: message => Logger.LogWarning(message),
                 detect: () => RetailScenario.Read(mission));
@@ -175,6 +177,49 @@ namespace Sounding
             {
                 session.Captures.ManualError = CheckpointOptions.Guidance;
                 Logger.LogWarning("Manual Arm disabled. " + CheckpointOptions.Guidance);
+            }
+        }
+
+        /// <summary>Handles the opt-in list, save, or use action once after startup discovery.</summary>
+        /// <param name="catalog">The first published catalog for this enable.</param>
+        private void ConfigureFocusedPreset(MethodCatalog? catalog)
+        {
+            var captures = session!.Captures;
+            string action = Config.Bind("Recording", "FocusedAction", "Off",
+                "Off, List, Save, or Use the focused next-run preset. Settings are read on startup.").Value;
+            string mod = Config.Bind("Recording", "FocusedModGuid", "", "Owner GUID for List or Save.").Value;
+            string module = Config.Bind("Recording", "FocusedModule", "", "Effective module MVID for Save.").Value;
+            string tokens = Config.Bind("Recording", "FocusedTokens", "", "Comma-separated hexadecimal method tokens for Save.").Value;
+            if (action.Equals("Off", StringComparison.OrdinalIgnoreCase)) return;
+
+            void Log(string message) => Logger.LogInfo(message);
+            bool use = action.Equals("Use", StringComparison.OrdinalIgnoreCase);
+            try
+            {
+                if (catalog == null) throw new InvalidOperationException("Method discovery is inactive.");
+                if (action.Equals("List", StringComparison.OrdinalIgnoreCase))
+                {
+                    FocusedPreset.List(catalog, mod, Log);
+                    return;
+                }
+                string path = Path.Combine(Paths.BepInExRootPath, "config", "dev.sewerlabs.sounding.focused.json");
+                if (action.Equals("Save", StringComparison.OrdinalIgnoreCase) && Guid.TryParseExact(module, "D", out Guid id))
+                {
+                    FocusedPreset.Create(catalog, mod, id, tokens).Save(path);
+                    Log("Focused next-run preset saved. Set FocusedAction to Use and restart to preview it.");
+                }
+                else if (use && !captures.ManualBroadDiscovery)
+                    captures.UseFocusedPreset(FocusedPreset.Load(path), Log);
+                else
+                    throw new InvalidDataException("Check FocusedAction, FocusedModule, and BroadDiscovery.");
+            }
+            catch (Exception error) when (error is IOException || error is InvalidDataException || error is UnauthorizedAccessException ||
+                error is FormatException || error is ArgumentException || error is InvalidOperationException ||
+                error is System.Collections.Generic.KeyNotFoundException || error is System.Text.Json.JsonException)
+            {
+                const string guidance = "Focused preset unavailable. Check the recording settings and preset file.";
+                if (use) captures.ManualError ??= guidance;
+                Logger.LogWarning(guidance + " " + error.GetType().Name);
             }
         }
 

@@ -338,9 +338,16 @@ try
         return 0;
     }
 
+    if (args[0] == "--focused-preset")
+    {
+        BroadDiscoveryFixture.RunFocused();
+        return 0;
+    }
+
     CatalogFixture.Run();
     ProbeFixture.Run();
     BroadDiscoveryFixture.Run();
+    BroadDiscoveryFixture.RunFocused();
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
     ControlFixture.Run();

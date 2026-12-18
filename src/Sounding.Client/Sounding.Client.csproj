@@ -28,6 +28,7 @@
     <Compile Include="../Sounding/FinalCapabilities.cs" Link="Recordings/FinalCapabilities.cs" />
     <Compile Include="../Sounding/FinalFormat.cs" Link="Recordings/FinalFormat.cs" />
     <Compile Include="../Sounding/CheckpointReader.cs" Link="Recordings/CheckpointReader.cs" />
+    <Compile Include="../Sounding/FocusedSelection.cs" Link="Recordings/FocusedSelection.cs" />
     <Compile Include="../Sounding/CheckpointSnapshot.cs" Link="Recordings/CheckpointSnapshot.cs" />
     <Compile Include="../Sounding/CheckpointFiles.cs" Link="Recordings/CheckpointFiles.cs" />
     <Compile Include="../Sounding/Recording.cs" Link="Recordings/Recording.cs" />

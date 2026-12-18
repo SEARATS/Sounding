@@ -170,6 +170,7 @@ namespace Sounding
         private readonly int retainedAbove, retainedHitches;
         private readonly CaptureMarker[] automatic, user;
         private readonly Bookmark[] bookmarks;
+        private readonly FocusedSelection? focused;
 
         /// <summary>Seals active capture data and schedule accounting at the current game-thread cutoff.</summary>
         internal CheckpointSnapshot(CaptureSession session, long sequence, long scheduledTicks, long cutoffTicks,
@@ -213,6 +214,7 @@ namespace Sounding
         /// <summary>Copies the bounded histories and cumulative totals needed to describe the selected cutoff.</summary>
         private CheckpointSnapshot(CaptureHistory history, CaptureSegment current, CaptureTimebase timebase, long cutoffTicks)
         {
+            focused = history.Focused;
             Statistics = history.Statistics(cutoffTicks);
             var totals = history.Measurements;
             last = current;
@@ -313,7 +315,7 @@ namespace Sounding
         {
             var json = new Utf8JsonWriter(stream);
             json.WriteStartObject();
-            json.WriteString("schema_version", "2.0");
+            json.WriteString("schema_version", focused == null ? "2.0" : "2.1");
             json.WriteString("kind", final == null ? "checkpoint" : "final");
             json.WriteString("sounding_version", ProductVersion.Value);
             json.WriteString("session_ref", sessionRef);
@@ -336,7 +338,8 @@ namespace Sounding
                 json.WriteEndObject();
             }
             json.WriteString("mode", mode.WireName());
-            json.WriteString("preset", "baseline");
+            json.WriteString("preset", focused == null ? "baseline" : "focused");
+            focused?.Write(json);
             json.WriteString("recorder_state", state.ToString().ToLowerInvariant());
             json.WriteString("scenario", scenario ?? latest.Display);
             json.WriteString("scenario_override", scenario);

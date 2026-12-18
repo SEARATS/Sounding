@@ -204,14 +204,33 @@ namespace Sounding
         internal RecordingMode ManualMode { get; set; }
         internal RecordingMode Mode { get; private set; }
         internal bool ManualBroadDiscovery { get; set; }
+        private FocusedPreset? focusedPreset;
+        private MethodInfo[]? focusedTargets;
+        private Action<string>? focusedLog;
+        internal int? FocusedMatchCount => focusedTargets?.Length;
 
-        /// <summary>Arms with the current manual options, including an optional broad pass over the latest catalog.</summary>
+        /// <summary>Previews a loaded preset before enabling it for manual Arm.</summary>
+        internal void UseFocusedPreset(FocusedPreset preset, Action<string> log)
+        {
+            var catalog = methodCatalog ?? throw new InvalidOperationException("Method discovery is inactive.");
+            focusedTargets = preset.Match(catalog, log);
+            focusedPreset = preset;
+            focusedLog = log;
+        }
+
+        /// <summary>Arms with the current manual options and the previewed focused or broad selection.</summary>
         internal void StartCapture() => StartCapture(empty: null);
 
         /// <summary>Uses the same manual path with offline calibration dispatch.</summary>
-        /// <param name="empty">Offline calibration stand-in when broad discovery selects probes. Leave null in the player.</param>
+        /// <param name="empty">Offline calibration stand-in when the plan selects probes. Leave null in the player.</param>
         internal void StartCapture(Action? empty)
         {
+            if (focusedPreset != null)
+            {
+                StartCapture(false, ManualMode, ManualCheckpoints,
+                    targets: focusedTargets!.Length == 0 ? null : focusedTargets, empty: empty, focused: focusedPreset);
+                return;
+            }
             if (!ManualBroadDiscovery)
             {
                 StartCapture(ManualMode);
@@ -247,8 +266,10 @@ namespace Sounding
         {
             if (catalog.Revision <= (methodCatalog?.Revision ?? 0))
                 throw new ArgumentException("Expected a newer catalog.", nameof(catalog));
+            var nextTargets = focusedPreset?.Match(catalog, focusedLog);
             probes?.Trace.Publish(catalog);
             methodCatalog = catalog;
+            focusedTargets = nextTargets;
         }
 
         /// <summary>Uses the requested mode with the current manual checkpoint policy.</summary>
@@ -302,7 +323,7 @@ namespace Sounding
         /// <summary>Prepares the capture and starts both schedules on the same recording clock.</summary>
         private void StartCapture(bool automated, RecordingMode mode, CheckpointOptions checkpoints = default,
             string? sessionName = null, string? captureName = null, long? durationSeconds = null,
-            MethodInfo[]? targets = null, Action? empty = null, BroadPlan? broad = null)
+            MethodInfo[]? targets = null, Action? empty = null, BroadPlan? broad = null, FocusedPreset? focused = null)
         {
             if (phase != CaptureState.Idle)
                 throw new InvalidOperationException("Arming requires an idle session.");
@@ -352,6 +373,8 @@ namespace Sounding
             generation = nextGeneration;
             lastHeartbeat = null;
             broadPlan = broad;
+            if (focused != null && targets == null)
+                History.Focused = focused.Evidence(methodCatalog!, Array.Empty<MethodInfo>(), null);
             if (attach != null || durationSeconds.HasValue || targets != null)
             {
                 phase = CaptureState.Arming;
@@ -364,6 +387,8 @@ namespace Sounding
                         probes.Attach(sampling!, targets, empty, first, Clock, methodCatalog);
                         History.Calibration = probes.Calibration;
                     }
+                    if (focused != null && targets != null)
+                        History.Focused = focused.Evidence(methodCatalog!, targets, probes);
                     if (!disposed) attach?.Invoke(sampling!);
                     if (History != null && sampling?.Counters != null)
                         History.Catalog = sampling.Counters.Catalog;

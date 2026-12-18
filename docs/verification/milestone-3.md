@@ -199,3 +199,21 @@ One main-menu launch per guest used Sea Power 0.9.3-261116, the Windows x64 play
 | Sounding.dll | `70af3c606d030d35c24ec8bf0474dc6501e5e6dddb72b3cf6dc9e95a2a39e93c` |
 | CLI/Linux/sounding-cli | `c2f5278b825ecb055a7da9c79aa4ddbb152b7e9118a7a2f496fc423b95f1d800` |
 | CLI/Windows/sounding-cli.exe | `b83a262aa6b8ff74daac6b68a1f7855e800554d10cc98c17364fc3d915178af8` |
+
+## 3.3a · Deterministic broad discovery
+
+[#46](https://github.com/SEARATS/sp-sounding/issues/46) · [PR #197](https://github.com/SEARATS/sp-sounding/pull/197) · **0.3.8.1** · [Merge d833df6](https://github.com/SEARATS/sp-sounding/commit/d833df66b55d05695771e5aeb01eafab90de2d2a)
+
+Base `12b4c6ca53cfe54aacec5e179e5ce372ab897d59`. The first product compile at `df4d4c6` caught C# 9 syntax in the C# 8 plugin and produced no package. The successful package used revision `0379e298cd83c50189e1d754c4e736688e35b1be` and tree `e39ecc33b2a6dc3c397c9956c4c8a377889989e4`. The final head `cb6bd1fe2ff8838c64e7c19e968c3b8b0b7e58b2` changed two Markdown files after packaging. The merge preserved its tree `c2225af7ac7b7d05b1ebc1f2214372e4dafbc66c`.
+
+The [broad discovery fixture](../building.md#check-broad-discovery) preserved round order and membership over 100 shuffles at budgets 0, 2, 6, and 256. At the cap it counted 257 eligible bodies, 256 attempts, one budget exclusion, one failed installation, 255 installed probes, two observed probes including one truncated entry, and 253 installed probes with zero calls. It retained zero-eligible groups and the original plan through rescan, skipped calibration for an empty plan, and left no hooks after Stop or Cancel. A late exit preserved the frozen result. Baseline and candidate each allocated zero bytes over 10,000 warmed wrapper pairs.
+
+SDK 10.0.402 built and packaged with zero warnings or errors. Six XML files parsed. Windows recorder, client, and CLI suites recorded 71, nine, and 12 passes. Ubuntu .NET 10.0.13 under WSL recorded nine client and 13 CLI passes. Both standalone tools and the package assembly reported 0.3.8.1. The staged and Release DLLs matched. Final documentation passed 1,269 relative link checks and the cumulative whitespace check. The probes used simulated dispatch. Real detours, broad Arm cost, retail display, and game pacing were outside this offline verification. [Commands and exact results](https://github.com/SEARATS/sp-sounding/pull/197#verification)
+
+| Package file | SHA-256 |
+|---|---|
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+| Sounding.dll | `82af796cdb5b7078cd1e9459d8b582dcdf05c93630a12063b6d7496bca1c83b1` |
+| CLI/Linux/sounding-cli | `41e058c111f3070170c7602afc755300acac3836be98743a385bb03d215eafb1` |
+| CLI/Windows/sounding-cli.exe | `3a68c7eabcf5f8a20cc49d36c8185a6d6ea6d8af91b123f868d36bcbeea45cf2` |

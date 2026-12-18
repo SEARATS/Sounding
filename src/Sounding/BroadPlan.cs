@@ -16,7 +16,7 @@ namespace Sounding
 {
     internal sealed class BroadPlan
     {
-        internal const int Budget = 256;
+        internal const int Budget = FocusedSelection.Limit;
         private readonly int revision;
         private readonly bool limited;
         internal IReadOnlyList<MethodInfo> Selected { get; }

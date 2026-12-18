@@ -39,7 +39,7 @@ namespace Sounding
             json.WriteNumber("cutoff_ticks", capture.CutoffTicks);
             json.WriteNumber("frequency_hz", capture.Timebase.Frequency);
             json.WriteString("mode", capture.Mode.WireName());
-            json.WriteString("preset", "baseline");
+            json.WriteString("preset", capture.History.Focused == null ? "baseline" : "focused");
             json.WriteBoolean("detail_enabled", manifest.Detail);
             Optional(json, "checkpoint_interval", manifest.CheckpointInterval);
             Optional(json, "checkpoint_limit", manifest.CheckpointLimit);
