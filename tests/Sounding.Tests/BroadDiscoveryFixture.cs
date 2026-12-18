@@ -213,4 +213,111 @@ internal static class BroadDiscoveryFixture
         }
         Console.WriteLine("PASS focused next-run: 2 matched, 1 installed, 1 failed, 2 stale after module change; pinned checkpoint manifest and reopened finals");
     }
+
+    /// <summary>Compares saved and installed batches with an independent key order and isolated frame counts.</summary>
+    internal static void RunBatches()
+    {
+        var methods = Definitions(200).Concat(Definitions(100)).ToArray();
+        if (methods[0].Module.ModuleVersionId.CompareTo(methods[200].Module.ModuleVersionId) > 0)
+            methods = methods.Skip(200).Concat(methods.Take(200)).ToArray();
+        var entry = new CatalogEntry(typeof(FirstMod), [("a.mod", "BepInEx instance", true)], null);
+        var other = new CatalogEntry(typeof(SecondMod), [("b.mod", "BepInEx instance", true)], null);
+        var unrelated = Definitions(2);
+        var bodies = methods.Select(method => Body(method, entry, OwnershipBasis.EntryType))
+            .Concat([Body(unrelated[0], other, OwnershipBasis.EntryType), Body(unrelated[1], null, OwnershipBasis.Shared)])
+            .ToArray();
+        MethodCatalog Catalog(IEnumerable<CatalogBody> order) => new([entry, other], ["a.mod", "b.mod"],
+            order, false, 0, 0, 1);
+
+        var initial = Catalog(bodies);
+        Throws<InvalidDataException>(() => FocusedPreset.CreateBatch(initial, "foreign.mod", 1));
+        Throws<InvalidDataException>(() => FocusedPreset.CreateBatch(initial, "a.mod", 0));
+        Throws<InvalidDataException>(() => FocusedPreset.CreateBatch(initial, "a.mod", 3));
+        Check(FocusedPreset.CreateBatch(initial, "b.mod", 1).Match(initial, null).SequenceEqual([unrelated[0]]),
+            "An in-budget mod should fit in a single batch.");
+        var random = new Random(3303);
+        string root = Scratch();
+        var captured = new List<Guid>();
+        long now = 0;
+        CaptureSampling source = null!;
+        using var session = new CaptureSession(new SessionClock(() => now, Hz, DateTimeOffset.UnixEpoch),
+            sampling => source = sampling) { Format = CaptureFormat.Uncompressed, ManualMode = RecordingMode.Continuous };
+        session.PublishMethods(initial);
+        try
+        {
+            RunBatch(1, methods.Take(256).ToArray(), 3);
+            RunBatch(2, methods.Skip(256).ToArray(), 7);
+            Check(captured.Distinct().Count() == 2, "Batches shared a capture identity.");
+        }
+        finally
+        {
+            Harmony.FailPatch = null;
+            Directory.Delete(root, true);
+        }
+
+        Console.WriteLine("PASS whole-mod batches: ordered 256 + 44 of 300 across two modules and 100 shuffles; " +
+            "255 + 43 installed, one failure per batch, independent 3 and 7 frame finals");
+
+        void RunBatch(int number, MethodInfo[] expected, int frames)
+        {
+            string file = Path.Combine(root, $"batch-{number}.json");
+            for (int repeat = 0; repeat < 100; repeat++)
+            {
+                var shuffled = Catalog(bodies.OrderBy(_ => random.Next()));
+                var preset = FocusedPreset.CreateBatch(shuffled, "a.mod", number);
+                Check(preset.Match(initial, null).SequenceEqual(expected), "Batch membership or order changed after a shuffle.");
+                if (repeat == 0) preset.Save(file);
+            }
+            session.UseFocusedPreset(FocusedPreset.Load(file), _ => { });
+            var failed = expected[^1];
+            Harmony.FailPatch = failed;
+            int before = Harmony.Installs;
+            session.StartCapture(ProbeFixture.Empty);
+            Check(Harmony.Installs - before == expected.Length + 1 &&
+                Harmony.Wrappers.Keys.SequenceEqual(expected.SkipLast(1)),
+                "Arm installed a different subset, reordered it, or backfilled a failure.");
+            var wrapper = Harmony.Wrappers[expected[0]];
+            source.Heartbeat(FrameBoundary.PlayerLoopStart, false);
+            for (int i = 0; i < frames; i++)
+            {
+                wrapper.Enter(out var call);
+                now += 1;
+                wrapper.Exit(ref call, null);
+                source.SampleFrame(now, now += 20_000);
+            }
+
+            var snapshot = new CheckpointSnapshot(session, 1, session.History!.StartTicks, now, 30, 1, 0, 0, 0);
+            snapshot.Write((name, write) =>
+            {
+                if (name != "manifest.json") return;
+                using var bytes = new MemoryStream();
+                write(bytes);
+                using var json = JsonDocument.Parse(bytes.ToArray());
+                Verify(json.RootElement);
+            });
+            Check(session.Stop() && Harmony.Wrappers.Count == 0, "Whole-mod Stop leaked probes.");
+            var id = session.Frozen!.LastSegment.CaptureId;
+            string capture = Save(session, root, selection: null);
+            using var final = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(capture, "manifest.json")));
+            Verify(final.RootElement);
+            Check(CaptureReader.Open(capture).Manifest.Minor == 2 && session.Discard(id), "Batch final failed to reopen or release.");
+            captured.Add(id);
+
+            void Verify(JsonElement manifest)
+            {
+                FocusedSelection.Validate(manifest);
+                var selection = manifest.GetProperty("focused_selection");
+                var batch = WholeModBatch.Read(selection.GetProperty("whole_mod_batch"));
+                Check(batch.Number == number && batch.Eligible == 300 && !batch.Limited &&
+                    manifest.GetProperty("total_frames").GetInt32() == frames &&
+                    Keys("requested_methods").SequenceEqual(expected.Select(KeyOf)) &&
+                    Keys("installed_methods").SequenceEqual(expected.SkipLast(1).Select(KeyOf)) &&
+                    Keys("failed_methods").SequenceEqual([KeyOf(failed)]), "Wrong saved batch, probe results, or frame total.");
+
+                IEnumerable<(Guid, int)> Keys(string name) =>
+                    selection.GetProperty(name).EnumerateArray().Select(FocusedSelection.Key);
+                (Guid, int) KeyOf(MethodInfo method) => (method.Module.ModuleVersionId, method.MetadataToken);
+            }
+        }
+    }
 }

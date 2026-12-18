@@ -344,10 +344,17 @@ try
         return 0;
     }
 
+    if (args[0] == "--whole-mod-batches")
+    {
+        BroadDiscoveryFixture.RunBatches();
+        return 0;
+    }
+
     CatalogFixture.Run();
     ProbeFixture.Run();
     BroadDiscoveryFixture.Run();
     BroadDiscoveryFixture.RunFocused();
+    BroadDiscoveryFixture.RunBatches();
     LifecycleFixtures.Run();
     StartupPerformanceFixture.Run();
     ControlFixture.Run();

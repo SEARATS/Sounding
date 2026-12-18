@@ -315,7 +315,7 @@ namespace Sounding
         {
             var json = new Utf8JsonWriter(stream);
             json.WriteStartObject();
-            json.WriteString("schema_version", focused == null ? "2.0" : "2.1");
+            json.WriteString("schema_version", focused?.Schema ?? "2.0");
             json.WriteString("kind", final == null ? "checkpoint" : "final");
             json.WriteString("sounding_version", ProductVersion.Value);
             json.WriteString("session_ref", sessionRef);

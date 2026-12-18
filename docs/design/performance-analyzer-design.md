@@ -161,7 +161,7 @@ In [3.3a](../building.md#check-broad-discovery), the opt-in manual Arm fixes the
 
 The [3.3b development preset](../building.md#check-a-focused-next-run-preset) saves one mod GUID, one effective module MVID, and up to 256 selected MethodDef keys. Startup previews exact, stale, and current candidate keys before the next manual Arm. Select a new key explicitly after a binary change. Arm pins the previewed exact keys. A focused checkpoint or final records the requested, installed, and failed subsets. A rescan updates the next Arm preview. An active capture keeps the installed subset and the existing revision tracking for probe attribution.
 
-In planned 3.3c, time all eligible bodies when the whole mod fits, or use reproducible batches with their method lists in the manifest. Use the same mission in each run. Display each run's frame totals independently because the batches measure different frames.
+The [3.3c whole-mod preset](../building.md#check-whole-mod-batches) orders a resolved mod's eligible bodies by effective module ID and metadata token, then takes consecutive batches of at most 256. Each restart previews the saved keys. Each manifest records the batch and the actual subset for that Arm. Use the same mission in each comparison and keep each run's frame totals independent because the batches measure different frames.
 
 ## Memory trends and leak investigation
 

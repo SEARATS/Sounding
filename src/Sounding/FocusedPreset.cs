@@ -21,18 +21,19 @@ namespace Sounding
     {
         private const int MaximumBytes = 256 * 1024;
         private readonly string mod;
-        private readonly Guid module;
-        private readonly (int Token, string Type, string Signature)[] keys;
+        private readonly WholeModBatch? batch;
+        private readonly ((Guid Module, int Token) Key, string Type, string Signature)[] keys;
 
         /// <summary>Checks bounded identifiers before keeping a copy of the requested definitions.</summary>
-        private FocusedPreset(string mod, Guid module, (int Token, string Type, string Signature)[] keys)
+        private FocusedPreset(string mod, WholeModBatch? batch,
+            ((Guid Module, int Token) Key, string Type, string Signature)[] keys)
         {
-            _ = new FocusedSelection(mod, module, 1, false, keys.Select(key => key.Token).ToArray(),
-                Array.Empty<int>(), Array.Empty<int>());
+            _ = new FocusedSelection(mod, 1, false, batch, keys.Select(key => key.Key).ToArray(),
+                Array.Empty<(Guid, int)>(), Array.Empty<(Guid, int)>());
             if (keys.Any(key => string.IsNullOrEmpty(key.Type) || string.IsNullOrEmpty(key.Signature)))
                 throw new InvalidDataException("Missing focused method description.");
             this.mod = mod;
-            this.module = module;
+            this.batch = batch;
             this.keys = keys;
         }
 
@@ -69,9 +70,20 @@ namespace Sounding
                 if (token.Length != 8 || !int.TryParse(token, NumberStyles.HexNumber, CultureInfo.InvariantCulture,
                     out int row) || !eligible.TryGetValue(row, out var method))
                     throw new InvalidDataException("A focused method key is missing from the chosen mod and module.");
-                return (row, method.DeclaringType, method.Signature);
+                return (method.Key, method.DeclaringType, method.Signature);
             }).ToArray();
-            return new FocusedPreset(mod, module, selected);
+            return new FocusedPreset(mod, null, selected);
+        }
+
+        /// <summary>Chooses one contiguous slice of the stable effective-key order for the exact owner GUID.</summary>
+        internal static FocusedPreset CreateBatch(MethodCatalog catalog, string mod, int number)
+        {
+            if (!FocusedSelection.ValidMod(mod)) throw new InvalidDataException("Enter a valid mod GUID.");
+            var eligible = Eligible(catalog, mod).ToArray();
+            var batch = new WholeModBatch(number, eligible.Length, catalog.Limited || catalog.Errors != 0);
+            var keys = eligible.Skip(batch.Offset).Take(batch.Size)
+                .Select(method => (method.Key, method.DeclaringType, method.Signature)).ToArray();
+            return new FocusedPreset(mod, batch, keys);
         }
 
         /// <summary>Reads the known schema without opening a method or module from disk.</summary>
@@ -81,14 +93,18 @@ namespace Sounding
             if (file.Length > MaximumBytes) throw new InvalidDataException("Focused preset is too large.");
             using var document = JsonDocument.Parse(file);
             var root = document.RootElement;
-            if (root.GetProperty("schema_version").GetString() != "1.0")
+            string? schema = root.GetProperty("schema_version").GetString();
+            if (schema != "1.0" && schema != "1.1")
                 throw new InvalidDataException("Unsupported focused preset schema.");
             var methods = root.GetProperty("methods");
             if (methods.GetArrayLength() > FocusedSelection.Limit)
                 throw new InvalidDataException("Too many focused method keys.");
-            return new FocusedPreset(root.GetProperty("mod_guid").GetString()!, root.GetProperty("module_mvid").GetGuid(),
-                methods.EnumerateArray().Select(method => (method.GetProperty("token").GetInt32(),
-                    method.GetProperty("type").GetString()!, method.GetProperty("signature").GetString()!)).ToArray());
+            WholeModBatch? batch = schema == "1.1" ? WholeModBatch.Read(root.GetProperty("whole_mod_batch")) : (WholeModBatch?)null;
+            Guid module = batch.HasValue ? Guid.Empty : root.GetProperty("module_mvid").GetGuid();
+            return new FocusedPreset(root.GetProperty("mod_guid").GetString()!, batch,
+                methods.EnumerateArray().Select(method =>
+                    (batch.HasValue ? FocusedSelection.Key(method) : (module, method.GetProperty("token").GetInt32()),
+                        method.GetProperty("type").GetString()!, method.GetProperty("signature").GetString()!)).ToArray());
         }
 
         /// <summary>Publishes the complete preset, preserving unsupported files and failed writes.</summary>
@@ -102,14 +118,16 @@ namespace Sounding
                 {
                     using var json = new Utf8JsonWriter(file, new JsonWriterOptions { Indented = true });
                     json.WriteStartObject();
-                    json.WriteString("schema_version", "1.0");
+                    json.WriteString("schema_version", batch.HasValue ? "1.1" : "1.0");
                     json.WriteString("mod_guid", mod);
-                    json.WriteString("module_mvid", module);
+                    if (batch is { } slice) slice.Write(json);
+                    else json.WriteString("module_mvid", keys[0].Key.Module);
                     json.WriteStartArray("methods");
                     foreach (var key in keys)
                     {
                         json.WriteStartObject();
-                        json.WriteNumber("token", key.Token);
+                        if (batch.HasValue) json.WriteString("module_mvid", key.Key.Module);
+                        json.WriteNumber("token", key.Key.Token);
                         json.WriteString("type", key.Type);
                         json.WriteString("signature", key.Signature);
                         json.WriteEndObject();
@@ -130,32 +148,41 @@ namespace Sounding
         internal MethodInfo[] Match(MethodCatalog catalog, Action<string>? log)
         {
             var eligible = Eligible(catalog, mod).ToArray();
-            var byToken = eligible.Where(method => method.ModuleId == module).ToDictionary(method => method.Token);
+            var byKey = eligible.ToDictionary(method => method.Key);
             var matched = new List<MethodInfo>(keys.Length);
             foreach (var key in keys)
             {
-                if (byToken.TryGetValue(key.Token, out var method) && method.DeclaringType == key.Type &&
+                var (module, token) = key.Key;
+                if (byKey.TryGetValue(key.Key, out var method) && method.DeclaringType == key.Type &&
                     method.Signature == key.Signature)
                 {
                     matched.Add((MethodInfo)method.Method);
-                    log?.Invoke($"Focused matched {module:D} {key.Token:x8} {key.Type}::{key.Signature}");
+                    log?.Invoke($"Focused matched {module:D} {token:x8} {key.Type}::{key.Signature}");
                     continue;
                 }
-                log?.Invoke($"Focused stale {module:D} {key.Token:x8} {key.Type}::{key.Signature}");
+                log?.Invoke($"Focused stale {module:D} {token:x8} {key.Type}::{key.Signature}");
                 foreach (var candidate in eligible.Where(c => c.DeclaringType == key.Type && c.Signature == key.Signature))
                     log?.Invoke($"Focused current candidate {candidate.ModuleId:D} {candidate.Token:x8} {candidate.DeclaringType}::{candidate.Signature}");
             }
             string modules = string.Join(", ", eligible.Select(method => method.ModuleId.ToString("D")).Distinct());
-            log?.Invoke($"Focused preview {mod}: saved module {module:D}, current modules [{modules}], " +
+            string saved = batch is { } slice ? DescribeBatch(slice) : $"saved module {keys[0].Key.Module:D}";
+            log?.Invoke($"Focused preview {mod}: {saved}, current modules [{modules}], " +
                 $"{matched.Count} matched, {keys.Length - matched.Count} stale, catalog {catalog.Revision}.");
             return matched.ToArray();
         }
 
         /// <summary>Records the installed and failed subsets from the pinned plan after Arm completes.</summary>
         internal FocusedSelection Evidence(MethodCatalog catalog, MethodInfo[] targets, ProbeRun? run) =>
-            new FocusedSelection(mod, module, catalog.Revision, catalog.Limited || catalog.Errors != 0,
-                keys.Select(key => key.Token).ToArray(),
-                targets.Where(method => run!.Installed.ContainsKey(method)).Select(method => method.MetadataToken).ToArray(),
-                targets.Where(method => run!.Failed.ContainsKey(method)).Select(method => method.MetadataToken).ToArray());
+            new FocusedSelection(mod, catalog.Revision, catalog.Limited || catalog.Errors != 0, batch,
+                keys.Select(key => key.Key).ToArray(),
+                targets.Where(method => run!.Installed.ContainsKey(method)).Select(KeyOf).ToArray(),
+                targets.Where(method => run!.Failed.ContainsKey(method)).Select(KeyOf).ToArray());
+
+        /// <summary>Reports the saved plan size separately from the number of current matches.</summary>
+        private static string DescribeBatch(WholeModBatch batch) =>
+            $"whole-mod batch {batch.Number}/{batch.Count} ({batch.Size} of {(batch.Limited ? "at least " : "")}{batch.Eligible} eligible)";
+
+        /// <summary>Reads the effective key of an attempted method.</summary>
+        private static (Guid, int) KeyOf(MethodInfo method) => (method.Module.ModuleVersionId, method.MetadataToken);
     }
 }

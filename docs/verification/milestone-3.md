@@ -217,3 +217,43 @@ SDK 10.0.402 built and packaged with zero warnings or errors. Six XML files pars
 | Sounding.dll | `82af796cdb5b7078cd1e9459d8b582dcdf05c93630a12063b6d7496bca1c83b1` |
 | CLI/Linux/sounding-cli | `41e058c111f3070170c7602afc755300acac3836be98743a385bb03d215eafb1` |
 | CLI/Windows/sounding-cli.exe | `3a68c7eabcf5f8a20cc49d36c8185a6d6ea6d8af91b123f868d36bcbeea45cf2` |
+
+
+## 3.3b · Focused next-run preset
+
+[#47](https://github.com/SEARATS/sp-sounding/issues/47) · [PR #198](https://github.com/SEARATS/sp-sounding/pull/198) · **0.3.9.1** · [Merge a1efaac](https://github.com/SEARATS/sp-sounding/commit/a1efaacd32c35e37fc2e1c8f274480fb417dfcb1)
+
+Base `d833df66b55d05695771e5aeb01eafab90de2d2a`. The accepted package was built at `397911973ba8075421c896c7e68251ab7c333977` (tree `3313e556b385fd975df931d8d7b693b50190a692`). The reviewed head `7ac0a8be262a4da46c0317a7f6acc68389416e8b` changed three Markdown files after packaging.
+
+The local helper used isolated output and equivalent Release DLL invocations. SDK 10.0.402 built with zero warnings or errors and parsed six generated XML files. Windows reported 72 recorder, nine client, and 12 CLI passes. The first Windows CLI run hit a sharing violation opening the synthetic control request. The unchanged binaries passed the full suite on retry. Native Ubuntu .NET 10.0.13 under WSL reported nine client and 13 CLI passes. Both packaged standalone tools and the matching plugin and Release assemblies reported 0.3.9.1. The final documentation passed 1,278 relative links across 32 Markdown files and the cumulative whitespace check.
+
+```text
+PASS focused next-run: 2 matched, 1 installed, 1 failed, 2 stale after module change; pinned checkpoint manifest and reopened finals
+```
+
+The fixture saved and reloaded two keys. It rejected a foreign GUID and duplicate selection, failed one selected installation, and verified the actual subset in the checkpoint manifest and reopened final after rescan. A second image reused the original tokens with a different effective MVID. It left both keys stale and the next Arm performed zero calibration or probe installs. The fixture exercised simulated Harmony dispatch. The retail witness below exercised real callback detours.
+
+| Package file | SHA-256 |
+|---|---|
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+| Sounding.dll | `6cce2dffa15e1c0752820fa15cfb8f0f8863ad8c14dc5c68a595ee1699bcd83e` |
+| CLI/Linux/sounding-cli | `b0c0e9d4ae0e6df95bfbc258512851abc16108ec36129a3b8aac0011a5122eaf` |
+| CLI/Windows/sounding-cli.exe | `1619c3b5d2e08b9fa393be51954370e55eedc9b3cfab15d60df3d2dfb20d2030` |
+
+Used the same package serially on Windows 11 Pro 10.0.26300 and Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64. Both ran the Windows x64 Sea Power 0.9.3-261116 player, Unity 6000.0.85.11544624, BepInEx 5.4.23.2, HarmonyX 2.9.0.0, and Keel 0.9.0. Game scripts SHA-256 was `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`.
+
+With External Control off and only the main menu open, the first process saved `local.test.focus47` and `06000003` under effective MVID `895ef925-f531-49d8-a110-e0753d66b5eb`. The second process verified one exact match, armed the normal manual recorder path, and exported after four seconds of real `LateUpdate` calls. In the third process, the witness image changed to MVID `f633579f-399b-4bde-b383-29825eecbaa5`, with the same GUID, signature, and token. The preview showed the key as stale and the new key as a current candidate. The published manifest kept the saved request and an empty installed subset. The preset file stayed byte-identical through all three runs on each guest. The original and changed witness DLL hashes were `376c9fe7d0acf9149ea498d82a0f16bb76d544e1c2fdcd12f0b2a7be0ebf5094` and `af73e44a7b8b136a4357ccaa6a0b2d1cdfe6e556f03e2d15055987a5262559c6`.
+
+Each guest’s native packaged CLI ran `sounding-cli validate --path CAPTURE.zip --strict --json` successfully on both finals. Independent manifest checks compared the preset, log, and exported key sets. The preset SHA-256 was `bcab0ea7dcac098f8f5ba067ce91e16d4591a3d88c53c971bd598618a851a685` on both guests.
+
+| Guest | Image | Frames | Observed callback entries | Installed keys | ZIP SHA-256 |
+|---|---|---:|---:|---|---|
+| Windows | Original | 234 | 235 | `06000003` | `5ed34f24f7bd3cb4810269c5d84359d59e1045e6bd4f8b0d5c8449d2a6a49096` |
+| Windows | Changed | 234 | 0 | Empty | `2c70bedd13e7cd5228b82e9e90aa53312eac5965d7b39689e09c1e6b887e6434` |
+| Ubuntu/Proton | Original | 227 | 228 | `06000003` | `937f51b505141c35222f71f4f2ddd266aecc5340f58b36c7291369693c06c99b` |
+| Ubuntu/Proton | Changed | 162 | 0 | Empty | `93f28a35d952342660b3cf743ba8e38f7afde6d1adcc7982920c1a015a6eebf4` |
+
+The changed-image Proton run froze on a hitch before the witness requested Stop. Export from the Sounding panel then published the same frozen `TailElapsed` capture. Both guests logged the known BepInEx Unity log-writer error. The retail scenario covers startup, real detours, and final export in the main menu. Checkpoint membership and a deliberately failed installation were verified offline. Game pacing and sustained workload overhead were unmeasured.
+
+Steam Cloud was disabled for all six launches and exits. Original settings, 333 profile files, 17 custom content files, and 315 Steam entries matched on each guest after restoration. Windows retained its original off setting. Ubuntu returned to its original on setting and reported current sync. Both guests shut down normally after transfer verification and scratch cleanup. [Commands and exact results](https://github.com/SEARATS/sp-sounding/pull/198#verification)
