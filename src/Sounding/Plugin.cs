@@ -57,6 +57,7 @@ namespace Sounding
             uiFailed = false;
         }
 
+        internal MethodCatalog? Methods { get; private set; }
         private string? loaderVersion;
 
         /// <summary>Binds Keel once per enable, reads control settings, and defers discovery until startup permits it.</summary>
@@ -64,11 +65,13 @@ namespace Sounding
         {
             bindKeel = false;
             string keelVersion;
+            Type? keel;
             try
             {
                 var assembly = AppDomain.CurrentDomain.GetAssemblies()
                     .FirstOrDefault(candidate => candidate.GetName().Name == "SeaPowerKeel");
-                readKeel = KeelUiProbe.Bind(assembly?.GetType("SeaPowerKeel.Keel"), out string reason, out keelVersion);
+                keel = assembly?.GetType("SeaPowerKeel.Keel");
+                readKeel = KeelUiProbe.Bind(keel, out string reason, out keelVersion);
                 if (readKeel == null)
                 {
                     Incompatible(reason);
@@ -121,7 +124,17 @@ namespace Sounding
                 if (controlSettings.Enabled)
                     control = new ExternalControl(Paths.BepInExRootPath, controlSettings, keelVersion, Application.version,
                         Application.unityVersion, message => Logger.LogInfo(message), message => Logger.LogWarning(message));
-                Logger.LogInfo($"Sounding startup discovery complete ({Chainloader.PluginInfos.Count} BepInEx registrations).");
+                try
+                {
+                    Methods = new CatalogScan().Read(keel!, System.AppDomain.CurrentDomain.GetAssemblies());
+                    Logger.LogInfo($"Sounding startup discovery complete ({Methods.Registrations.Count} BepInEx registrations). " +
+                        $"Catalog entries={Methods.Entries.Count}, bodies={Methods.Bodies.Count}, excluded={Methods.Excluded}, " +
+                        $"errors={Methods.Errors}, limited={Methods.Limited}.");
+                }
+                catch (Exception error)
+                {
+                    Logger.LogWarning("Method catalog unavailable. " + error.GetType().Name);
+                }
             }, attach: Attach, sessionId: sessionId, reserve: new SessionAllocator(Paths.BepInExRootPath).Reserve,
                 warn: message => Logger.LogWarning(message),
                 detect: () => RetailScenario.Read(mission));
@@ -390,6 +403,7 @@ namespace Sounding
         {
             bindKeel = false;
             readKeel = null;
+            Methods = null;
             StartupSession? current = session;
             if (current == null)
                 return;

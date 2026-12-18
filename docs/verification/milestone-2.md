@@ -478,7 +478,7 @@ The [standard](#code-documentation-standard), [External Control and identity](#e
 
 ## Checkpoint drain and lost replies
 
-[#175](https://github.com/SEARATS/Sounding/issues/175) · Tested [87c3e4f](https://github.com/SEARATS/Sounding/commit/87c3e4f6cf93bf7f43f3784890b0a3849d461a9b) against [ff321b8](https://github.com/SEARATS/Sounding/commit/ff321b8bf4d74cb13c0c3384388eafbafb836bb3) · **0.2.31.2** · Windows x64 offline
+[#175](https://github.com/SEARATS/Sounding/issues/175) · [PR #176](https://github.com/SEARATS/Sounding/pull/176) · Tested [87c3e4f](https://github.com/SEARATS/Sounding/commit/87c3e4f6cf93bf7f43f3784890b0a3849d461a9b) against [ff321b8](https://github.com/SEARATS/Sounding/commit/ff321b8bf4d74cb13c0c3384388eafbafb836bb3) · **0.2.31.2** · Windows x64 offline
 
 The [§31](../design/cli.md#31--exported-capability-reports-and-v1-io-acceptance) workload filled the retained tables, 512 bookmarks, and 256 phases with dense Unicode text. With a 9,306,346-byte checkpoint in progress, the original Stop timed out before final publication began. Recovery found one successful publication in each format. The corrected writer keeps the sampling limit until cutoff, then drains the sealed checkpoint under the aggregate limit. Stop still waits up to 120 seconds.
 
