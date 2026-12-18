@@ -663,6 +663,20 @@ On a test rig, enable the same package with a known BepInEx component and an Anc
 
 Check the observer's instance against the Anchor Chain library declaration even if both GUID queries return false. Verify the patch-only entry's exact type and both targets. Compare starter MVIDs across guests even when versions match. Inspect `Ownership.Basis`, `Owner`, and `Candidates` on each body. Keep the report's loader timings separate from the catalog's unavailable startup duration. [Public evidence and limits](design/performance-analyzer-design.md#keel-interoperability)
 
+## Check probe coexistence
+
+Run the [3.2a fixture](../tests/Sounding.Tests/ProbeFixture.cs) without game assemblies.
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release -- --probes
+```
+
+The [offline dispatcher](../tests/Sounding.Tests/ProbeDispatch.cs) calls the production prefix and finalizer. It models a partial registry write, a failed detach, and a repeated finalizer. Expect one completion per wrapper, the same exception object, and no extra calls after cutoff. A failed detach must stay in Closing until retry. Check cancellation, aborted setup, natural tail expiry, Stop during Tail, unload, and re-arm. Count managed bytes for 10,000 warmed callback pairs separately from setup.
+
+For the player check, install a separate test mod with a non-inlined method, a known exception instance, and two peer Harmony owners. Give the peers different priorities. Trace their prefixes, original, postfixes, and finalizer. Change a result and skip an original on separate inputs. Compare the trace, result, original count, and exception reference before, during, and after a capture. Use a main-thread observer to call the session's internal `StartProbed` with a `MethodInfo[]` and a null calibration override. Include a duplicate and a method that cannot be instrumented. Inspect `Installed` and `Failed`. Verify one prefix and finalizer per successful body under `dev.sewerlabs.sounding.probes` and none after detach. Require both peers to survive. Re-arm in the same process and invoke the target once.
+
+Calibration uses 256 warmup calls and five batches of 2,048 calls to the same empty body on each side of installation. Divide median empty span ticks by 2,048 for the observed floor. Divide the difference between median instrumented and bare wall ticks by 2,048 for incremental cost. Convert with the stopwatch frequency. Keep raw durations. Count completions at or below the floor separately. An optional final manifest records calibration. The fixture does not enable detail presets, provide thread accounting, or establish frame pacing.
+
 ## Check Keel startup and teardown
 
 **Local installation.** With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll` and `_info.ini` sit under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start. Check `BepInEx/Keel-log.txt` for the final cleanup message if BepInEx stops logging during shutdown.

@@ -6,6 +6,7 @@
 //   Manage identity, lifecycle transitions, and ownership of retained data.
 
 using System;
+using System.Reflection;
 using System.Threading.Tasks;
 
 namespace Sounding
@@ -203,6 +204,20 @@ namespace Sounding
         internal RecordingMode Mode { get; private set; }
         /// <summary>Arms manually with the selected mode and checkpoint settings.</summary>
         internal void StartCapture() => StartCapture(ManualMode);
+
+        /// <summary>Arms one manual capture with explicit method probes on the game thread.</summary>
+        /// <param name="targets">One to 256 selected definitions. Inspect the returned failures before using coverage.</param>
+        /// <param name="empty">Offline calibration stand-in. Leave null in the player.</param>
+        /// <returns>Diagnostic counts for this arm only, independent of any later arm.</returns>
+        /// <remarks>Calibration and partial setup use the same cleanup and retry path as sampling providers.</remarks>
+        internal ProbeRun StartProbed(MethodInfo[] targets, Action? empty = null)
+        {
+            StartCapture(false, ManualMode, ManualCheckpoints, targets: targets, empty: empty);
+            return probes!;
+        }
+
+        private ProbeRun? probes;
+
         /// <summary>Uses the requested mode with the current manual checkpoint policy.</summary>
         internal void StartCapture(RecordingMode mode) => StartCapture(false, mode, ManualCheckpoints);
         /// <summary>Arms manually with explicit mode and checkpoint settings.</summary>
@@ -253,7 +268,8 @@ namespace Sounding
 
         /// <summary>Prepares the capture and starts both schedules on the same recording clock.</summary>
         private void StartCapture(bool automated, RecordingMode mode, CheckpointOptions checkpoints = default,
-            string? sessionName = null, string? captureName = null, long? durationSeconds = null)
+            string? sessionName = null, string? captureName = null, long? durationSeconds = null,
+            MethodInfo[]? targets = null, Action? empty = null)
         {
             if (phase != CaptureState.Idle)
                 throw new InvalidOperationException("Arming requires an idle session.");
@@ -302,12 +318,19 @@ namespace Sounding
             CurrentSegment = first;
             generation = nextGeneration;
             lastHeartbeat = null;
-            if (attach != null || durationSeconds.HasValue)
+            if (attach != null || durationSeconds.HasValue || targets != null)
             {
                 phase = CaptureState.Arming;
                 try
                 {
-                    if (attach != null) attach(sampling = new CaptureSampling(this));
+                    if (attach != null || targets != null) sampling = new CaptureSampling(this);
+                    if (targets != null)
+                    {
+                        probes = new ProbeRun();
+                        probes.Attach(sampling!, targets, empty);
+                        History.Calibration = probes.Calibration;
+                    }
+                    if (!disposed) attach?.Invoke(sampling!);
                     if (History != null && sampling?.Counters != null)
                         History.Catalog = sampling.Counters.Catalog;
                     if (!disposed && durationSeconds is long seconds)
@@ -343,6 +366,7 @@ namespace Sounding
             captureNumber = nextCapture;
             Checkpoints = checkpoints.Enabled ? new CheckpointSchedule(first.StartTicks, Clock.Frequency, checkpoints, warn, submit: submitCheckpoint) : null;
             phase = CaptureState.Armed;
+            probes?.Open();
             StorageWarning = warning;
             if (warning != null) warn?.Invoke(warning);
             if (nextCapture == 1 && reservation.Warning != null)
@@ -575,6 +599,8 @@ namespace Sounding
                 if (History!.Deadline.HasValue) History.RunCutoffReason ??= "early_stop";
                 History!.Phases.Truncate(cutoff.Value, CurrentSegment!.Number, reason);
             }
+            probes?.Close();
+            probes = null;
             pendingCutoff = cutoff;
             completion = reason;
             phase = CaptureState.Closing;

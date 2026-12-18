@@ -55,3 +55,28 @@ Only the starter and its iterator rows differed. Both observers completed despit
 | LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
 | CLI/Windows/sounding-cli.exe | `0ad0009953c78e4a0acd5c61775622e12db01221b8afaea59e93b04ebddeb6a1` |
 | CLI/Linux/sounding-cli | `8c15759b25953ee075daffdbdd0ac310eb646ac93a2a2eb31d0c0b5d84b392bc` |
+
+## 3.1c · Catalog and coverage revisions
+
+[#40](https://github.com/SEARATS/sp-sounding/issues/40) · [PR #192](https://github.com/SEARATS/sp-sounding/pull/192) · **0.3.3.1** · [Merge 0b6afcb](https://github.com/SEARATS/sp-sounding/commit/0b6afcb36c1dc843e99ce81813a4188c8793ae63)
+
+Tested `c734acd54c23d26b2b2c8d2cfd77999286aab86e`. The merge preserved its tree. SDK 10.0.402 produced zero warnings or errors, and six XML files parsed. Windows recorder, client, and CLI passed, as did the native Ubuntu client and CLI under WSL. One startup scan, no further scans over 10,000 idle and 1,000 armed frames, and one registry read per explicit refresh.
+
+The [offline fixture](../building.md#check-the-method-catalog) published four scans with coverage 1/2/2/3. Two earlier calls retained 11 ticks under one owner and one target, including a call completed after the rescan. Later rows retained 3 and 5 ticks under shared ownership with both targets. Live, frozen, directory, and ZIP results agreed despite slot reuse and an empty final selection. Invalid revisions, stale bodies, uncovered slots, and writes after seal were rejected.
+
+Both guests used the same package and the 3.1a x64 player, scripts hash, Unity, BepInEx, Keel, and Anchor Chain versions above. The build referenced HarmonyX 2.9.0.0. A main-menu observer added a second patch claim in the loaded module and requested one rescan with External Control off. Each guest had seven entries, no scan errors or limits, and the same helper key before and after refresh. One earlier call retained 11 ticks for Anchor40 on TargetB at coverage 1. One later call retained 3 shared ticks on TargetA and TargetB at coverage 2, both live and sealed.
+
+| Guest | Bodies | Keel starter MVID |
+|---|---:|---|
+| Windows 11 Pro 10.0.26300 x64 | 55 | `d47a0677-503d-4345-aebd-8122bfa2fe6c` |
+| Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64 | 54 | `05645cf9-e7f9-41cf-92e0-b89daf878a8f` |
+
+Only the starter and its iterator rows differed. Both logged the existing Unity log-writer error once and completed teardown. Both restored the original bytes and Cloud preference. Spans were synthetic. Only the offline fixture reopened recordings. No automatic refresh, rescan latency, or frame pacing result. [#50](https://github.com/SEARATS/sp-sounding/issues/50) repeats the test with real probes.
+
+| Package file | SHA-256 |
+|---|---|
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+| Sounding.dll | `3cb2ad185f638e989a95d6831d098c89cb90ebfbf84fb0bb22fd5f3bdf0d39d7` |
+| CLI/Linux/sounding-cli | `6ecc6187884a5c6369e069833358bcbc6af2773b1d8676cdd2d1c432a3cdf23a` |
+| CLI/Windows/sounding-cli.exe | `48cc700b272faac3d10b4496b41678e60db3e001ffd368747e3f428b8d64bda1` |

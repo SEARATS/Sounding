@@ -58,6 +58,17 @@ namespace Sounding
             json.WriteBoolean("detail_enabled", m.Detail);
             json.WriteNumber("coverage_id", m.Coverage);
             m.Methods?.Write(json, m.Start, m.End);
+            if (m.Calibration is ProbeCalibration probe)
+            {
+                json.WriteStartObject("probe_calibration");
+                json.WriteNumber("calls_per_batch", probe.Batch);
+                json.WriteNumber("rounds", probe.Rounds);
+                json.WriteNumber("bare_ticks", probe.Bare);
+                json.WriteNumber("timed_ticks", probe.Timed);
+                json.WriteNumber("span_ticks", probe.Spans);
+                json.WriteNumber("floor_ticks_per_call", probe.Floor);
+                json.WriteEndObject();
+            }
             if (m.PluginIds == null) json.WriteNull("bepinex_plugin_ids");
             else
             {
@@ -120,8 +131,20 @@ namespace Sounding
             var definitions = c.GetProperty("providers").EnumerateArray()
                 .Select(p => Enum.Parse<Metric>(p.GetProperty("id").GetString()!))
                 .Select(key => new CounterDefinition(key, CounterCatalog.Describe(key))).ToArray();
+            ProbeCalibration? calibration = null;
+            if (root.TryGetProperty("probe_calibration", out var probe))
+            {
+                var sample = new ProbeCalibration(probe.GetProperty("calls_per_batch").GetInt32(),
+                    probe.GetProperty("rounds").GetInt32(), probe.GetProperty("bare_ticks").GetInt64(),
+                    probe.GetProperty("timed_ticks").GetInt64(), probe.GetProperty("span_ticks").GetInt64());
+                Require(sample.Batch > 0 && sample.Rounds > 0 && sample.Bare >= 0 && sample.Timed >= sample.Spans &&
+                    sample.Spans >= 0 && probe.GetProperty("floor_ticks_per_call").GetDouble() == sample.Floor,
+                    "Invalid probe calibration.");
+                calibration = sample;
+            }
             return new CaptureManifest
             {
+                Calibration = calibration,
                 Major = version.Major, Minor = version.Minor, Version = Text("sounding_version")!,
                 SessionRef = data.SessionRef, CaptureRef = data.CaptureRef, Generation = generation,
                 SessionId = data.SessionId.ToString("N"), CaptureId = data.CaptureId.ToString("N"),

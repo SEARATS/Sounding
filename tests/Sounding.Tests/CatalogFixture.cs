@@ -38,10 +38,12 @@ namespace HarmonyLib
     internal sealed record Patch(string owner, MethodInfo PatchMethod);
     internal sealed class Patches
     {
+        internal IEnumerable<string> Owners => Prefixes.Concat(Postfixes).Concat(Transpilers)
+            .Concat(Finalizers).Concat(ILManipulators).Select(p => p.owner).Distinct();
         internal Patch[] Prefixes = [], Postfixes = [], Transpilers = [], Finalizers = [], ILManipulators = [];
     }
 
-    internal static class Harmony
+    internal sealed partial class Harmony
     {
         internal static readonly Dictionary<MethodBase, Patches> Targets = new();
         internal static int Reads;
@@ -54,7 +56,7 @@ namespace HarmonyLib
         }
 
         /// <summary>Supplies the exact registrations for one original.</summary>
-        internal static Patches GetPatchInfo(MethodBase target) => Targets[target];
+        internal static Patches? GetPatchInfo(MethodBase target) => Targets.GetValueOrDefault(target);
     }
 }
 

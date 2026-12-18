@@ -188,6 +188,7 @@ namespace Sounding
             Methods?.Seal();
         }
 
+        internal ProbeCalibration? Calibration { get; set; }
         internal MethodHistory? Methods { get; private set; }
 
 #if !SOUNDING_READER
