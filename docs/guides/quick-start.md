@@ -1,31 +1,64 @@
 # Record your first hitch
 
-Use this walkthrough with the [verified Milestone 1 build](../verification/milestone-1.md) on Windows or the tested Ubuntu/Proton configuration. If you have an invitation to test a later build, use the [preview quick start](preview.md) for its additional controls.
+Use the [Milestone 2 development build](../verification/milestone-2.md) to record a short investigation, check the saved file, and try again without restarting Sea Power. For the [Milestone 1 baseline](../verification/milestone-1.md), follow the hitch steps below. The [preview quick start](preview.md) is for a later invitation-only build.
 
 ## Open the overlay
 
-1. Enable Keel and Sounding in Sea Power’s Mod Manager and restart the game. For a local development build, follow the [installation steps](../building.md#check-keel-startup-and-teardown). The current development build requires Keel 0.9.0 or newer. If the controls do not respond, check the [startup diagnostics](../building.md#check-keel-startup-and-teardown).
+1. [Install the complete mod](user-guide.md#set-up-and-find-the-controls), enable Keel and Sounding in Sea Power’s Mod Manager, and restart the game. The development build requires Keel 0.9.0 or newer. Check the [startup diagnostics](../building.md#check-keel-startup-and-teardown) if Sounding is missing.
 2. Close Keel’s startup report. With the game focused, press **Ctrl+Shift+F9** to open Sounding. Choose **Show overlay**.
-3. Choose **Move displays**, drag the overlay clear of the game controls, and select **Lock displays**. During play, clicks pass through the compact displays. Use **Reset Sounding layout** to bring back a misplaced native view.
-4. In a mission, choose **Arm** once. Look for the recording indicator and advancing frame numbers. Hide the panel to watch the game. Hiding a display leaves the recorder running.
+3. Choose **Move displays**, drag the overlay clear of the game controls, and select **Lock displays**. Clicks now pass through the compact displays. Use **Reset Sounding layout** to bring back a misplaced native view.
+4. In a mission, pick a recording mode **before** you arm. For a short hitch, keep the default and follow the next section. To mark an entire sequence of events, [switch to Continuous](#record-a-longer-session-in-the-m2-development-build).
 
 **Read the graph.** Game FPS covers the last second. The median describes a typical frame over the last five seconds. The peak is the slowest observed interval in that window. At 60 FPS the reference line represents about 16.7 ms. A 53 ms frame can produce a noticeable hitch even when the FPS looks normal. Changing the budget changes the reference line. Each graph has its own scale.
 
 ## Mark the event and save it
 
-1. Just before you reproduce the slowdown, press **Ctrl+Shift+M** to leave a bookmark.
-2. In Milestone 1 and the default manual mode, a frame of 50 ms or longer triggers a two-second tail. In builds from `0.2.7.1`, you can [choose Continuous](user-guide.md#choose-a-recording-mode) before arming to keep recording through hitches. **Freeze** requests the same tail manually. For an immediate cutoff, use **Stop now** or **Ctrl+Shift+S**. Wait for **Frozen**.
-3. Open the panel again. Choose **Slowest** and step through **Previous** and **Next**. Note the frame number, segment, marker, and timing. **Latest** returns to the newest retained frame. The top of the panel still summarizes the most recent intervals.
-4. Enter a short description without private details, or check the detected scenario in builds from `0.2.7.1`. Choose **Export capture** (**Export** in current development builds) and wait for the saved path. If export fails, keep the game open, correct the storage issue, and retry while the recording is Frozen.
-5. Keep the whole exported folder. Choose **Finish** after saving. You can now arm again in the same game session. [Reopen the baseline recording offline](../building.md#reopen-a-capture-offline) to check that the selected frame survived.
+1. Choose **Arm** once. Look for the recording indicator and advancing frame numbers. Hide the panel to watch the game. Recording continues while the panel is hidden.
+2. Just before you reproduce the slowdown, press **Ctrl+Shift+M** to leave a bookmark. In the default mode, a frame of 50 ms or longer triggers a two-second tail. **Freeze** requests the same tail manually. For an immediate cutoff, use **Stop now** or **Ctrl+Shift+S**. Wait for **Frozen**.
+3. Open the panel again. Choose **Slowest** and step through **Previous** and **Next**. Note the frame number, segment, marker, and timing. **Latest** returns to the newest retained frame.
+4. In the development build, [save and check the recording](#save-reopen-and-record-again). In M1, enter a short description without private details, choose **Export capture**, and wait for the saved path. Keep the entire folder and choose **Finish**. [Reopen the baseline recording offline](../building.md#reopen-a-capture-offline) to check the selected frame.
 
-> **Protect an unsaved baseline recording.** In M1, pressing Arm again during sampling cancels it. Finish and Discard can release unsaved frozen data. Avoid **Ctrl+Shift+D** unless you intend to lose that recording. In the [Milestone 2 development build](../building.md#check-shared-command-execution), Arm works only when idle, Finish requires successful publication, and Cancel and Discard always ask for confirmation.
+> **Protect an unsaved baseline recording.** In M1, pressing Arm again during sampling cancels it. Finish and Discard can release unsaved frozen data. Avoid **Ctrl+Shift+D** unless you intend to lose that recording. In M2, Arm works only when idle, Finish requires successful publication, and Cancel and Discard ask for confirmation.
 
 ## Record a longer session in the M2 development build
 
-On **Capture**, select **continuous** so hitches leave markers while recording continues. Name the recording and arm once. Use **Ctrl+Shift+B** to begin an interval, **Ctrl+Shift+M** to note a hitch, and **Ctrl+Shift+E** to end the interval. Stop near the event. To inspect a specific interval, [select a phase](user-guide.md#review-a-phase) and choose **Slowest** on **Capture**. Use [Notes](user-guide.md#annotate-a-recording) to describe what you found. Check the destination, export, and select **Finish** when the recording and any edits are saved. Arm again for another attempt in this session.
+1. On **Capture**, click **Freeze on hitch** so the button reads **Continuous**. Enter a short **Capture name**, such as `Transit`. Choose **Arm** once and note the recording number. Hitches now leave markers while recording continues.
+2. Leave the text field and hide the panel. With the game focused, press **Ctrl+Shift+B** to begin a phase, **Ctrl+Shift+M** to mark an event, and **Ctrl+Shift+E** to end the phase. Release the keys between shortcuts.
+3. Press **Ctrl+Shift+S** and wait for **Frozen**. Reopen the panel, [select the completed phase](user-guide.md#review-a-phase) on **Phases**, and return to **Capture**. Check that the phase name appears above the recording names. In **Frame review**, choose **Slowest** to jump to the longest retained frame in that phase. Use [Notes](user-guide.md#annotate-a-recording) to describe the event.
 
-For a long investigation, enable checkpoints before arming. They preserve summaries if the process ends unexpectedly. Save the final recording to retain available individual frames. [Complete recorder instructions](user-guide.md#record-a-session)
+For longer runs, set up [periodic checkpoints](user-guide.md#periodic-checkpoints) before launching the game. Each completed checkpoint holds a cumulative summary. Save the final recording to keep the available individual frames.
+
+## Save, reopen, and record again
+
+Choose **Export** and wait for the saved path. If saving fails, keep the game open, [correct the storage problem](user-guide.md#when-a-save-fails), and retry at the same destination. Keep the ZIP or entire exported folder beside its optional annotations file. Match them by recording number. For example, `S0001-C0005_channel.zip` pairs with `S0001-C0005.annotations.json`. Use **Save annotations** for later edits.
+
+To check the saved copy, open a terminal in the [Sounding mod folder](user-guide.md#run-the-packaged-tools). Replace `PATH` with the full path to the ZIP or exported folder. These checks also work after the game closes.
+
+**Windows PowerShell**
+
+```powershell
+.\CLI\Windows\sounding-cli.exe validate --path "PATH" --strict
+.\CLI\Windows\sounding-cli.exe inspect --path "PATH"
+```
+
+**Linux with Proton**
+
+```bash
+./CLI/Linux/sounding-cli validate --path "PATH" --strict
+./CLI/Linux/sounding-cli inspect --path "PATH"
+```
+
+Look for **Valid**, then match the recording number, name, frame counts, bookmarks, and phases. Add `--annotated` to Inspect to read saved edits. Check the heading for **original** or **annotated**. The `annotated True` row means edits are available in either view. If a check fails, keep the files and review the diagnostic before releasing the capture.
+
+Once the recording and edits are safe, select **Finish**. At **Idle**, give the next recording a different name and choose **Arm**. The session number stays the same and the capture number advances. Mark, stop, save, and finish the second recording. Reopen both saved paths to compare them.
+
+## Record with the panel closed
+
+For automated tests, [enable External Control](user-guide.md#publish-recorder-state) before launch. Leave it off for ordinary play. Use the [step-by-step CLI commands](integrators.md#bracket-a-workload-yourself) with the native tool above. The Linux tool runs outside Proton.
+
+1. Wait for **ready**, check the live version and session, and wait for **startable**. Start a named recording. Keep the returned session and capture IDs and use the same controller for each action.
+2. Begin a phase, mark the event, end the phase, and use **Stop**. The CLI saves the recording and holds it Frozen. Resolve its returned destination under the active installation’s `BepInEx` folder.
+3. Validate and inspect that exact path. Match both IDs and check the phase, bookmark, and coverage. Only then use **Finish** from the same controller. Confirm live **Idle** with no owner. Repeat with a new name and capture ID, then inspect both paths. If a reply goes missing, [check the original request](integrators.md#handle-failures-without-duplicating-work) before issuing another command.
 
 ## If something looks wrong
 
