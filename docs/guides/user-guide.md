@@ -114,7 +114,7 @@ Hold **Ctrl+Shift** with the key below. Check your configuration for changes. Cu
 | Panel | F9 | F9 |
 | Arm | F8, starts only | F8, starts only |
 | Bookmark | M | M |
-| Begin or end phase | Unavailable | B or E |
+| Begin or end phase | [B or E in M2](#name-a-recording-and-mark-phases) | B or E |
 | Freeze | Panel | Unbound |
 | Stop immediately | S | S |
 | Finish | Panel | Unbound |
