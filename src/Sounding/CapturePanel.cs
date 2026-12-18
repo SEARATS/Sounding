@@ -165,10 +165,11 @@ namespace Sounding
         internal static Guid Identity(CaptureSession session) =>
             session.CaptureId ?? Guid.Empty;
 
-        /// <summary>Shows the most specific available reference together with any allocation warning.</summary>
+        /// <summary>Shows the capture reference and independent allocation and saving warnings.</summary>
         internal static string IdentityLabel(CaptureSession session) =>
             (session.CaptureRef ?? session.SessionRef ?? "Unassigned") +
-            (session.IdentityWarning == null ? "" : "  ·  " + session.IdentityWarning);
+            (session.IdentityWarning == null ? "" : "  ·  " + session.IdentityWarning) +
+            (session.StorageWarning == null ? "" : "\n" + session.StorageWarning);
 
         /// <summary>Combines checkpoint progress with any outstanding outcome publication warning.</summary>
         internal static string CheckpointLabel(CaptureSession session)
@@ -193,6 +194,7 @@ namespace Sounding
         internal static string IndicatorLabel(CaptureSession session)
         {
             bool tail = session.State == CaptureState.Tail;
+            if (session.StorageWarning != null) return tail ? "Tail · check storage" : "Recording · check storage";
             if (session.IsTemporary) return tail ? "Tail · temporary" : "Recording · temporary";
             if (session.IdentityWarning != null) return tail ? "Tail · check IDs" : "Recording · check IDs";
             return tail ? "Recording tail" : "Recording";

@@ -53,6 +53,8 @@ namespace Sounding
         internal string? InstallationRoot { get; set; }
         internal CaptureFormat Format { get; set; } = CaptureFormat.Compressed;
         internal Func<CaptureFormat>? ReadFormat { get; set; }
+        internal CaptureFormat PreferredFormat => ReadFormat?.Invoke() ?? Format;
+        internal string? StorageWarning { get; private set; }
         private CaptureFormat? lockedFormat;
         internal Func<string?>? ReadManualScenario { get; set; }
         internal string? ManualError { get; set; }
@@ -60,6 +62,7 @@ namespace Sounding
         internal CheckpointSchedule? Checkpoints { get; private set; }
         internal CheckpointDestination? Destination { get; private set; }
         private string? sessionDirectory;
+        internal string? SessionDirectory => sessionDirectory;
         private CheckpointDestination? planned;
         internal bool CaptureNameLocked => Destination != null || writer != null;
 
@@ -75,7 +78,7 @@ namespace Sounding
                 sessionDirectory = planned.SessionDirectory;
             }
             // The first sealed checkpoint or final attempt commits both choices for this capture.
-            lockedFormat ??= ReadFormat?.Invoke() ?? Format;
+            lockedFormat ??= PreferredFormat;
             NameLocked = true;
             return Destination;
         }
@@ -167,6 +170,7 @@ namespace Sounding
             ControllerName = CaptureName = Scenario = null;
             DescriptionError = null;
             Destination = planned = null;
+            StorageWarning = null;
             Checkpoints = null;
             Takeover = null;
         }
@@ -269,16 +273,21 @@ namespace Sounding
             var reference = reservation.CaptureReference(nextCapture);
             planned = null;
             lockedFormat = null;
+            string? warning = null;
             if (InstallationRoot != null)
             {
                 try
                 {
                     planned = CheckpointDestination.Create(InstallationRoot, reservation.Reference, Clock.UtcAnchor.ToLocalTime(),
                         sessionName ?? SessionName, reference, captureName, sessionDirectory);
+                    // External Control already checked the destination on its intake worker.
+                    if (!automated && CaptureStorage.Check(InstallationRoot, planned.SessionDirectory,
+                        PreferredFormat, checkpoints.Enabled) is { } problem)
+                        warning = $"Saving may be impossible ({problem.Reason}). Check the recording folder and free space.";
                 }
                 catch (CheckpointPathException) when (!automated)
                 {
-                    warn?.Invoke("Recording path exceeds the portability budget. Saving may be impossible.");
+                    warning = "Recording path exceeds the portability budget. Saving may be impossible.";
                 }
             }
             var first = new CaptureSegment(Id, Guid.NewGuid(), nextGeneration, 1, Clock.ReadTicks(),
@@ -334,6 +343,8 @@ namespace Sounding
             captureNumber = nextCapture;
             Checkpoints = checkpoints.Enabled ? new CheckpointSchedule(first.StartTicks, Clock.Frequency, checkpoints, warn, submit: submitCheckpoint) : null;
             phase = CaptureState.Armed;
+            StorageWarning = warning;
+            if (warning != null) warn?.Invoke(warning);
             if (nextCapture == 1 && reservation.Warning != null)
                 warn?.Invoke("Sounding " + reservation.Reference + ". " + reservation.Warning);
         }

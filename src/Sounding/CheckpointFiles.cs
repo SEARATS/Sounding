@@ -163,16 +163,23 @@ namespace Sounding
             return suffix.Substring(0, starts[starts.Length - 1]).TrimEnd('_', '-');
         }
 
-        /// <summary>Creates one child of an existing parent or checks that the child is an exact-name directory without a link.</summary>
-        private static void Ensure(string parent, string name)
+        /// <summary>Distinguishes first use from an inaccessible, linked, or incorrectly named directory.</summary>
+        internal static bool Existing(string parent, string name)
         {
             foreach (string entry in Directory.EnumerateFileSystemEntries(parent, name))
             {
                 if (Path.GetFileName(entry) != name ||
                     (File.GetAttributes(entry) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
                     throw new IOException("Check recording directory names, types, and permissions.");
-                return;
+                return true;
             }
+            return false;
+        }
+
+        /// <summary>Creates one child only when a writer needs the directory.</summary>
+        private static void Ensure(string parent, string name)
+        {
+            if (Existing(parent, name)) return;
             var created = Directory.CreateDirectory(Path.Combine(parent, name));
             if ((created.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Check linked recording directories.");

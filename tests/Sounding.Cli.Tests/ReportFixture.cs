@@ -15,6 +15,32 @@ namespace Sounding.Cli.Tests;
 
 internal static class ReportFixture
 {
+    /// <summary>Separates a failed outcome replacement from disk exhaustion in JSON and ordinary text.</summary>
+    private static void CheckOutcomeDetails()
+    {
+        var payload = JsonNode.Parse("""
+            {"code":"outcome_write_failed","message":"History may be incomplete.","source":"recorder","guidance":null,
+             "details":{"capture_ref":"S10000-C0002","reason_code":"file_in_use","extension":"PRIVATE",
+             "native":{"platform":"windows","domain":"hresult","code":-2147024864,"name":null,"process":"sea_power"}}}
+            """)!;
+        Diagnostic Read() => WireReport.ReadDiagnostic(JsonSerializer.Deserialize<JsonElement>(payload.ToJsonString()));
+        var report = Report.Failure("disk_full", "No space.", "recorder") with { Warnings = [Read()] };
+        foreach (bool json in new[] { true, false })
+        {
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            int code = report.Write("export", json, false, new(output), new(error));
+            string text = json ? output.ToString() : error.ToString();
+            Check(code == 16 && text.Contains("disk_full") && text.Contains("outcome_write_failed") &&
+                text.Contains("S10000-C0002") && text.Contains("file_in_use") && !text.Contains("PRIVATE"),
+                "Supplementary evidence displaced the primary error or exposed a private field.");
+        }
+        payload["details"]!["capture_ref"] = "S10000-C0002_PRIVATE";
+        payload["details"]!["reason_code"] = "/home/PRIVATE";
+        Check(Read().Details is { CaptureRef: null, ReasonCode: null, Native.Code: -2147024864 },
+            "Unrecognized reference or failure escaped into the CLI.");
+    }
+
     private static readonly NativeError Disk = new("linux", "errno", 28, "ENOSPC", "sea_power");
     private static readonly NativeError Interrupt = new("linux", "posix_signal", 2, "SIGINT", "sounding_cli");
     private static readonly Diagnostic ReadError = new("io_error", "os", "Cannot read reply.",
@@ -64,6 +90,7 @@ internal static class ReportFixture
     /// <summary>Checks every assigned process status, including both sides of the reserved ranges.</summary>
     internal static async Task RunAsync()
     {
+        CheckOutcomeDetails();
         (string Name, int Code)[] cases =
         [
             ("workaround", 0), ("nothing_pending", 0), ("command_failed", 1), ("recording_invalid", 1),

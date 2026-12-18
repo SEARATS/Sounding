@@ -41,6 +41,11 @@ namespace Sounding
             if (cause is FileNotFoundException || cause is DirectoryNotFoundException) return "path_not_found";
             return (cause.HResult & 0xffff) switch
             {
+                2 => "path_not_found",
+                3 => "path_not_found",
+                5 => "permission_denied",
+                19 => "permission_denied",
+                206 => "path_too_long",
                 32 => "file_in_use",
                 33 => "file_in_use",
                 39 => "disk_full",

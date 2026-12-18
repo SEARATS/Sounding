@@ -142,7 +142,7 @@ namespace Sounding
         private string Response(Guid id) => Resolve(root, "Sounding/Control/Responses/" + id.ToString("D") + ".json");
 
         /// <summary>Inspects the owner's slot, remembering the parsed request and file identity for release.</summary>
-        internal ControlRequest? Poll()
+        internal ControlRequest? Poll(string? sessionDirectory = null, CaptureFormat format = CaptureFormat.Compressed)
         {
             SlotNotice = null;
             polled = null;
@@ -161,10 +161,7 @@ namespace Sounding
                     // This runs on the intake worker once per Start. Missing output
                     // directories are normal. Never create them just to test availability.
                     if (request.Command == "start" && request.Invalid == null)
-                    {
-                        try { Entry(Path.Combine(root, "Sounding", "Captures"), directory: true); }
-                        catch (Exception error) when (FileProblem(error)) { request.StorageError = error; }
-                    }
+                        request.StorageError = CaptureStorage.Check(root, sessionDirectory, format, request.Checkpoints.Enabled);
                     inspected = file.Identity;
                     polled = request;
                     return request;

@@ -109,6 +109,23 @@ internal static class AnnotationLifecycleFixture
             book.Set("", "note", "Changed");
             panel.Apply(ViewCommand.Confirm, stale, startup, StartupGate.Ready, root);
             Check(session.Frozen == frozen && panel.Confirmation == ViewCommand.None, "Stale confirmation released a newer draft.");
+            if (choice == ViewCommand.Confirm && OperatingSystem.IsWindows())
+            {
+                // Unlike the occupied stage above, this reader permits revision comparison
+                // and blocks only replacement of a previously saved annotation file.
+                using var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                Click(ViewCommand.Finish);
+                Click(ViewCommand.Confirm);
+                frozen.AnnotationWrite!.GetAwaiter().GetResult();
+                panel.PollNotes(session);
+                Check(book.Error == "file_in_use" && book.NativeError == unchecked((int)0x80070020),
+                    $"{format} replacement reported {book.Error}, HRESULT 0x{book.NativeError:X8}.");
+                Check(session.Frozen == frozen && book.Dirty && book.Get("", "note") == "Changed",
+                    "Blocked Save and Finish lost the active draft.");
+                Check(saved.SequenceEqual(File.ReadAllBytes(path)) && !File.Exists(stage),
+                    "Blocked Save and Finish changed the saved version or left a stage.");
+                Console.WriteLine($"  {format} annotation replacement blocked at 0x{book.NativeError:X8}. Saved bytes and draft preserved.");
+            }
             Click(choice == ViewCommand.Discard ? ViewCommand.Discard : ViewCommand.Finish);
             Click(choice == ViewCommand.Discard ? ViewCommand.Confirm : choice);
             if (choice == ViewCommand.Confirm)
@@ -117,8 +134,10 @@ internal static class AnnotationLifecycleFixture
                 panel.Views.PanelVisible = false;
                 panel.PollNotes(session);
                 panel.Views.PanelVisible = true;
+                Check(!book.Dirty && session.State == CaptureState.Idle,
+                    $"{format} Save and Finish left {session.State}, dirty={book.Dirty}, error={book.Error}, HRESULT 0x{book.NativeError:X8}.");
                 Check(AnnotationBook.Load(final, session.Id, id, frozen.LastSegment.CaptureRef!).Get("", "note") == "Changed",
-                    "Save and Finish dropped the changed note.");
+                    $"{format} Save and Finish released without publishing the changed note.");
             }
             else Check(saved.SequenceEqual(File.ReadAllBytes(path)), "Discard rewrote saved edits.");
             Paint();
