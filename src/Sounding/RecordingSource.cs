@@ -3,7 +3,8 @@
 // Purpose
 //   Read bounded original files directly from a directory or ZIP.
 // Responsibilities
-//   Reject unsafe entries, duplicate names, and inconsistent archive data.
+//   Check directory entries or the ZIP root and declared sizes. Verify expanded
+//   entry length and CRC when reading through EOF.
 
 using System;
 using System.Collections.Generic;
@@ -24,7 +25,7 @@ namespace Sounding
         internal string Name { get; }
         internal bool Compressed => archive != null;
 
-        /// <summary>Opens a bounded directory or ZIP. Transferred archives can have a new outer name.</summary>
+        /// <summary>Opens a directory or ZIP. Transfer mode permits a ZIP root with a different name from the archive.</summary>
         internal static RecordingSource Open(string path, bool transferred = false)
         {
             var attributes = File.GetAttributes(path);
@@ -58,7 +59,7 @@ namespace Sounding
             directory = folder;
         }
 
-        /// <summary>Checks one flat archive root, unique leaves, entry types, and expanded lengths before reading.</summary>
+        /// <summary>Checks one flat archive root, unique leaves, entry types, and declared expanded lengths before reading.</summary>
         private RecordingSource(ZipArchive zip, string name, bool transferred)
         {
             archive = zip;

@@ -62,15 +62,20 @@ namespace Sounding
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
 
         /// <summary>Reads a standalone checkpoint, with options for a transferred folder and digest verification.</summary>
-        /// <param name="path">Published checkpoint directory.</param>
-        /// <param name="transferred">A renamed copy can use the sequence in its manifest.</param>
-        /// <param name="verify">Verify all required checksums unless performing ordinary inspection.</param>
+        /// <param name="path">Directory containing one published sequence. By default its name must
+        /// match the positive sequence in the manifest, padded to at least four digits.</param>
+        /// <param name="transferred">Allow the folder name to differ from the sequence in the manifest.</param>
+        /// <param name="verify">Require and check the SHA-256 digests for all three payload files.</param>
         /// <returns>Cumulative observations, phase summaries, and marker rows at the stored cutoff.</returns>
         /// <remarks>
-        /// This read needs no earlier sequence. Inspection can omit the checksum file and still checks
-        /// the layout and measurement relationships. A verifying read requires all three payload digests.
-        /// Neither mode can supply raw frames or measurements beyond the cutoff.
+        /// Each sequence stands alone and omits individual frame timings. With verification disabled,
+        /// the reader skips digest checks even if the checksum file exists. Layout and accounting checks
+        /// still apply. Use this mode for inspection only.
         /// </remarks>
+        /// <exception cref="NotSupportedException">The manifest uses an unsupported schema major version.</exception>
+        /// <exception cref="InvalidDataException">The layout, required data, or a checked digest is invalid.</exception>
+        /// <exception cref="IOException">The directory or a file could not be read.</exception>
+        /// <exception cref="UnauthorizedAccessException">Access to the checkpoint was denied.</exception>
         internal static CheckpointData Open(string path, bool transferred = false, bool verify = true)
         {
             var folder = new DirectoryInfo(path);
@@ -348,7 +353,7 @@ namespace Sounding
             return checked(retained + lost);
         }
 
-        /// <summary>Checks frame coverage and cutoff state, then compares retained percentiles with cumulative totals.</summary>
+        /// <summary>Checks frame coverage and cutoff state, and compares ranks with cumulative threshold counts when all valid frames are retained.</summary>
         private static void Measurements(CheckpointData data)
         {
             var r = data.Manifest;

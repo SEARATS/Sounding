@@ -13,11 +13,14 @@ using System.Text.Json;
 namespace Sounding.Client;
 
 /// <summary>Start settings. Omitted names preserve the session and leave the new capture unnamed.</summary>
+/// <remarks>Use null for omitted text. Supplied descriptions must be nonblank and single-line.
+/// Validation rejects path-like text and local user or computer names. Text fields also have
+/// a storage limit of eight UTF-16 code units per allowed text element.</remarks>
 /// <param name="SessionName">Optional session description, up to 64 text elements.</param>
 /// <param name="Name">Optional capture description, up to 64 text elements.</param>
 /// <param name="Scenario">Optional scenario override, up to 128 UTF-16 code units.</param>
-/// <param name="Mode">Continuous recording or freeze-on-hitch.</param>
-/// <param name="Preset">Baseline in M2. The recorder rejects unavailable discovery and focused presets.</param>
+/// <param name="Mode">Use <c>continuous</c> (default) or <c>freeze-on-hitch</c>.</param>
+/// <param name="Preset">Use <c>baseline</c>. The M2 recorder rejects <c>discovery</c> and <c>focused</c>.</param>
 /// <param name="CheckpointInterval">Whole seconds, at least 30, or null to disable.</param>
 /// <param name="CheckpointLimit">One to 480 with an interval. Omit for 30 when enabled.</param>
 /// <param name="DurationSeconds">Positive whole seconds for an independent continuous cutoff, or null for ordinary Start.
@@ -41,12 +44,16 @@ public sealed record StartOptions(string? SessionName = null, string? Name = nul
 }
 
 /// <summary>A bookmark, a named phase opening, or a pinned phase closure.</summary>
+/// <remarks>Use null for omitted fields. Text follows the same single-line, privacy, and storage
+/// checks as <see cref="StartOptions"/>. Only the note accepts an empty string.</remarks>
 /// <param name="Label">Up to 96 text elements. Required for Begin and optional for a bookmark or End.</param>
 /// <param name="Category">Up to 32 text elements for a bookmark or Begin. Omit for General.</param>
-/// <param name="Note">Up to 256 text elements. An End note is independent of the opening note.</param>
+/// <param name="Note">Null, an empty string, or up to 256 text elements. An End note is independent of the opening note.</param>
 /// <param name="Begin">Open a phase inside the current one. Mutually exclusive with End.</param>
 /// <param name="End">Close the selected innermost phase.</param>
-/// <param name="PhaseId">Optional End selector such as P0003. Supply either this ID or a label.</param>
+/// <param name="PhaseId">For End only, an uppercase P and four digits from 0001 to 9999.
+/// Omit the label when using an ID. With neither selector, End pins the innermost phase
+/// from the supplied snapshot. A supplied ID or label must match that phase exactly.</param>
 public sealed record MarkOptions(string? Label = null, string? Category = null, string? Note = null,
     bool Begin = false, bool End = false, string? PhaseId = null)
 {
@@ -89,7 +96,8 @@ public sealed record MarkOptions(string? Label = null, string? Category = null, 
 public sealed partial class ControlClient
 {
     /// <summary>Requests a new recording, awaiting completed initialization and assigned identities.</summary>
-    /// <param name="target">Snapshot selecting the session and expected state revision.</param>
+    /// <param name="target">Ready, enabled Idle snapshot with permission to arm. Its session and
+    /// revision stay fixed even if another request takes the next sequence.</param>
     /// <param name="options">Settings for this recording, or null for continuous baseline recording without checkpoints.</param>
     /// <param name="responseTimeout">Positive wait after submission, or null for 30 seconds.</param>
     /// <param name="cancellationToken">Stops local waiting. A submitted request can still take effect.</param>
@@ -139,7 +147,9 @@ public sealed partial class ControlClient
     /// <param name="target">Snapshot identifying the owned capture and expected revision.</param>
     /// <param name="responseTimeout">Positive wait after submission, or null for 120 seconds.</param>
     /// <param name="cancellationToken">Stops local waiting only. Publication can continue.</param>
-    /// <returns>The publication outcome. Ownership stays Frozen. Recover an uncertain request before retrying.</returns>
+    /// <returns>The exchange for this attempt. After a successful Stop the recording remains Frozen
+    /// and owned until release. A timeout alone says nothing about the cutoff or publication.
+    /// Recover an uncertain request before retrying.</returns>
     /// <exception cref="ClientException">Missing capture, persistent controller, or ownership.</exception>
     /// <exception cref="ArgumentNullException">The target is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The wait is not positive.</exception>
@@ -172,7 +182,7 @@ public sealed partial class ControlClient
         return SendAsync(target, "finish", responseTimeout: responseTimeout, cancellationToken: cancellationToken);
     }
 
-    /// <summary>Requests the original two-second tail without exporting or releasing the recording.</summary>
+    /// <summary>Requests a two-second tail from Armed. Leaves an existing Tail deadline or Frozen cutoff intact.</summary>
     /// <param name="target">Owned Armed, Tail, or Frozen capture and its expected revision.</param>
     /// <param name="responseTimeout">Positive acknowledgement wait, or null for 30 seconds.</param>
     /// <param name="cancellationToken">Stops local waiting. The tail can still complete.</param>
@@ -208,7 +218,11 @@ public sealed partial class ControlClient
     /// <param name="target">Owned Armed or Tail snapshot selected before confirmation.</param>
     /// <param name="confirmed">True only for explicit consent to lose this recording's unsaved data.</param>
     /// <param name="responseTimeout">Positive cleanup wait, or null for 30 seconds.</param>
-    /// <param name="cancellationToken">Stops local waiting. An accepted cancellation continues.</param>
+    /// <param name="cancellationToken">Cancels the confirmation read or stops local waiting during submission.
+    /// An accepted cancellation continues.</param>
+    /// <exception cref="OperationCanceledException">The confirmation read was cancelled before submission.</exception>
+    /// <remarks>Once submission starts, the exchange reports observed cancellation as <c>user_interrupted</c>.
+    /// Check <see cref="Exchange.RecoveryRequired"/> before issuing another command.</remarks>
     /// <returns>The exchange with release and checkpoint evidence on success. Recover uncertainty before rearming.</returns>
     /// <exception cref="ClientException">Missing confirmation, unavailable controller, or changed or ineligible target.</exception>
     /// <exception cref="ArgumentNullException">The target is null.</exception>
@@ -221,7 +235,11 @@ public sealed partial class ControlClient
     /// <param name="target">Owned Frozen snapshot selected before confirmation, including its edit revision.</param>
     /// <param name="confirmed">True only for explicit consent to abandon the selected recording and unsaved edits.</param>
     /// <param name="responseTimeout">Positive release wait, or null for 30 seconds.</param>
-    /// <param name="cancellationToken">Stops local waiting. An accepted discard continues.</param>
+    /// <param name="cancellationToken">Cancels the confirmation read or stops local waiting during submission.
+    /// An accepted discard continues.</param>
+    /// <exception cref="OperationCanceledException">The confirmation read was cancelled before submission.</exception>
+    /// <remarks>Once submission starts, the exchange reports observed cancellation as <c>user_interrupted</c>.
+    /// Check <see cref="Exchange.RecoveryRequired"/> before issuing another command.</remarks>
     /// <returns>The exchange with the original identity and Idle observation on success. Recover uncertain release by ID.</returns>
     /// <exception cref="ClientException">Missing confirmation, unavailable controller, or changed or ineligible target.</exception>
     /// <exception cref="ArgumentNullException">The target is null.</exception>

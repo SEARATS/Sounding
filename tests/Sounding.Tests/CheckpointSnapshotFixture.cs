@@ -141,7 +141,7 @@ internal static class CheckpointSnapshotFixture
         Console.WriteLine("PASS immutable checkpoint cutoffs, rollover, overrides, cumulative statistics, and protected Tail");
     }
 
-    /// <summary>Collects the three snapshot files in memory and checks that serialization leaves publisher streams open.</summary>
+    /// <summary>Collects the three snapshot payloads and checks for a header-only phase table and open publisher streams.</summary>
     private static Dictionary<string, byte[]> Write(CheckpointSnapshot snapshot)
     {
         var files = new Dictionary<string, byte[]>();

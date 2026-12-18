@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 //
 // Purpose
-//   Verify that publication hashes each final payload and streams the checksum inventory.
+//   Verify that publication hashes each final payload as it is written and records the resulting digests.
 //
 // Responsibilities
 //   Detect unexpected inventory entries, accepted payload damage, rereads, and unbounded writes.
@@ -73,7 +73,7 @@ internal static class FinalIntegrityFixture
         }
     }
 
-    /// <summary>Checks how damage to required and supplementary files affects verification.</summary>
+    /// <summary>Checks that a missing or damaged capability report returns false and invalid inventories or required payloads throw.</summary>
     private static void CorruptCopies(string root, Dictionary<string, byte[]> originals, string inventory)
     {
         string copy = Path.Combine(root, "copy");
