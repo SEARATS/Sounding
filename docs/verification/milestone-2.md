@@ -415,3 +415,21 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | CLI/Linux/sounding-cli | `587a2df18eb5f2c1d56dcdd97537995c22a014850a689ce92584432174f8abc2` |
 | _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
 | LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+
+## 2.3d · Storage failures and recording recovery
+
+[#114](https://github.com/SEARATS/Sounding/issues/114) · [PR #172](https://github.com/SEARATS/Sounding/pull/172) · [af2edee](https://github.com/SEARATS/Sounding/commit/af2edee92bd6f37c761a02a9a31bc2123dda217a) against [4462e81](https://github.com/SEARATS/Sounding/commit/4462e817951c3bea3063767673c08a7a9ab12b09) · **0.2.30.3**
+
+- **Storage and recovery.** The first build was `0.2.30.1`. Build `.2` preserved the capture reference, native error, and supplementary outcome warning through the recorder and CLI. Build `.3` checked destination access before Start and Run, warned on manual Arm, and preserved reservations. In the [155-second fixture](../design/qualification.md#157--task-23d--storage-failures-publication-and-recording-recovery), both formats published 0001 and 0004, skipped one busy interval, and failed one seal. Stop returned `disk_full` (16). The owned Frozen recording retained 35 seconds beyond 0004. Finish was blocked. Exact Stop replay made no new attempt. A fresh Export used the original destination and format. Strict validation, both checkpoint hash comparisons, Finish, and unowned Idle passed.
+- **Integrity and I/O.** A held Windows reader preserved the original outcome and the primary result for both failed Export and successful Discard. A private 64 KiB tmpfs returned OS error 28. Forty-eight packaged CLI checks distinguished all five validation classifications. With full tables and the tested payloads, directory and ZIP normal recording traffic averaged 64,142 and 65,407 B/s. Observed one-second upper totals were 4,566,774 and 1,611,616 B, respectively. The PR separates application, process, and host counters. Maximum instrumentation, slow storage, and concurrent UI remain on the [§31 schedule](../design/cli.md#31--exported-capability-reports-and-v1-io-acceptance).
+- **Offline checks.** The clean rebuild reproduced the five files below. Windows passed 49 recorder checks. Windows and Ubuntu under WSL each passed nine client groups. Shared, packaged, and copied CLIs passed 12 Windows and 13 Ubuntu groups apiece. The intermittent Windows Status timeout and Save and Finish assertion remain unexplained. Instrumented repeats and forced sharing contention verified one Status execution and preservation of the draft and original annotation bytes through explicit retry in both formats. The earlier #98 and #101 failures also remain unattributed.
+- **Retail.** Windows 11 Pro 26300 and Ubuntu 26.04.1 with GE-Proton11-16-x86_64 used the [same player, scripts, and loaders as 2.3a](#23a--repeatable-unattended-recording) in standard Steam libraries. One launch each, Red Sea Breakout paused and focused, panel closed, and 100 ms polling. With checkpoints off and on, Windows recorded 2,327 and 2,414 frames, and Proton recorded 1,515 and 1,513. An occupied ZIP target after the checkpoint kept the recording Frozen and owned. Both rigs blocked Finish, accepted a fresh Export after the obstruction was removed, validated the result, preserved the checkpoint and earlier ZIP, and returned to unowned Idle. Both restored protected files and Cloud settings and shut down normally. The known Unity log-writer error persisted. Neither run interrupted a game or guest.
+- **Pacing.** The Proton checkpoint-on trace included 51.285 ms at 23.5185 s and 51.901 ms at 31.3346 s. The interval spanning 30 s was 24.313 ms. One pair cannot establish cause. The [open cases](planned-tests.md#open-cases-and-evidence) from #34 still apply.
+
+| Package file | SHA-256 |
+|---|---|
+| Sounding.dll | `b7379a0934ecef81cc21994ec2316ad4a19349d4d8db547859adccea29f5f93b` |
+| CLI/Windows/sounding-cli.exe | `323dc827c495df1b433ba140fd2e8ea1c7647a931752c2b705cd4f38b8693cae` |
+| CLI/Linux/sounding-cli | `0de16c71755bac889870f360b59e111ce1b3fd4465c97a7d204247fb63e4095b` |
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
