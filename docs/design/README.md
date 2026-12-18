@@ -25,4 +25,4 @@ The [verified baseline](../verification/milestone-1.md) gives the actual support
 
 [Guide drafts and release gates](../preview-schedule.md) · [Automation guide](../guides/integrators.md)
 
-The development specification was imported from [Keel PR #55](https://github.com/SEARATS/RatsSeaPowerKeel/pull/55) at [5b48ac3](https://github.com/SEARATS/RatsSeaPowerKeel/pull/55/commits/5b48ac30bae20717a00397c4c9e80187930b51e5).
+The development specification was imported from [Keel PR #55](https://github.com/SEARATS/sp-rats-keel/pull/55) at [5b48ac3](https://github.com/SEARATS/sp-rats-keel/pull/55/commits/5b48ac30bae20717a00397c4c9e80187930b51e5).

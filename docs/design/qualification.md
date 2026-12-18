@@ -4,11 +4,11 @@
 
 [Design index](README.md) · [Implementation order](../implementation-plan.md) · [Planned checks](../verification/planned-tests.md) · [Tested baseline](../verification/milestone-1.md)
 
-- [154 · Phase 2.3 task split and implementation order](#154--phase-23-task-split-and-implementation-order) · [#32](https://github.com/SEARATS/Sounding/issues/32)
-- [155 · Task 2.3a — Repeatable unattended runner](#155--task-23a--repeatable-unattended-runner) · [#33](https://github.com/SEARATS/Sounding/issues/33)
-- [156 · Task 2.3b — Command failures, interference, and client recovery](#156--task-23b--command-failures-interference-and-client-recovery) · [#34](https://github.com/SEARATS/Sounding/issues/34)
-- [157 · Task 2.3d — Storage failures, publication, and recording recovery](#157--task-23d--storage-failures-publication-and-recording-recovery) · [#114](https://github.com/SEARATS/Sounding/issues/114)
-- [158 · Task 2.3c — Final cross-platform and interruption qualification](#158--task-23c--final-cross-platform-and-interruption-qualification) · [#35](https://github.com/SEARATS/Sounding/issues/35)
+- [154 · Phase 2.3 task split and implementation order](#154--phase-23-task-split-and-implementation-order) · [#32](https://github.com/SEARATS/sp-sounding/issues/32)
+- [155 · Task 2.3a — Repeatable unattended runner](#155--task-23a--repeatable-unattended-runner) · [#33](https://github.com/SEARATS/sp-sounding/issues/33)
+- [156 · Task 2.3b — Command failures, interference, and client recovery](#156--task-23b--command-failures-interference-and-client-recovery) · [#34](https://github.com/SEARATS/sp-sounding/issues/34)
+- [157 · Task 2.3d — Storage failures, publication, and recording recovery](#157--task-23d--storage-failures-publication-and-recording-recovery) · [#114](https://github.com/SEARATS/sp-sounding/issues/114)
+- [158 · Task 2.3c — Final cross-platform and interruption qualification](#158--task-23c--final-cross-platform-and-interruption-qualification) · [#35](https://github.com/SEARATS/sp-sounding/issues/35)
 - [159 · Recorder-side protocol prerequisites and verification order](#159--recorder-side-protocol-prerequisites-and-verification-order)
 - [160 · Scenario detection and transition tracking assignments](#160--scenario-detection-and-transition-tracking-assignments)
 
@@ -20,7 +20,7 @@ Under #32, **Prove unattended operation**, complete 2.3d before 2.3c. Follow §1
 |---|---|---|---|---|
 | 1 | 2.3a | #33 | Build and verify the repeatable unattended runner | `0.2.28.1` |
 | 2 | 2.3b | #34 | Qualify command failures, interference, and client recovery | `0.2.29.1` |
-| 3 | 2.3d | [#114](https://github.com/SEARATS/Sounding/issues/114) | Qualify storage failures, publication, and recording recovery | `0.2.30.1` |
+| 3 | 2.3d | [#114](https://github.com/SEARATS/sp-sounding/issues/114) | Qualify storage failures, publication, and recording recovery | `0.2.30.1` |
 | 4 | 2.3c | #35 | Complete cross-platform and interruption qualification | `0.2.31.1` |
 
 ### Division of responsibilities
@@ -38,7 +38,7 @@ Reuse accepted evidence wherever it satisfies the requirement. Concentrate on in
 
 ## 155 · Task 2.3a — Repeatable unattended runner
 
-Start [#33](https://github.com/SEARATS/Sounding/issues/33) after 2.2.2j merges under §154. The first verification build is `0.2.28.1`. Establish the successful workflow for the remaining phase 2.3 tasks.
+Start [#33](https://github.com/SEARATS/sp-sounding/issues/33) after 2.2.2j merges under §154. The first verification build is `0.2.28.1`. Establish the successful workflow for the remaining phase 2.3 tasks.
 
 1. **Runner implementation.** Use an automation script with the packaged Sounding CLI, JSON responses, process exit codes, and finite deadlines. Leave protocol handling to the official client.
 2. **Installation and readiness.** Discover the intended installation, establish live responsiveness, check compatibility, distinguish readiness from Start eligibility, and pin the session identity.
@@ -87,7 +87,7 @@ Keep the runner a development and verification utility. Add no user-facing autom
 
 ## 156 · Task 2.3b — Command failures, interference, and client recovery
 
-Start [#34](https://github.com/SEARATS/Sounding/issues/34) after #33 merges under §154. The first verification build is `0.2.29.1`. Extend the §155 runner with controlled failures and interference.
+Start [#34](https://github.com/SEARATS/sp-sounding/issues/34) after #33 merges under §154. The first verification build is `0.2.29.1`. Extend the §155 runner with controlled failures and interference.
 
 1. **Controller identity and contention.** Exercise default and named controllers, concurrent submissions, request-specific locking, persistent identities, competing owners, and independent observers.
 2. **Request admission and sequencing.** Verify the shared sequence, stale recorder revisions, expired requests, conflicting duplicates, occupied slots, and rejection without unintended execution.
@@ -203,7 +203,7 @@ Task #34 retains communication failures, acknowledgement recovery, and client in
 
 ## 158 · Task 2.3c — Final cross-platform and interruption qualification
 
-Start [#35](https://github.com/SEARATS/Sounding/issues/35) after 2.3d merges under §154. The first verification build is `0.2.31.1`. This is the final implementation task of Milestone 2.
+Start [#35](https://github.com/SEARATS/sp-sounding/issues/35) after 2.3d merges under §154. The first verification build is `0.2.31.1`. This is the final implementation task of Milestone 2.
 
 1. **Package qualification.** Verify the identical packaged Sounding plugin DLL on both retail rigs with the appropriate bundled CLI executable. Record product versions, SHA-256 checksums, game builds, loader versions, operating systems, and runtime environments.
 2. **Unattended operation.** Exercise the complete §155 workflow on both platforms. Complete two independently marked recordings in one process on each rig, including investigation phases, validation, ownership release, and return to Idle.

@@ -4,18 +4,18 @@
 
 [Design index](README.md) · [Implementation order](../implementation-plan.md) · [Planned checks](../verification/planned-tests.md) · [Tested baseline](../verification/milestone-1.md)
 
-- [142 · Phase 2.2.2 task split, command assignments, and order](#142--phase-222-task-split-command-assignments-and-order) · [#93](https://github.com/SEARATS/Sounding/issues/93)
-- [143 · Task 2.2.2a — Sounding.Client foundations and protocol communication](#143--task-222a--soundingclient-foundations-and-protocol-communication) · [#104](https://github.com/SEARATS/Sounding/issues/104)
-- [144 · Task 2.2.2b — Controller persistence, request tracking, and recovery](#144--task-222b--controller-persistence-request-tracking-and-recovery) · [#105](https://github.com/SEARATS/Sounding/issues/105)
-- [145 · Task 2.2.2c — CLI foundations, output conventions, and help](#145--task-222c--cli-foundations-output-conventions-and-help) · [#106](https://github.com/SEARATS/Sounding/issues/106)
-- [146 · Task 2.2.2d — Live inspection, waiting, and request recovery](#146--task-222d--live-inspection-waiting-and-request-recovery) · [#107](https://github.com/SEARATS/Sounding/issues/107)
-- [147 · Task 2.2.2e — Installation diagnostics and version reporting](#147--task-222e--installation-diagnostics-and-version-reporting) · [#108](https://github.com/SEARATS/Sounding/issues/108)
-- [148 · Task 2.2.2f — Capture discovery, offline inspection, and validation](#148--task-222f--capture-discovery-offline-inspection-and-validation) · [#109](https://github.com/SEARATS/Sounding/issues/109)
-- [149 · Task 2.2.2g — Primary recording commands](#149--task-222g--primary-recording-commands) · [#110](https://github.com/SEARATS/Sounding/issues/110)
-- [150 · Task 2.2.2h — Remaining recording commands and explicit export](#150--task-222h--remaining-recording-commands-and-explicit-export) · [#111](https://github.com/SEARATS/Sounding/issues/111)
-- [151 · Task 2.2.2i — Timed recording and automated completion](#151--task-222i--timed-recording-and-automated-completion) · [#112](https://github.com/SEARATS/Sounding/issues/112)
-- [152 · Combined Sounding distribution](#152--combined-sounding-distribution) · [#113](https://github.com/SEARATS/Sounding/issues/113)
-- [153 · Task 2.2.2j — Package, document, and verify the client library and CLI](#153--task-222j--package-document-and-verify-the-client-library-and-cli) · [#113](https://github.com/SEARATS/Sounding/issues/113)
+- [142 · Phase 2.2.2 task split, command assignments, and order](#142--phase-222-task-split-command-assignments-and-order) · [#93](https://github.com/SEARATS/sp-sounding/issues/93)
+- [143 · Task 2.2.2a — Sounding.Client foundations and protocol communication](#143--task-222a--soundingclient-foundations-and-protocol-communication) · [#104](https://github.com/SEARATS/sp-sounding/issues/104)
+- [144 · Task 2.2.2b — Controller persistence, request tracking, and recovery](#144--task-222b--controller-persistence-request-tracking-and-recovery) · [#105](https://github.com/SEARATS/sp-sounding/issues/105)
+- [145 · Task 2.2.2c — CLI foundations, output conventions, and help](#145--task-222c--cli-foundations-output-conventions-and-help) · [#106](https://github.com/SEARATS/sp-sounding/issues/106)
+- [146 · Task 2.2.2d — Live inspection, waiting, and request recovery](#146--task-222d--live-inspection-waiting-and-request-recovery) · [#107](https://github.com/SEARATS/sp-sounding/issues/107)
+- [147 · Task 2.2.2e — Installation diagnostics and version reporting](#147--task-222e--installation-diagnostics-and-version-reporting) · [#108](https://github.com/SEARATS/sp-sounding/issues/108)
+- [148 · Task 2.2.2f — Capture discovery, offline inspection, and validation](#148--task-222f--capture-discovery-offline-inspection-and-validation) · [#109](https://github.com/SEARATS/sp-sounding/issues/109)
+- [149 · Task 2.2.2g — Primary recording commands](#149--task-222g--primary-recording-commands) · [#110](https://github.com/SEARATS/sp-sounding/issues/110)
+- [150 · Task 2.2.2h — Remaining recording commands and explicit export](#150--task-222h--remaining-recording-commands-and-explicit-export) · [#111](https://github.com/SEARATS/sp-sounding/issues/111)
+- [151 · Task 2.2.2i — Timed recording and automated completion](#151--task-222i--timed-recording-and-automated-completion) · [#112](https://github.com/SEARATS/sp-sounding/issues/112)
+- [152 · Combined Sounding distribution](#152--combined-sounding-distribution) · [#113](https://github.com/SEARATS/sp-sounding/issues/113)
+- [153 · Task 2.2.2j — Package, document, and verify the client library and CLI](#153--task-222j--package-document-and-verify-the-client-library-and-cli) · [#113](https://github.com/SEARATS/sp-sounding/issues/113)
 
 ## 142 · Phase 2.2.2 task split, command assignments, and order
 
@@ -23,16 +23,16 @@ Divide **Deliver Sounding.Client and Sounding CLI** into ten tasks. Start after 
 
 | Task | Approved responsibility | Commands owned under §14 | First verification build |
 |---|---|---|---|
-| 2.2.2a [#104](https://github.com/SEARATS/Sounding/issues/104) | Implement Sounding.Client foundations and protocol communication | — | `0.2.18.1` |
-| 2.2.2b [#105](https://github.com/SEARATS/Sounding/issues/105) | Implement controller persistence, request tracking, and recovery | — | `0.2.19.1` |
-| 2.2.2c [#106](https://github.com/SEARATS/Sounding/issues/106) | Implement CLI foundations, output conventions, and help | `help` | `0.2.20.1` |
-| 2.2.2d [#107](https://github.com/SEARATS/Sounding/issues/107) | Implement live inspection, waiting, and request recovery commands | `status`, `capabilities`, `wait`, `recover` | `0.2.21.1` |
-| 2.2.2e [#108](https://github.com/SEARATS/Sounding/issues/108) | Implement installation diagnostics and version reporting | `doctor`, `version` | `0.2.22.1` |
-| 2.2.2f [#109](https://github.com/SEARATS/Sounding/issues/109) | Implement capture discovery, offline inspection, and validation | `sessions`, `captures`, `inspect`, `validate` | `0.2.23.1` |
-| 2.2.2g [#110](https://github.com/SEARATS/Sounding/issues/110) | Implement primary recording commands | `start`, `mark`, `stop`, `finish` | `0.2.24.1` |
-| 2.2.2h [#111](https://github.com/SEARATS/Sounding/issues/111) | Implement remaining recording commands and explicit export | `freeze`, `cancel`, `discard`, `export` | `0.2.25.1` |
-| 2.2.2i [#112](https://github.com/SEARATS/Sounding/issues/112) | Implement timed recording and automated completion | `run` | `0.2.26.1` |
-| 2.2.2j [#113](https://github.com/SEARATS/Sounding/issues/113) | Package, document, and verify the client library and CLI | — | `0.2.27.1` |
+| 2.2.2a [#104](https://github.com/SEARATS/sp-sounding/issues/104) | Implement Sounding.Client foundations and protocol communication | — | `0.2.18.1` |
+| 2.2.2b [#105](https://github.com/SEARATS/sp-sounding/issues/105) | Implement controller persistence, request tracking, and recovery | — | `0.2.19.1` |
+| 2.2.2c [#106](https://github.com/SEARATS/sp-sounding/issues/106) | Implement CLI foundations, output conventions, and help | `help` | `0.2.20.1` |
+| 2.2.2d [#107](https://github.com/SEARATS/sp-sounding/issues/107) | Implement live inspection, waiting, and request recovery commands | `status`, `capabilities`, `wait`, `recover` | `0.2.21.1` |
+| 2.2.2e [#108](https://github.com/SEARATS/sp-sounding/issues/108) | Implement installation diagnostics and version reporting | `doctor`, `version` | `0.2.22.1` |
+| 2.2.2f [#109](https://github.com/SEARATS/sp-sounding/issues/109) | Implement capture discovery, offline inspection, and validation | `sessions`, `captures`, `inspect`, `validate` | `0.2.23.1` |
+| 2.2.2g [#110](https://github.com/SEARATS/sp-sounding/issues/110) | Implement primary recording commands | `start`, `mark`, `stop`, `finish` | `0.2.24.1` |
+| 2.2.2h [#111](https://github.com/SEARATS/sp-sounding/issues/111) | Implement remaining recording commands and explicit export | `freeze`, `cancel`, `discard`, `export` | `0.2.25.1` |
+| 2.2.2i [#112](https://github.com/SEARATS/sp-sounding/issues/112) | Implement timed recording and automated completion | `run` | `0.2.26.1` |
+| 2.2.2j [#113](https://github.com/SEARATS/sp-sounding/issues/113) | Package, document, and verify the client library and CLI | — | `0.2.27.1` |
 
 ### Division of responsibilities
 

@@ -6,20 +6,20 @@
 
 - [118 · Product versions and stable releases](#118--product-versions-and-stable-releases)
 - [119 · Pre-1.0 development numbering](#119--pre-10-development-numbering)
-- [120 · Versioning requirements for the Keel prerequisite](#120--versioning-requirements-for-the-keel-prerequisite) · [#90](https://github.com/SEARATS/Sounding/issues/90)
-- [121 · Session and capture identity prerequisite](#121--session-and-capture-identity-prerequisite) · [#91](https://github.com/SEARATS/Sounding/issues/91)
-- [122 · Task 2.1a — External Control directory and session handshake](#122--task-21a--external-control-directory-and-session-handshake) · [#25](https://github.com/SEARATS/Sounding/issues/25)
+- [120 · Versioning requirements for the Keel prerequisite](#120--versioning-requirements-for-the-keel-prerequisite) · [#90](https://github.com/SEARATS/sp-sounding/issues/90)
+- [121 · Session and capture identity prerequisite](#121--session-and-capture-identity-prerequisite) · [#91](https://github.com/SEARATS/sp-sounding/issues/91)
+- [122 · Task 2.1a — External Control directory and session handshake](#122--task-21a--external-control-directory-and-session-handshake) · [#25](https://github.com/SEARATS/sp-sounding/issues/25)
 - [123 · Phase 2.1 recording command task split](#123--phase-21-recording-command-task-split)
-- [124 · Task 2.1b — Shared command execution and recording ownership](#124--task-21b--shared-command-execution-and-recording-ownership) · [#26](https://github.com/SEARATS/Sounding/issues/26)
-- [125 · Task 2.1c — Deterministic replay, rejection, recovery, and request housekeeping](#125--task-21c--deterministic-replay-rejection-recovery-and-request-housekeeping) · [#27](https://github.com/SEARATS/Sounding/issues/27)
-- [126 · Task 2.1d — Freeze, Cancel, and Discard](#126--task-21d--freeze-cancel-and-discard) · [#95](https://github.com/SEARATS/Sounding/issues/95)
-- [127 · Task 2.2a — Continuous recording](#127--task-22a--continuous-recording) · [#29](https://github.com/SEARATS/Sounding/issues/29)
-- [128 · Task 2.2b — Publish bounded periodic checkpoints](#128--task-22b--publish-bounded-periodic-checkpoints) · [#30](https://github.com/SEARATS/Sounding/issues/30)
-- [129 · Task 2.2c — Recover interrupted recordings and preserve publication evidence](#129--task-22c--recover-interrupted-recordings-and-preserve-publication-evidence) · [#31](https://github.com/SEARATS/Sounding/issues/31)
+- [124 · Task 2.1b — Shared command execution and recording ownership](#124--task-21b--shared-command-execution-and-recording-ownership) · [#26](https://github.com/SEARATS/sp-sounding/issues/26)
+- [125 · Task 2.1c — Deterministic replay, rejection, recovery, and request housekeeping](#125--task-21c--deterministic-replay-rejection-recovery-and-request-housekeeping) · [#27](https://github.com/SEARATS/sp-sounding/issues/27)
+- [126 · Task 2.1d — Freeze, Cancel, and Discard](#126--task-21d--freeze-cancel-and-discard) · [#95](https://github.com/SEARATS/sp-sounding/issues/95)
+- [127 · Task 2.2a — Continuous recording](#127--task-22a--continuous-recording) · [#29](https://github.com/SEARATS/sp-sounding/issues/29)
+- [128 · Task 2.2b — Publish bounded periodic checkpoints](#128--task-22b--publish-bounded-periodic-checkpoints) · [#30](https://github.com/SEARATS/sp-sounding/issues/30)
+- [129 · Task 2.2c — Recover interrupted recordings and preserve publication evidence](#129--task-22c--recover-interrupted-recordings-and-preserve-publication-evidence) · [#31](https://github.com/SEARATS/sp-sounding/issues/31)
 - [130 · Final export task split and order](#130--final-export-task-split-and-order)
-- [131 · Task 2.2d — Uncompressed final capture verification](#131--task-22d--uncompressed-final-capture-verification) · [#96](https://github.com/SEARATS/Sounding/issues/96)
-- [132 · Task 2.2e — Compressed capture verification](#132--task-22e--compressed-capture-verification) · [#97](https://github.com/SEARATS/Sounding/issues/97)
-- [133 · Milestone 2 phase names, numbering, and implementation order](#133--milestone-2-phase-names-numbering-and-implementation-order) · [#24](https://github.com/SEARATS/Sounding/issues/24) · [#28](https://github.com/SEARATS/Sounding/issues/28) · [#92](https://github.com/SEARATS/Sounding/issues/92) · [#93](https://github.com/SEARATS/Sounding/issues/93) · [#32](https://github.com/SEARATS/Sounding/issues/32)
+- [131 · Task 2.2d — Uncompressed final capture verification](#131--task-22d--uncompressed-final-capture-verification) · [#96](https://github.com/SEARATS/sp-sounding/issues/96)
+- [132 · Task 2.2e — Compressed capture verification](#132--task-22e--compressed-capture-verification) · [#97](https://github.com/SEARATS/sp-sounding/issues/97)
+- [133 · Milestone 2 phase names, numbering, and implementation order](#133--milestone-2-phase-names-numbering-and-implementation-order) · [#24](https://github.com/SEARATS/sp-sounding/issues/24) · [#28](https://github.com/SEARATS/sp-sounding/issues/28) · [#92](https://github.com/SEARATS/sp-sounding/issues/92) · [#93](https://github.com/SEARATS/sp-sounding/issues/93) · [#32](https://github.com/SEARATS/sp-sounding/issues/32)
 
 ## 118 · Product versions and stable releases
 
@@ -61,7 +61,7 @@ Sounding.Client and the standalone CLI adopt the same version source in their re
 
 ## 121 · Session and capture identity prerequisite
 
-Implement **Establish session and capture identities** in [#91](https://github.com/SEARATS/Sounding/issues/91) under phase 2.1 (#24). Start each dependent task from its merged prerequisite. Preserve existing task identifiers.
+Implement **Establish session and capture identities** in [#91](https://github.com/SEARATS/sp-sounding/issues/91) under phase 2.1 (#24). Start each dependent task from its merged prerequisite. Preserve existing task identifiers.
 
 | Order | Implementation task | First verification build |
 |---|---|---|
@@ -83,7 +83,7 @@ Task #25 consumes the recorder's identities when publishing the handshake. Captu
 
 ## 122 · Task 2.1a — External Control directory and session handshake
 
-Retain [#25](https://github.com/SEARATS/Sounding/issues/25) as one task under phase 2.1 (#24), following the merged identity prerequisite in §121. Its first verification build is `0.2.3.1`.
+Retain [#25](https://github.com/SEARATS/sp-sounding/issues/25) as one task under phase 2.1 (#24), following the merged identity prerequisite in §121. Its first verification build is `0.2.3.1`.
 
 1. **Directory and path resolution.** Establish the External Control directory under the active BepInEx installation. Apply §03 exact casing, relative path rules, and support for custom Steam libraries.
 2. **Configuration and activation.** Implement the disabled default, both launch overrides, their precedence and conflict behavior, and the distinction between saved and effective settings under §07.
@@ -112,7 +112,7 @@ Keep all seven recording actions in phase 2.1 (#24). Follow #27 with **2.1d · I
 | 2.1a · #25 | External Control directory and session handshake under §122 | `0.2.3.1` |
 | 2.1b · #26 | Request polling, shared execution of Start, Mark, Stop, and Finish, and live Status and Capabilities | `0.2.4.1` |
 | 2.1c · #27 | Deterministic replay, rejection, recovery, and request housekeeping | `0.2.5.1` |
-| 2.1d · [#95](https://github.com/SEARATS/Sounding/issues/95) | Freeze, Cancel, Discard, and Frozen-only Export | `0.2.6.1` |
+| 2.1d · [#95](https://github.com/SEARATS/sp-sounding/issues/95) | Freeze, Cancel, Discard, and Frozen-only Export | `0.2.6.1` |
 
 1. **Shared execution.** Task #26 establishes the common execution path, ownership enforcement, confirmed manual takeover, acknowledgements, recorder state transitions, and polling performance verification. Use the revised Finish rules in §25 and the acceptance scope in §124.
 2. **Replay and recovery.** Restrict the developing protocol to controlled verification until the protections in #27 are operational. Complete those protections under §125 before adding further recording actions.
@@ -121,7 +121,7 @@ Keep all seven recording actions in phase 2.1 (#24). Follow #27 with **2.1d · I
 
 ## 124 · Task 2.1b — Shared command execution and recording ownership
 
-Implement [#26](https://github.com/SEARATS/Sounding/issues/26) after #25 merges. The first verification build is `0.2.4.1`. Keep the developing protocol restricted to controlled verification until #27's protections are operational under §123.
+Implement [#26](https://github.com/SEARATS/sp-sounding/issues/26) after #25 merges. The first verification build is `0.2.4.1`. Keep the developing protocol restricted to controlled verification until #27's protections are operational under §123.
 
 Explicitly select `freeze-on-hitch` for #26 verification. Preserve `continuous` as the External Control default under §15 and qualify it in #29 when continuous recording is implemented. Never silently substitute another mode.
 
@@ -153,7 +153,7 @@ Task #27 owns duplicate handling, deterministic replay, and uncertain outcome re
 
 ## 125 · Task 2.1c — Deterministic replay, rejection, recovery, and request housekeeping
 
-Keep [#27](https://github.com/SEARATS/Sounding/issues/27) as one task after #26 merges and before 2.1d. The first verification build is `0.2.5.1`. Apply the following seven responsibilities to the shared External Control protocol and verify them with Start, Mark, Stop, and Finish.
+Keep [#27](https://github.com/SEARATS/sp-sounding/issues/27) as one task after #26 merges and before 2.1d. The first verification build is `0.2.5.1`. Apply the following seven responsibilities to the shared External Control protocol and verify them with Start, Mark, Stop, and Finish.
 
 1. **Request sequencing.** Enforce session-wide sequence numbers, request identities, expected recorder state revisions, and admission deadlines under §§09, 12, and 52–55. Recognize exact pending and retained duplicates before checking a new mutation's eligibility.
 2. **Deterministic replay.** A pending duplicate shares the original operation's eventual outcome. A retained duplicate returns the original result, including a failure or a Finish that already released the capture. Never repeat the operation. Apply §13 after admission expiry and after replay evidence is lost.
@@ -208,7 +208,7 @@ Complete the seven recording actions in phase 2.1 (#24) with this task after #27
 
 ## 127 · Task 2.2a — Continuous recording
 
-Keep [#29](https://github.com/SEARATS/Sounding/issues/29) as one task under [phase 2.2](https://github.com/SEARATS/Sounding/issues/28) after phase 2.1 completes. Its first verification build is `0.2.7.1`.
+Keep [#29](https://github.com/SEARATS/sp-sounding/issues/29) as one task under [phase 2.2](https://github.com/SEARATS/sp-sounding/issues/28) after phase 2.1 completes. Its first verification build is `0.2.7.1`.
 
 1. **Recording modes.** Support `continuous` and `freeze-on-hitch` through the shared recorder.
 2. **Mode selection.** Default External Control to `continuous` and Manual Control to `freeze-on-hitch`. Allow explicit selection under §15. Never silently substitute a different mode.
@@ -233,7 +233,7 @@ Tasks #30–31 own checkpoint publication, interrupted-write recovery, and assoc
 
 ## 128 · Task 2.2b — Publish bounded periodic checkpoints
 
-Keep [#30](https://github.com/SEARATS/Sounding/issues/30) as one task under phase 2.2 (#28) after #29 merges. Its first verification build is `0.2.8.1`.
+Keep [#30](https://github.com/SEARATS/sp-sounding/issues/30) as one task under phase 2.2 (#28) after #29 merges. Its first verification build is `0.2.8.1`.
 
 1. **Configuration and validation.** Apply §§99–101 before arming. Omit the interval to disable checkpoints. Require an interval of at least 30 whole seconds when enabled. Default to 30 completed checkpoints and accept limits from 1 through 480. Reject an explicit limit without an interval.
 2. **Fixed scheduling.** Schedule from the monotonic recording start under §102. Preserve the original deadlines across pauses, stalls, hitches, and simulation speed changes. Count missed intervals and busy-writer skips without queuing catch-up writes. Recording termination takes precedence at a coincident deadline.
@@ -258,7 +258,7 @@ Task #31 owns interrupted-write recovery, missing-tail reporting, final export r
 
 ## 129 · Task 2.2c — Recover interrupted recordings and preserve publication evidence
 
-Keep [#31](https://github.com/SEARATS/Sounding/issues/31) as one task under phase 2.2 (#28) after #30 merges. Its first verification build is `0.2.9.1`.
+Keep [#31](https://github.com/SEARATS/sp-sounding/issues/31) as one task under phase 2.2 (#28) after #30 merges. Its first verification build is `0.2.9.1`.
 
 1. **Checkpoint discovery.** Identify published checkpoints by their actual numeric sequences, preserve gaps, and exclude incomplete staging directories under §§33 and 98.
 2. **Independent recovery.** Reopen the latest completed checkpoint without requiring earlier checkpoints or a final export. Verify identity, schema, checksums, cumulative statistics, retained markers, and coverage under §§39–40 and 96–98. Recover the stored scenario evidence independently of current game context under §160. Never sum cumulative snapshots.
@@ -283,7 +283,7 @@ Investigation phase tasks own recovery of recorded hierarchies, statistics, and 
 
 ## 130 · Final export task split and order
 
-These two tasks belong under [phase 2.2](https://github.com/SEARATS/Sounding/issues/28), each with its own issue and PR. Preserve the existing task identifiers and start each task from its merged prerequisite.
+These two tasks belong under [phase 2.2](https://github.com/SEARATS/sp-sounding/issues/28), each with its own issue and PR. Preserve the existing task identifiers and start each task from its merged prerequisite.
 
 | Task | Prerequisite | First verification build |
 |---|---|---|
@@ -374,8 +374,8 @@ Investigation and client delivery are separate phases between 2.2 and 2.3. Prese
 |---|---|---|---|
 | 1 | 2.1 | Implement the External Control protocol | #24 |
 | 2 | 2.2 | Record continuously and publish checkpoints | #28 |
-| 3 | 2.2.1 | Implement investigation phases and recording annotations | [#92](https://github.com/SEARATS/Sounding/issues/92) |
-| 4 | 2.2.2 | Deliver Sounding.Client and Sounding CLI | [#93](https://github.com/SEARATS/Sounding/issues/93) |
+| 3 | 2.2.1 | Implement investigation phases and recording annotations | [#92](https://github.com/SEARATS/sp-sounding/issues/92) |
+| 4 | 2.2.2 | Deliver Sounding.Client and Sounding CLI | [#93](https://github.com/SEARATS/sp-sounding/issues/93) |
 | 5 | 2.3 | Prove unattended operation | #32 |
 
 1. **Dependencies.** Phase 2.2.1 builds on the recording, checkpoint, export, and offline reading work through 2.2e. Phase 2.2.2 follows 2.2.1 so the client can exercise the completed investigation and annotation behavior. Phase 2.3 uses the official client for unattended qualification in the order #33, #34, 2.3d, and #35 under §154.

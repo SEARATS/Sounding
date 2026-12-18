@@ -4,14 +4,14 @@
 
 [Design index](README.md) · [Implementation order](../implementation-plan.md) · [Planned checks](../verification/planned-tests.md) · [Tested baseline](../verification/milestone-1.md)
 
-- [134 · Phase 2.2.1 task split and order](#134--phase-221-task-split-and-order) · [#92](https://github.com/SEARATS/Sounding/issues/92)
-- [135 · Task 2.2.1a — Investigation phase hierarchy and lifecycle](#135--task-221a--investigation-phase-hierarchy-and-lifecycle) · [#98](https://github.com/SEARATS/Sounding/issues/98)
-- [136 · Recorded frame budgets and display selection](#136--recorded-frame-budgets-and-display-selection) · [#99](https://github.com/SEARATS/Sounding/issues/99)
-- [137 · Task 2.2.1b — Phase measurement and statistical accounting](#137--task-221b--phase-measurement-and-statistical-accounting) · [#99](https://github.com/SEARATS/Sounding/issues/99)
-- [138 · Task 2.2.1c — Phase export, checkpointing, and recovery](#138--task-221c--phase-export-checkpointing-and-recovery) · [#100](https://github.com/SEARATS/Sounding/issues/100)
-- [139 · Task 2.2.1d — Tabbed navigation and investigation controls](#139--task-221d--tabbed-navigation-and-investigation-controls) · [#101](https://github.com/SEARATS/Sounding/issues/101)
-- [140 · Task 2.2.1e — Phase review, frame navigation, and overlay](#140--task-221e--phase-review-frame-navigation-and-overlay) · [#102](https://github.com/SEARATS/Sounding/issues/102)
-- [141 · Task 2.2.1f — Recording annotations and retrospective bookmarks](#141--task-221f--recording-annotations-and-retrospective-bookmarks) · [#103](https://github.com/SEARATS/Sounding/issues/103)
+- [134 · Phase 2.2.1 task split and order](#134--phase-221-task-split-and-order) · [#92](https://github.com/SEARATS/sp-sounding/issues/92)
+- [135 · Task 2.2.1a — Investigation phase hierarchy and lifecycle](#135--task-221a--investigation-phase-hierarchy-and-lifecycle) · [#98](https://github.com/SEARATS/sp-sounding/issues/98)
+- [136 · Recorded frame budgets and display selection](#136--recorded-frame-budgets-and-display-selection) · [#99](https://github.com/SEARATS/sp-sounding/issues/99)
+- [137 · Task 2.2.1b — Phase measurement and statistical accounting](#137--task-221b--phase-measurement-and-statistical-accounting) · [#99](https://github.com/SEARATS/sp-sounding/issues/99)
+- [138 · Task 2.2.1c — Phase export, checkpointing, and recovery](#138--task-221c--phase-export-checkpointing-and-recovery) · [#100](https://github.com/SEARATS/sp-sounding/issues/100)
+- [139 · Task 2.2.1d — Tabbed navigation and investigation controls](#139--task-221d--tabbed-navigation-and-investigation-controls) · [#101](https://github.com/SEARATS/sp-sounding/issues/101)
+- [140 · Task 2.2.1e — Phase review, frame navigation, and overlay](#140--task-221e--phase-review-frame-navigation-and-overlay) · [#102](https://github.com/SEARATS/sp-sounding/issues/102)
+- [141 · Task 2.2.1f — Recording annotations and retrospective bookmarks](#141--task-221f--recording-annotations-and-retrospective-bookmarks) · [#103](https://github.com/SEARATS/sp-sounding/issues/103)
 
 ## 134 · Phase 2.2.1 task split and order
 
@@ -19,12 +19,12 @@ Divide **Implement investigation phases and recording annotations** into six tas
 
 | Task | Approved responsibility | First verification build |
 |---|---|---|
-| 2.2.1a [#98](https://github.com/SEARATS/Sounding/issues/98) | Implement investigation phase hierarchy and lifecycle | `0.2.12.1` |
-| 2.2.1b [#99](https://github.com/SEARATS/Sounding/issues/99) | Implement phase measurement and statistical accounting | `0.2.13.1` |
-| 2.2.1c [#100](https://github.com/SEARATS/Sounding/issues/100) | Implement phase export, checkpointing, and recovery | `0.2.14.1` |
-| 2.2.1d [#101](https://github.com/SEARATS/Sounding/issues/101) | Implement tabbed navigation and investigation controls | `0.2.15.1` |
-| 2.2.1e [#102](https://github.com/SEARATS/Sounding/issues/102) | Implement phase review, frame navigation, and overlay | `0.2.16.1` |
-| 2.2.1f [#103](https://github.com/SEARATS/Sounding/issues/103) | Implement recording annotations and retrospective bookmarks | `0.2.17.1` |
+| 2.2.1a [#98](https://github.com/SEARATS/sp-sounding/issues/98) | Implement investigation phase hierarchy and lifecycle | `0.2.12.1` |
+| 2.2.1b [#99](https://github.com/SEARATS/sp-sounding/issues/99) | Implement phase measurement and statistical accounting | `0.2.13.1` |
+| 2.2.1c [#100](https://github.com/SEARATS/sp-sounding/issues/100) | Implement phase export, checkpointing, and recovery | `0.2.14.1` |
+| 2.2.1d [#101](https://github.com/SEARATS/sp-sounding/issues/101) | Implement tabbed navigation and investigation controls | `0.2.15.1` |
+| 2.2.1e [#102](https://github.com/SEARATS/sp-sounding/issues/102) | Implement phase review, frame navigation, and overlay | `0.2.16.1` |
+| 2.2.1f [#103](https://github.com/SEARATS/sp-sounding/issues/103) | Implement recording annotations and retrospective bookmarks | `0.2.17.1` |
 
 1. **Hierarchy and lifecycle.** Implement nested phases, identifiers, parent-child relationships, and capacity limits. Route Begin and End through the shared recorder and External Control. Cover ownership, replay, recording termination, and interaction with ordinary bookmarks.
 2. **Statistical accounting.** Implement inclusive and exclusive measurements, frame timing, memory statistics, hitches, percentiles, and coverage. Keep storage bounded and preserve cumulative accounting through history rollover.
