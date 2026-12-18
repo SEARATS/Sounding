@@ -4,7 +4,7 @@
 //   Measure the empty wrapper and exercise an explicit set of selected bodies.
 // Responsibilities
 //   Isolate installation failures and transfer every attempted patch to capture cleanup.
-//   Keep calibration out of target counts and ordinary baseline recordings.
+//   Keep calibration separate from selected invocations and ordinary baseline recordings.
 
 using System;
 using System.Collections.Generic;
@@ -22,6 +22,7 @@ namespace Sounding
         private readonly Dictionary<MethodInfo, string> failed = new Dictionary<MethodInfo, string>();
         internal IReadOnlyDictionary<MethodInfo, string> Failed => failed;
         internal ProbeCalibration Calibration { get; private set; }
+        internal InvocationTrace Trace { get; private set; } = null!;
 
         /// <summary>Supplies the same non-inlined body before and during calibration.</summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -39,7 +40,7 @@ namespace Sounding
         }
 
         /// <summary>Requires exactly one completion per warmup and timed call before admitting real targets.</summary>
-        private static ProbeCalibration Calibrate(CaptureSampling sampling, Action? empty)
+        private static ProbeCalibration Calibrate(CaptureSampling sampling, Action? empty, CaptureSegment capture)
         {
             var hook = ProbeHook.Create(0);
             sampling.Own(hook);
@@ -48,7 +49,10 @@ namespace Sounding
             var spans = new long[Rounds];
             Measure(empty, 256);
             for (int i = 0; i < Rounds; i++) bare[i] = Measure(empty, Batch);
-            hook.Install((empty ?? Empty).Method);
+            var method = (empty ?? Empty).Method;
+            // Exercise the same stack and publication work without consuming a target sequence.
+            hook.Counts.Trace = new InvocationTrace(capture, new SessionClock(), new[] { new MethodIdentity(method).Key }, 1);
+            hook.Install(method);
             Measure(empty, 256);
             for (int i = 0; i < Rounds; i++)
             {
@@ -69,23 +73,31 @@ namespace Sounding
         /// <param name="sampling">Current capture's retryable registration owner.</param>
         /// <param name="targets">Selected managed methods. Duplicate entries share one installation.</param>
         /// <param name="empty">Optional offline wrapper used to simulate Harmony dispatch.</param>
+        /// <param name="capture">Identity and generation assigned at arm.</param>
+        /// <param name="clock">Shared heartbeat clock, also readable on worker threads.</param>
+        /// <param name="catalog">Latest discovery, or null for an explicit plan without discovery.</param>
         /// <remarks>Failed calibration or rollback aborts setup. An isolated target failure leaves peers available.</remarks>
-        internal void Attach(CaptureSampling sampling, MethodInfo[] targets, Action? empty)
+        internal void Attach(CaptureSampling sampling, MethodInfo[] targets, Action? empty,
+            CaptureSegment capture, SessionClock clock, MethodCatalog? catalog)
         {
             if (targets.Length == 0 || targets.Length > 256)
                 throw new ArgumentOutOfRangeException(nameof(targets));
-            Calibration = Calibrate(sampling, empty);
+            Calibration = Calibrate(sampling, empty, capture);
+            var keys = new List<(Guid, int)>();
             var seen = new HashSet<MethodInfo>();
             foreach (var target in targets)
             {
                 if (!seen.Add(target)) continue;
                 var hook = ProbeHook.Create(installed.Count);
                 hook.Counts.Closed = true;
-                hook.Counts.Floor = Calibration.Floor;
+                hook.Counts.Slot = installed.Count;
+                hook.Counts.Floor = Calibration.Floor * clock.Frequency / Stopwatch.Frequency;
                 sampling.Own(hook);
                 try
                 {
+                    var key = new MethodIdentity(target).Key;
                     hook.Install(target);
+                    keys.Add(key);
                 }
                 catch (Exception error)
                 {
@@ -95,6 +107,9 @@ namespace Sounding
                 }
                 installed.Add(target, hook.Counts);
             }
+            Trace = new InvocationTrace(capture, clock, keys);
+            if (catalog != null) Trace.Publish(catalog);
+            foreach (var counts in installed.Values) counts.Trace = Trace;
         }
 
         /// <summary>Opens target counters only after every provider has finished attaching.</summary>

@@ -3,7 +3,7 @@
 // Purpose
 //   Detect extra completions, stale hooks, behavior changes, and lost teardown obligations.
 // Responsibilities
-//   Drive normal, skipped, and exceptional dispatch and challenge each setup and release edge.
+//   Drive normal, skipped, and exceptional dispatch, then check the resulting timing evidence.
 
 using System.Reflection;
 using HarmonyLib;
@@ -19,7 +19,7 @@ internal static class ProbeFixture
     private static int originals;
 
     /// <summary>Exercises the calibration hook on the exact same empty workload before and during dispatch.</summary>
-    private static void Empty()
+    internal static void Empty()
     {
         if (!Harmony.Wrappers.TryGetValue(EmptyMethod, out var hook)) return;
         hook.Enter(out var state);
@@ -128,6 +128,7 @@ internal static class ProbeFixture
         Harmony.Targets.Clear();
         Console.WriteLine("PASS probe results, skipped original, exception identity, duplicate finalizer, " +
             "calibration round trip, tail, rollback, retry, unload, and clean re-arm");
+        TimingFixture.Run();
     }
 
     /// <summary>Injects an installation fault, an aborted arm, and failed cleanup during setup and Stop.</summary>
@@ -185,7 +186,10 @@ internal static class ProbeFixture
     {
         long now = 0;
         using var session = new CaptureSession(new SessionClock(() => now, 1000, DateTimeOffset.UnixEpoch));
-        var counts = session.StartProbed([Target], Empty).Installed[Target];
+        long armStart = AllocationCheck.Begin();
+        var run = session.StartProbed([Target], Empty);
+        long armBytes = GC.GetAllocatedBytesForCurrentThread() - armStart;
+        var counts = run.Installed[Target];
         var hook = Harmony.Wrappers[Target];
         Check(session.Freeze(), "Begin tail.");
         for (int i = 0; i < 1000; i++) Invoke(1);
@@ -199,6 +203,19 @@ internal static class ProbeFixture
         now = 2000;
         session.PollTail();
         Check(session.State == CaptureState.Frozen && counts.Calls == 11000 && bytes == 0, "Tail counts or allocation.");
-        Console.WriteLine($"PASS {counts.Calls} wrappers through elapsed tail, {bytes} managed bytes in 10000 callback pairs");
+        var records = run.Trace.Read().ToArray();
+        Check(!run.Trace.Incomplete && records.Length == 11000 && records.All(c =>
+            c.ParentSequence == 0 && c.NearFloor && c.Start == 0 && c.End == 0 && c.Method.Revision == null),
+            "Extra calibration entries, missing exits, or fabricated catalog.");
+        Console.WriteLine($"PASS {counts.Calls} wrappers and {records.Length} intervals through elapsed tail, " +
+            $"{bytes} managed bytes in 10000 callback pairs");
+        var window = new (long, long)[] { (0, 2000) };
+        _ = InvocationTiming.ByMethod(InvocationTiming.Reduce(records.Take(1), window)).Single();
+        long reduceStart = AllocationCheck.Begin();
+        var totals = InvocationTiming.ByMethod(InvocationTiming.Reduce(records, window)).Single();
+        long reduceBytes = GC.GetAllocatedBytesForCurrentThread() - reduceStart;
+        Check(totals.Entries == 11000 && totals.Inclusive == 0 && totals.Self == 0, "Lost instant calls.");
+        Console.WriteLine($"PASS {armBytes} managed bytes at explicit arm including calibration, " +
+            $"{reduceBytes} reducing 11000 retained entries outside callbacks");
     }
 }

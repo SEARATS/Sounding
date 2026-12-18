@@ -69,6 +69,7 @@ namespace Sounding
             var api = catalogApi ?? throw new InvalidOperationException("Method discovery is inactive.");
             var next = new CatalogScan().Read(api, System.AppDomain.CurrentDomain.GetAssemblies(),
                 checked((Methods?.Revision ?? 0) + 1));
+            session?.Captures.PublishMethods(next);
             Methods = next;
             return next;
         }

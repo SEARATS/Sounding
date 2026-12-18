@@ -80,3 +80,35 @@ Only the starter and its iterator rows differed. Both logged the existing Unity 
 | Sounding.dll | `3cb2ad185f638e989a95d6831d098c89cb90ebfbf84fb0bb22fd5f3bdf0d39d7` |
 | CLI/Linux/sounding-cli | `6ecc6187884a5c6369e069833358bcbc6af2773b1d8676cdd2d1c432a3cdf23a` |
 | CLI/Windows/sounding-cli.exe | `48cc700b272faac3d10b4496b41678e60db3e001ffd368747e3f428b8d64bda1` |
+
+## 3.2a · Calibrated probe lifecycle
+
+[#42](https://github.com/SEARATS/sp-sounding/issues/42) · [PR #193](https://github.com/SEARATS/sp-sounding/pull/193) · **0.3.4.1** · [Merge 1cb1088](https://github.com/SEARATS/sp-sounding/commit/1cb108802a5d7ebad070d054cdeb9cff45f644e4)
+
+Tested `916b63c7abe4ae547ca434cc854cfba49e34f6c9` on `0b6afcb36c1dc843e99ce81813a4188c8793ae63`. The merge preserved tree `dad29436df81b3837ba86da2b03443eff53a1556`. SDK 10.0.402 built without warnings or errors. Six XML files parsed. Windows recorder, client, and CLI passed with 56, nine, and 12 PASS lines. Ubuntu .NET 10.0.13 under WSL passed the client and CLI with nine and 13.
+
+The [offline dispatcher](../building.md#check-probe-coexistence) simulated registration and exercised the production callbacks. Baseline captures installed no probes. A repeated finalizer counted once. Calibration, partial installation, rollback, and cleanup faults left successful hooks independent and blocked reuse until failed detachment succeeded. A delayed exit added no calls to a new arm. The tail counted 11,000 wrappers with zero managed bytes for 10,000 warmed callback pairs. The offline reader recovered calibration. A separate local .NET Framework experiment could not load Harmony under the file-origin policy.
+
+Both main-menu runs used the same package, Windows x64 player, Sea Power 0.9.3-261116, Unity 6000.0.85.11544624, BepInEx 5.4.23.2, HarmonyX 2.9.0.0, Keel 0.9.0, and Anchor Chain 1.3.2.0. Scripts SHA-256 was `5e9d1a19fb48fefdc1647eeab028021085dc3f34d6151591ec2c6865503a8b44`. External Control stayed off. Both players ran actual detours. All 12 checks preserved peer order, results 14 and 42 including a skip, and exception identity from the body, prefix, and postfix. Aborted setup returned to Idle. A deliberate rebuild failure left three healthy targets. Each log showed that failure and the known Unity log-writer error only.
+
+| Observation | Windows 11 Pro 10.0.26300 x64 | Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64 |
+|---|---:|---:|
+| Natural tail calls / updates / frame intervals | 120 / 120 / 119 | 113 / 113 / 112 |
+| First arm median bare, timed, and summed span ticks | 30, 1,427, 512 | 306, 3,803, 1,761 |
+| First empty span floor in ns per call | 25.00 | 85.99 |
+| Floor range across five arms in ns | 25.00–32.62 | 72.31–87.65 |
+| First incremental wall ns per call | 68.21 | 170.75 |
+| Separate paired wall delta before / with hooks in ns | −0.21 / 64.99 | −0.21 / 154.49 |
+| Calls at or below the first floor out of 66,560 | 46,484 | 21,642 |
+
+The 10 MHz stopwatch resolves 100 ns per tick. Each side used 256 warmup calls and five batches of 2,048. The floor divides the median summed span by 2,048. Wall cost divides the difference of batch medians by 2,048. The separate control warmed two methods for 1,024 calls each and alternated order over eight pairs of 8,192. Sub-tick averages describe batches only. Durations retain the measured cost.
+
+Stop, cancellation, tail expiry, and component disable removed Sounding's hooks and heartbeat while retaining both peers. Re-arm recorded one call, including after re-enable. Both guests exited normally with sync disabled, restored 333 profile files, 17 custom files, and 315 Steam entries each, and shut down. Cloud stayed off on Windows and returned to on for Ubuntu. The checks covered explicit hooks and diagnostic counters. No mission, retail allocation, sustained-load, or matched frame pacing measurement. [#50](https://github.com/SEARATS/sp-sounding/issues/50) retains the 3.1c replay with real probes.
+
+| Package file | SHA-256 |
+|---|---|
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+| Sounding.dll | `739deb145f7a045be8bdbc51c62500df7cc786a8aec508ba431f619be7a1efed` |
+| CLI/Linux/sounding-cli | `fad5cc4d0c07885924423d54684840b7b2935cf2116da41eaa6748e39e53f41b` |
+| CLI/Windows/sounding-cli.exe | `a233aa194dfcd16a96d81ac2f27e63c9f03550f12627b16a7b916cbaee1dfc60` |
