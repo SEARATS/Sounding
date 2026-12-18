@@ -9,7 +9,8 @@ using System.Text.Json;
 
 namespace Sounding.Client;
 
-/// <summary>The exact candidate envelope. After publication, keep its identity and bytes for recovery.</summary>
+/// <summary>The candidate request, including the sequence chosen for this attempt.
+/// For an unresolved mutation, keep the request ID and the controller's pending file for recovery.</summary>
 public sealed class RequestInfo
 {
     internal byte[] Bytes { get; }
@@ -39,9 +40,12 @@ public sealed class Exchange
     public string? ReasonCode { get; }
     public string Message { get; }
     public string? Guidance { get; }
+    /// <summary>True when the reply requests recovery or a mutation may have reached the recorder
+    /// without a verified reply. Use the same persistent controller and the original request ID.</summary>
     public bool RecoveryRequired { get; }
     /// <summary>The validated response, including diagnostics and command data, or null without a match.</summary>
     public JsonElement? Response { get; }
+    /// <summary>True for a matching reply, including a refusal or failure. Check <see cref="Outcome"/> separately.</summary>
     public bool Verified => Response.HasValue;
     /// <summary>True when the matching result was received after an exact retransmission.</summary>
     public bool Replayed { get; }
@@ -51,6 +55,7 @@ public sealed class Exchange
     public SessionSnapshot? Observation => Outcome == "succeeded" && Response is JsonElement reply &&
         Request.Payload.GetProperty("command").GetString() is "status" or "capabilities"
         ? new SessionSnapshot(reply.GetProperty("result")) : null;
+    /// <summary>A local error, if any. Failure to remove a reply can accompany a verified recorder result.</summary>
     public ClientException? LocalDiagnostic { get; }
 
     /// <summary>Keeps local errors separate from any confirmed recorder outcome.</summary>

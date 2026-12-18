@@ -36,7 +36,10 @@ internal static class ZipWriterFixture
         finally { Directory.Delete(root, true); }
     }
 
-    /// <summary>Checks that write and rename faults preserve the frozen recording and that the successful ZIP matches the plain payload.</summary>
+    /// <summary>
+    /// Checks that failed publication preserves the frozen recording and that a close failure leaves the primary write error intact.
+    /// A successful retry produces the same payload bytes as a directory export.
+    /// </summary>
     private static void PublishAndRetry(string root)
     {
         long now = 100;

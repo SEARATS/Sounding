@@ -1,7 +1,8 @@
 // Sounding · Shared write budget
 //
 // Purpose
-//   Bound the aggregate bytes submitted by recording, control, and numbering writes.
+//   Bound the aggregate bytes that recording storage, control files, and
+//   numbering submit to output streams.
 // Responsibilities
 //   Pace writes by traffic class and stream checksums over original file content.
 //   Count application bytes submitted to the stream, including failed attempts.
@@ -24,7 +25,7 @@ namespace Sounding
         internal static void Charge(int bytes) => Shared.Charge(bytes, Traffic.Control);
         /// <summary>Charges synchronous numbering writes without waiting for the allowance to refill.</summary>
         internal static void ChargeState(int bytes) => Shared.Charge(bytes, Traffic.State);
-        /// <summary>Paces final output at the underlying stream, including container bytes for a ZIP.</summary>
+        /// <summary>Paces ZIP container output, outcome files, and annotation files as final traffic.</summary>
         internal static Stream Wrap(Stream output) => new Output(Shared, output, Traffic.Final, null);
         /// <summary>Paces directory output and optionally feeds its original bytes into the checksum.</summary>
         internal static Output Final(Stream output, SHA256? hash) => new Output(Shared, output, Traffic.Final, hash);
@@ -36,7 +37,7 @@ namespace Sounding
 
         internal sealed class Pacer
         {
-            // The token bucket bounds every interval by burst + rate * duration.
+            // Each token bucket bounds bytes charged in an interval by burst plus rate times duration.
             // In decimal MB the combined bounds are 4.95 in 1 s and 29.7 in 10 s.
             // Control and checkpoints together get at most 2.9 MB per 30 s.
             private const int Burst = 2_200_000, Rate = 2_750_000;

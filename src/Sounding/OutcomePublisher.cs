@@ -4,15 +4,16 @@
 // -----------------------------------------------------------------------------
 //
 // Purpose
-//   Persist history about completion, discard, interruption, and final export.
+//   Keep the latest qualifying terminal and final publication evidence for a capture.
 //
 // Responsibilities
-//   - Write supplementary outcome records in transition order.
+//   - Write or replace supplementary outcome files in transition order.
 //   - Surface storage failures as warnings while preserving the recorder result.
 //
 // Threading and performance
-//   Queue at most four writes. The worker receives identities, clocks, and
-//   publication state without borrowing live measurements or Unity objects.
+//   Allow four outstanding writes, including the active write. The worker receives
+//   identities, clocks, and publication state without borrowing live measurements
+//   or Unity objects.
 //
 // -----------------------------------------------------------------------------
 
@@ -79,7 +80,8 @@ namespace Sounding
                 outcome, capture.Checkpoints, publication, capture.ExportError, capture.ExportNative);
         }
 
-        /// <summary>Queues a transition when a checkpoint is available or pending, or a final has been published.</summary>
+        /// <summary>Queues history for a completed or pending checkpoint or a published final.
+        /// The worker records a pending sequence only after its write succeeds.</summary>
         internal void Record(CheckpointDestination destination, CaptureSegment segment, CaptureTimebase clock,
             long start, long cutoff, string outcome, CheckpointSchedule? schedule,
             string publication = "unpublished", string? reason = null, int? native = null)
@@ -141,7 +143,7 @@ namespace Sounding
             }
         }
 
-        /// <summary>Consumes the latest completed result without waiting and logs changes in warning reason.</summary>
+        /// <summary>Observes the newest result if it has finished and logs changes in warning reason.</summary>
         internal void Observe(Action<string>? warn)
         {
             var current = latest;

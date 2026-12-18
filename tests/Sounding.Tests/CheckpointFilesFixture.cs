@@ -42,7 +42,10 @@ internal static class CheckpointFilesFixture
         string? locked = null, string id = Capture) =>
         CheckpointDestination.Create(root, Session, Started, session, id, capture, locked);
 
-    /// <summary>Checks path limits in UTF-16 units, safe shortening, and checkpoint name recognition without touching storage.</summary>
+    /// <summary>
+    /// Checks total path limits in UTF-16 units, component limits in UTF-8 bytes, and shortening at whole text elements.
+    /// Verifies that planning leaves the destination uncreated and that only canonical references match.
+    /// </summary>
     private static void Paths(string root)
     {
         string drive = Path.GetPathRoot(root)!;
