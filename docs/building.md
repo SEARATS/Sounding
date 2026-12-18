@@ -228,6 +228,8 @@ Build `0.2.13.1` measures the whole capture and each investigation phase in memo
 - Check nine memory metrics, including a zero reading and unavailable observations. Compare endpoints within one segment. An exclusive interval cannot claim a net change spanning a child.
 - At 256 records, compare depths zero, one, and eight. Every valid frame updates the capture. Only the innermost phase receives an additional update. Expect zero managed allocations across 500,000 warmed updates at each depth. The fixture reports setup allocations, time per update, snapshot time, and snapshot allocations separately.
 
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --percentiles` for the [long-phase study](design/later-milestones.md#long-phase-percentile-decision). Expect separate full and retained ranks, signed errors for two histogram widths, allocation counts, and paired timings. Timing varies by machine. The estimator exists only in the fixture.
+
 For [#99](https://github.com/SEARATS/sp-sounding/issues/99) retail verification, compare the previous and candidate packages at the same main menu on both rigs. Keep the panel closed. In each mode, open eight levels, close seven, freeze, and let Tail truncate the root. Record any earlier hitch trigger separately. Compare the frozen totals with independent calculations from the retained frames, markers, and memory samples when the full recording fits. Manual controls and review follow in [#101](https://github.com/SEARATS/sp-sounding/issues/101) and [#102](https://github.com/SEARATS/sp-sounding/issues/102).
 
 ## Verify saved phases

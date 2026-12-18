@@ -73,6 +73,38 @@ Assign the long-phase percentile investigation in §20 to **3.2d** within Milest
 - **Cost.** Measure recording overhead and memory use, including the maximum of 256 phase records per capture. Record the error at each percentile and explain how estimated results would be labeled.
 - **Completion.** Document the evidence and the decision on whether to pursue an estimator. A supported decision against implementation completes the task. A favorable finding alone does not authorize production implementation. Preserve the exact, retained-window, and unavailable results under §20 unless a separate decision changes them.
 
+### Long-phase percentile decision
+
+Keep the [current reporting rules](controls.md#20--phase-statistical-accounting). A histogram would recover useful context when the last few seconds look much better than the rest of a phase. The [fixture](../../tests/Sounding.Tests/PercentileStudy.cs) demonstrates the size of that difference. On the hitch-heavy input, p99 fell from 193.995 ms over the phase to 12.100 ms over the retained window. Both numbers are exact for their own samples.
+
+Run `dotnet run --project tests/Sounding.Tests -c Release -- --percentiles`. Each synthetic phase contains 32,768 positive whole frames at 1 MHz. Seven raw windows of steady jitter or clustered stalls precede one quieter window. The fixture keeps all durations, runs the [phase reducer](../../src/Sounding/PhaseSnapshot.cs) on the complete history and the ordinary 4,096-frame ring separately, and cross-checks full ranks against a sorted copy. The two histograms consume every observation. Each reports the midpoint of the first bin whose cumulative count reaches ⌈pN⌉. Errors below are estimate minus full result in milliseconds.
+
+| Input | Rank | Full | Retained | 1 ms bins | Error | 0.25 ms bins | Error |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Steady | p50 | 16.543 | 12.050 | 16.500 | −0.043 | 16.625 | +0.082 |
+| Steady | p95 | 17.315 | 12.096 | 17.500 | +0.185 | 17.375 | +0.060 |
+| Steady | p99 | 17.383 | 12.100 | 17.500 | +0.117 | 17.375 | −0.008 |
+| Hitch-heavy | p50 | 16.631 | 12.050 | 16.500 | −0.131 | 16.625 | −0.006 |
+| Hitch-heavy | p95 | 81.308 | 12.096 | 81.500 | +0.192 | 81.375 | +0.067 |
+| Hitch-heavy | p99 | 193.995 | 12.100 | 193.500 | −0.495 | 193.875 | −0.120 |
+
+Each exclusive phase row uses 64-bit counts for the half-open bins from 0 to 256 ms and one overflow bin. At 256 phases the 257-counter layout needs 526,336 bytes, and the 1,025-counter layout needs 2,099,200 bytes. Including an independent capture row, .NET allocated 528,416 and 2,107,424 bytes respectively for the flat array. These are incremental costs. The recording loop updates only the capture and the innermost phase. Inclusive queries would have to combine compatible counts across descendants before reading a rank. The experiment excludes that reduction, snapshots, export, and recovery.
+
+The timing baseline calls `FrameTotals.Add` twice per frame. The candidate also finds one bin and increments two counters. Each pass processes the same sequence eight times with one active leaf. After one warm-up per variant, nine pairs alternate which runs first. The figures are median **paired increases in ns/frame**. The full reference sort, ring preparation, allocation, array clearing, and rank queries are outside timing.
+
+| Input | Bin width | Windows .NET 10 | Windows player | Proton player |
+|---|---:|---:|---:|---:|
+| Steady | 1 ms | 2.26 | 2.47 | 1.90 |
+| Steady | 0.25 ms | 2.25 | 2.83 | 5.10 |
+| Hitch-heavy | 1 ms | 4.05 | 2.12 | 2.86 |
+| Hitch-heavy | 0.25 ms | 2.27 | 2.27 | 4.14 |
+
+The .NET run allocated 24 bytes on the first baseline warm-up and zero in the measured loops. The retail observer replayed the synthetic inputs at main-menu startup using the packaged rank reducer and a separate copy of the timed loop. Both players matched all ranks and errors. Their allocation counters returned zero even for the table allocation, so retail allocations are unknown. Individual retail differences ranged from −6.22 to +11.83 ns/frame. These short, noisy measurements cannot establish game pacing or sustained overhead.
+
+**Decision for [#115](https://github.com/SEARATS/sp-sounding/issues/115).** Do not pursue either layout now. Recording cost looks small in isolation. The coarser midpoint can move a value across the 60 FPS budget, and the finer layout roughly quadruples the storage. The worst absolute errors observed were 0.495 and 0.120 ms, within half a bin. Neither layout bounds the error once the rank reaches 256 ms. A separate boundary check put 255.999 ms in the last finite bin and withheld a midpoint at 256 ms. The extra state and the need to preserve scope and coverage through recording, recovery, and review outweigh the demonstrated benefit for these two synthetic inputs.
+
+If reconsidered, show **Estimated full-phase p99 ≈ 193.875 ms** with the scope, sample count (32,768), method, bin width (0.25 ms), and interval [193.750, 194.000) ms. Use a lower bound of ≥256 ms for overflow. Keep exact budget and hitch counts independent. With incomplete input, withhold the full-phase estimate. Sounding continues to preserve completed exact ranks when possible, identify a retained window and its count separately, and mark missing full-phase ranks unavailable.
+
 ## 166 · Task 3.4c — I/O qualification at maximum instrumentation
 
 Expand [3.4c](https://github.com/SEARATS/sp-sounding/issues/52) within phase 3.4. Keep the blind-suspect fixture and its acceptance criteria intact. Run a separate stress scenario on Windows and Ubuntu/Proton and report the results of each scenario independently in the same task. Preserve the existing sequence after 3.4b.
