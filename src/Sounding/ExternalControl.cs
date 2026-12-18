@@ -103,17 +103,19 @@ namespace Sounding
             {
                 pollAt = now + settings.Interval / 1000.0;
                 Polls++;
-                SchedulePoll(commands.Pending?.Request, now);
+                var folder = session.SessionDirectory;
+                SchedulePoll(commands.Pending?.Request, now, folder,
+                    folder != null && session.State == CaptureState.Idle ? session.PreferredFormat : session.Format);
             }
         }
 
         /// <summary>Schedules slot inspection and treats an existing or unreadable response as an occupied name.</summary>
-        private void SchedulePoll(Guid? pending, double now)
+        private void SchedulePoll(Guid? pending, double now, string? folder, CaptureFormat format)
         {
             worker = Task.Run(() =>
             {
                 Maintain(pending, now);
-                incoming = directory.Poll();
+                incoming = directory.Poll(folder, format);
                 slotNotice = directory.SlotNotice;
                 if (incoming != null)
                 {

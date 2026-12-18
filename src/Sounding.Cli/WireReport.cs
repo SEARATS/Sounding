@@ -69,9 +69,9 @@ internal static class WireReport
     };
 
     /// <summary>Preserves both the recorder's older HRESULT field and the five-field native format.</summary>
-    private static NativeError? Native(JsonElement item)
+    private static NativeError? Native(JsonElement details)
     {
-        if (!item.TryGetProperty("details", out var details) || !details.TryGetProperty("native", out var native) ||
+        if (!details.TryGetProperty("native", out var native) ||
             native.ValueKind != JsonValueKind.Object) return null;
         if (native.TryGetProperty("hresult", out var hr) && hr.ValueKind == JsonValueKind.Number && hr.TryGetInt64(out long h))
             return new("windows", "hresult", h, null, "sea_power");
@@ -80,13 +80,39 @@ internal static class WireReport
                 code.TryGetInt64(out long n) ? n : null, Text(native, "name"), Text(native, "process"));
     }
 
+    /// <summary>Preserves only recognized storage details. A previous capture can still have a pending warning.</summary>
+    internal static Diagnostic ReadDiagnostic(JsonElement item)
+    {
+        string code = Text(item, "code")!;
+        Details selected = new();
+        if (item.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Object)
+        {
+            string? reference = null, reason = null;
+            if (code == "outcome_write_failed")
+            {
+                if (Text(details, "capture_ref") is { } value &&
+                    CheckpointDestination.TryParseFinal(value, out string canonical) && canonical == value)
+                    reference = value;
+                string? failure = Text(details, "reason_code");
+                if (failure is "disk_full" or "permission_denied" or "path_not_found" or "path_too_long" or
+                    "file_in_use" or "io_error" or "path_budget_exceeded") reason = failure;
+            }
+            selected = new(Native(details), reference, reason);
+        }
+        return new Diagnostic(code, Text(item, "source"), Text(item, "message")!, Text(item, "guidance"), selected);
+    }
+
+    /// <summary>Reads the recorder's latest outcome warning, which can arrive after Freeze was acknowledged.</summary>
+    internal static Diagnostic? OutcomeWarning(JsonElement data) =>
+        data.TryGetProperty("outcome_warning", out var item) && Text(item, "code") == "outcome_write_failed" &&
+        Text(item, "message") != null ? ReadDiagnostic(item) : null;
+
     /// <summary>Keeps peer diagnostics and a local cleanup problem separate from the primary result.</summary>
     private static Report Describe(string outcome, string? reason, string message, string? guidance,
         JsonElement? reply, ClientException? problem)
     {
         Diagnostic[] Read(string key) => reply is { } body && body.TryGetProperty(key, out var entries)
-            ? entries.EnumerateArray().Select(item => new Diagnostic(Text(item, "code")!, Text(item, "source"),
-                Text(item, "message")!, Text(item, "guidance"), new(Native(item)))).ToArray() : [];
+            ? entries.EnumerateArray().Select(ReadDiagnostic).ToArray() : [];
         Outcome state = Parse(outcome);
         bool ok = state == Outcome.Succeeded;
         var errors = Read("errors");

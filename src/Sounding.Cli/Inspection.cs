@@ -141,6 +141,7 @@ internal static class Inspection
         bool live = query != null;
         bool capabilities = call.Arguments.Command.Name == "capabilities";
         var data = snapshot.Data;
+        var history = capabilities ? null : OutcomeWarning(data);
         var caps = data.GetProperty("capabilities");
         var commands = caps.GetProperty("commands").EnumerateArray()
             .Select(c => c.GetString()!).Where(s => s.All(ch => char.IsAsciiLetterLower(ch) || ch == '_')).ToArray();
@@ -202,11 +203,8 @@ internal static class Inspection
                 var entry = data.GetProperty(field);
                 result[field] = entry.ValueKind == JsonValueKind.Null ? null : Fields(entry, ProgressFields);
             }
-            if (data.TryGetProperty("outcome_warning", out var warning) && warning.ValueKind == JsonValueKind.Object)
-            {
-                result["outcome_warning"] = Fields(warning, "code", "source", "message", "guidance");
-                text.AppendLine().Append(Text(warning, "message")).Append(' ').Append(Text(warning, "guidance"));
-            }
+            if (history != null)
+                result["outcome_warning"] = JsonSerializer.SerializeToNode(history, Report.Json.Diagnostic);
             text.AppendLine().Append($"Session {current.SessionRef ?? "Unassigned"} • {current.SessionName ?? "Unnamed"}" +
                 $" • owner {snapshot.Owner ?? "none"} • ready {snapshot.Ready}");
             if (snapshot.CaptureId != null)
@@ -231,6 +229,8 @@ internal static class Inspection
                 text.AppendLine().Append("Keep the frozen recording and check the destination before retrying Export.");
         }
         var report = query == null ? new Report(Outcome.Succeeded, null, source) : FromExchange(query);
+        if (history != null && !report.Warnings.Contains(history))
+            report = report with { Warnings = [.. report.Warnings, history] };
         return report with
         {
             Result = result, Text = text.ToString(), Message = source,
