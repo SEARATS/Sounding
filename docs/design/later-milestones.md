@@ -4,12 +4,12 @@
 
 [Design index](README.md) · [Implementation order](../implementation-plan.md) · [Planned checks](../verification/planned-tests.md) · [Tested baseline](../verification/milestone-1.md)
 
-- [161 · Keel as the only required mod dependency](#161--keel-as-the-only-required-mod-dependency) · [#45](https://github.com/SEARATS/Sounding/issues/45) · [#64](https://github.com/SEARATS/Sounding/issues/64)
-- [162 · Phase 3.3.1 — Align Sounding with Sea Power’s native UI](#162--phase-331--align-sounding-with-sea-powers-native-ui) · [#94](https://github.com/SEARATS/Sounding/issues/94) · [#116](https://github.com/SEARATS/Sounding/issues/116) · [#117](https://github.com/SEARATS/Sounding/issues/117) · [#118](https://github.com/SEARATS/Sounding/issues/118)
-- [163 · Sea Power CLI interoperability investigation](#163--sea-power-cli-interoperability-investigation) · [#119](https://github.com/SEARATS/Sounding/issues/119)
-- [164 · Task 3.4d — Investigate Sea Power CLI interoperability and integration](#164--task-34d--investigate-sea-power-cli-interoperability-and-integration) · [#119](https://github.com/SEARATS/Sounding/issues/119)
-- [165 · Task 3.2d — Investigate bounded-memory approximate percentiles](#165--task-32d--investigate-bounded-memory-approximate-percentiles) · [#115](https://github.com/SEARATS/Sounding/issues/115)
-- [166 · Task 3.4c — I/O qualification at maximum instrumentation](#166--task-34c--io-qualification-at-maximum-instrumentation) · [#44](https://github.com/SEARATS/Sounding/issues/44) · [#48](https://github.com/SEARATS/Sounding/issues/48) · [#52](https://github.com/SEARATS/Sounding/issues/52)
+- [161 · Keel as the only required mod dependency](#161--keel-as-the-only-required-mod-dependency) · [#45](https://github.com/SEARATS/sp-sounding/issues/45) · [#64](https://github.com/SEARATS/sp-sounding/issues/64)
+- [162 · Phase 3.3.1 — Align Sounding with Sea Power’s native UI](#162--phase-331--align-sounding-with-sea-powers-native-ui) · [#94](https://github.com/SEARATS/sp-sounding/issues/94) · [#116](https://github.com/SEARATS/sp-sounding/issues/116) · [#117](https://github.com/SEARATS/sp-sounding/issues/117) · [#118](https://github.com/SEARATS/sp-sounding/issues/118)
+- [163 · Sea Power CLI interoperability investigation](#163--sea-power-cli-interoperability-investigation) · [#119](https://github.com/SEARATS/sp-sounding/issues/119)
+- [164 · Task 3.4d — Investigate Sea Power CLI interoperability and integration](#164--task-34d--investigate-sea-power-cli-interoperability-and-integration) · [#119](https://github.com/SEARATS/sp-sounding/issues/119)
+- [165 · Task 3.2d — Investigate bounded-memory approximate percentiles](#165--task-32d--investigate-bounded-memory-approximate-percentiles) · [#115](https://github.com/SEARATS/sp-sounding/issues/115)
+- [166 · Task 3.4c — I/O qualification at maximum instrumentation](#166--task-34c--io-qualification-at-maximum-instrumentation) · [#44](https://github.com/SEARATS/sp-sounding/issues/44) · [#48](https://github.com/SEARATS/sp-sounding/issues/48) · [#52](https://github.com/SEARATS/sp-sounding/issues/52)
 
 ## 161 · Keel as the only required mod dependency
 
@@ -74,7 +74,7 @@ Assign the long-phase percentile investigation in §20 to **3.2d** within Milest
 
 ## 166 · Task 3.4c — I/O qualification at maximum instrumentation
 
-Expand [3.4c](https://github.com/SEARATS/Sounding/issues/52) within phase 3.4. Keep the blind-suspect fixture and its acceptance criteria intact. Run a separate stress scenario on Windows and Ubuntu/Proton and report the results of each scenario independently in the same task. Preserve the existing sequence after 3.4b.
+Expand [3.4c](https://github.com/SEARATS/sp-sounding/issues/52) within phase 3.4. Keep the blind-suspect fixture and its acceptance criteria intact. Run a separate stress scenario on Windows and Ubuntu/Proton and report the results of each scenario independently in the same task. Preserve the existing sequence after 3.4b.
 
 ### Supporting evidence
 

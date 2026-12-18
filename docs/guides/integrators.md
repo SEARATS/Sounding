@@ -20,7 +20,7 @@ Allow compatible additions, reject unsupported major versions, and check require
 
 With [publication enabled](user-guide.md#publish-recorder-state), read `Sounding/Control/session.json` relative to the running player’s BepInEx root. Open the file for reading with replacement allowed, read one complete UTF-8 document, and close it. Reopen the path for the next observation. The writer replaces the file when the recorder changes. The observation time can remain unchanged throughout a long idle interval.
 
-This example adapts the [#25](https://github.com/SEARATS/Sounding/issues/25) Proton snapshot after Keel startup, before the first arm. It retains the historical capability list and adds the explicit null `controller_name` required by the current reader. The original build omitted that field. The launch flag overrides the saved setting only for that process.
+This example adapts the [#25](https://github.com/SEARATS/sp-sounding/issues/25) Proton snapshot after Keel startup, before the first arm. It retains the historical capability list and adds the explicit null `controller_name` required by the current reader. The original build omitted that field. The launch flag overrides the saved setting only for that process.
 
 ```json
 {
