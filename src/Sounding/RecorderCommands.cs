@@ -167,6 +167,9 @@ namespace Sounding
                 "session_allocation_unavailable" => "Check the installation state before starting another recording.",
                 "invalid_parameters" when request.Command == "start" => "Check Start parameters. " + CheckpointOptions.Guidance,
                 "path_budget_exceeded" => "Choose a shorter installation path or shorter names before recording.",
+                "disk_full" => "Free space on the original recording volume before retrying.",
+                "file_in_use" => "Close other writers or readers holding the recording files and retry.",
+                "path_too_long" => "Check the original installation path and the filesystem's path limit.",
                 _ when reason == "permission_denied" || reason == "io_error" || reason == "path_not_found" => "Check access to the original capture directory and retry.",
                 "phase_capacity_reached" => "This recording already has 256 phases. End active phases or add a bookmark.",
                 "phase_depth_limit" => "End the innermost phase before beginning another at depth eight.",
@@ -202,8 +205,8 @@ namespace Sounding
                     return Reject(request, "invalid_parameters");
                 if (request.Checkpoints.Enabled && !request.Checkpoints.Fits(session.Clock.ReadTicks(), session.Clock.Frequency))
                     return Reject(request, "invalid_parameters");
-                if (request.StorageError is Exception unavailable)
-                    return Reject(request, SessionAllocationException.StorageReason(unavailable), "failed", unavailable.HResult);
+                if (request.StorageError is { } unavailable)
+                    return Reject(request, unavailable.Reason, "failed", unavailable.Native);
                 if (session.NameLocked && request.SessionName != null && request.SessionName != session.SessionName)
                     return Reject(request, "session_name_locked");
                 return null;

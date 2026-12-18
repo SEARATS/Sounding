@@ -6,7 +6,7 @@
 //   Encode command results and recovery evidence, and recognize response files
 //   eligible for housekeeping.
 // Design references
-//   §§09, 13, 64, and 66 of the development specification.
+//   §§09, 13, 64, 66, 90, and 91 of the development specification.
 
 using System;
 using System.Collections.Generic;
@@ -85,6 +85,18 @@ namespace Sounding
             return buffer.ToArray();
         }
 
+        /// <summary>Reports the Windows player's original HRESULT, including when the player runs under Proton.</summary>
+        internal static void WriteNative(Utf8JsonWriter json, int hresult)
+        {
+            json.WriteStartObject("native");
+            json.WriteString("platform", "windows");
+            json.WriteString("domain", "hresult");
+            json.WriteNumber("code", hresult);
+            json.WriteNull("name");
+            json.WriteString("process", "sea_power");
+            json.WriteEndObject();
+        }
+
         /// <summary>Writes the response envelope and the result fields appropriate to the command and outcome.</summary>
         private void Write(Utf8JsonWriter json, ControlSettings settings, string keel, string game, string unity,
             long next, ControlRequest? pending, ControlReply? last)
@@ -119,9 +131,7 @@ namespace Sounding
                 json.WriteString("message", message);
                 json.WriteString("guidance", guidance);
                 json.WriteStartObject("details");
-                json.WriteStartObject("native");
-                json.WriteNumber("hresult", native.Value);
-                json.WriteEndObject();
+                WriteNative(json, native.Value);
                 json.WriteEndObject();
                 json.WriteEndObject();
             }

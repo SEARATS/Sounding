@@ -8,6 +8,9 @@
 // Design references
 //   §§07–09, 47, and 52–55 of the development specification.
 
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using Sounding;
 using static WriterFixture;
@@ -60,6 +63,7 @@ internal static class CommandFixture
     }
 
     /// <summary>Exercises admission, owner and target checks, observation during export, publication retry, and release through the slot.</summary>
+    [SupportedOSPlatform("windows")]
     private static void Lifecycle(string root)
     {
         long ticks = 0;
@@ -215,7 +219,27 @@ internal static class CommandFixture
             session.Controller == null && session.CaptureName == null && finish.GetProperty("capture_guid").GetGuid() == id &&
             Directory.Exists(path), "Finish lost evidence or retained the capture.");
         Receive(Submit("start", new { mode = "freeze-on-hitch", session_name = "Changed" }), "session_name_locked");
-        session.StartCapture();
+        var folderInfo = new DirectoryInfo(session.SessionDirectory!);
+        using var identity = WindowsIdentity.GetCurrent();
+        var denied = new FileSystemAccessRule(identity.User!, FileSystemRights.CreateDirectories, AccessControlType.Deny);
+        var acl = folderInfo.GetAccessControl();
+        acl.AddAccessRule(denied);
+        try
+        {
+            folderInfo.SetAccessControl(acl);
+            Receive(Submit("start"), "permission_denied");
+            Receive(Submit("start", new { mode = "continuous", duration_seconds = 1 }), "permission_denied");
+            Check(session.State == CaptureState.Idle && session.CaptureId == null, "Unavailable storage allowed arming.");
+            session.StartCapture();
+            Check(session.CaptureRef == session.SessionRef + "-C0002" &&
+                CapturePanel.IdentityLabel(session).Contains("permission_denied") &&
+                CapturePanel.IndicatorLabel(session).Contains("storage"), "Missing manual warning or consumed identity.");
+        }
+        finally
+        {
+            acl.RemoveAccessRuleSpecific(denied);
+            folderInfo.SetAccessControl(acl);
+        }
         Tick();
         Receive(Submit("mark"), "manual_control_active");
         Check(session.Stop() && session.Frozen!.PublishedPath == null && !session.Finish(session.CaptureId!.Value),
@@ -225,6 +249,12 @@ internal static class CommandFixture
         Check(panel.Confirmation == ViewCommand.Discard && session.State == CaptureState.Frozen, "Missing discard warning.");
         panel.Apply(ViewCommand.Confirm, panel.ConfirmationId, startup, StartupGate.Ready, root);
         Check(session.State == CaptureState.Idle, "Confirmed discard failed.");
+        // Let the player publish the manual release before selecting the next Start revision.
+        Tick();
+        Receive(Submit("start"));
+        Check(session.StorageWarning == null && session.CaptureRef == session.SessionRef + "-C0003" &&
+            File.ReadAllText(manifest) == original, "Restoring access lost the original recording or reservation.");
+        Receive(Submit("cancel", new { confirmed = true }));
         Console.WriteLine("  Pending before Start, two live observers during Stop, failed publication, explicit retry, validated reuse, and Finish.");
     }
 

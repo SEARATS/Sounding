@@ -26,7 +26,9 @@ internal sealed record NativeError(string? Platform, string? Domain, long? Code,
 
 /// <summary>Only explicitly selected diagnostic fields may leave the process.</summary>
 internal sealed record Details(
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeError? Native = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeError? Native = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CaptureRef = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReasonCode = null);
 
 /// <summary>Describes a finding without serializing the exception, its stack, or the caller's inputs.</summary>
 internal sealed record Diagnostic(string Code, string? Source, string Message, string? Guidance, Details Details);
@@ -194,6 +196,8 @@ internal sealed record Report(Outcome Outcome, string? ReasonCode, string Messag
         {
             if (item.Message != Message || item.Code != ReasonCode)
                 error.Write($"{label} [{item.Code}]  {item.Message}");
+            if (item.Details.CaptureRef != null || item.Details.ReasonCode != null)
+                error.Write($"  {item.Details.CaptureRef} {item.Details.ReasonCode}".TrimEnd());
             if (item.Guidance != null && item.Guidance != Guidance) error.Write(item.Guidance);
             if (verbose && item.Details.Native is { } native)
                 error.Write($"  {native.Platform} {native.Process} {native.Domain} {native.Code} {native.Name}".TrimEnd());

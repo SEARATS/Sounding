@@ -205,6 +205,10 @@ internal sealed class RecorderWait(Invocation call, Func<Installation> discover,
             fields["snapshot_reads"] = reads;
             fields["live_queries"] = queries;
             var result = evidence.Compose(fields);
+            var warnings = FromExchange(freeze).Warnings.Concat(report.Warnings).ToList();
+            if (report.Outcome == Outcome.Succeeded && OutcomeWarning(last!.Data) is { } history &&
+                history.Details.CaptureRef != null && history.Details.CaptureRef == pinned!.CaptureRef &&
+                !warnings.Contains(history)) warnings.Add(history);
             return report with
             {
                 Result = result,
@@ -212,7 +216,7 @@ internal sealed class RecorderWait(Invocation call, Func<Installation> discover,
                     ? $"{pinned!.CaptureRef} • frozen • {LiveCommands.FrozenSummary(fields)}"
                     : $"{pinned!.CaptureRef} • Freeze acknowledged",
                 VerboseText = call.Verbose ? Inspection.Verbose(result) : null,
-                Warnings = [.. FromExchange(freeze).Warnings, .. report.Warnings]
+                Warnings = [.. warnings]
             };
         }
         return report with

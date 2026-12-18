@@ -398,3 +398,20 @@ Only the simulated test peer changed after retail verification. Rebuilding at th
 | CLI/Linux/sounding-cli | `655bd726ffc77b86bc80c08b15acd5867886335a55bc35b68975329015747066` |
 | _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
 | LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+
+## 2.3b · Command failures, interference, and client recovery
+
+[#34](https://github.com/SEARATS/Sounding/issues/34) · [PR #171](https://github.com/SEARATS/Sounding/pull/171) · [faf2791](https://github.com/SEARATS/Sounding/commit/faf2791efe0b1435e90ceb089b25fa18ea90a7fa) against [fe5fe27](https://github.com/SEARATS/Sounding/commit/fe5fe279873ffcd98d00d8b0f457a85ef7c2ad09) · **0.2.29.1**
+
+- Windows 11 Pro 26300 and Ubuntu 26.04.1 with GE-Proton11-16-x86_64 used the [2.3a player, game scripts, and loaders](#23a--repeatable-unattended-recording). With Intro 01 paused, Steam in focus, and the panel closed, both native CLIs missed acknowledgements after successful Stop and Finish. Exact Stop replay returned identical bytes. Recover confirmed one publication and one release. Replaying the first Finish against the second recording left its owner, target, and samples intact.
+- All four ZIPs passed strict validation and retained their hashes after transfer. Both rigs verified interrupted client recovery, uncertainty before expiry, and one-way manual takeover. On Proton, two native publishers racing with atomic no-replacement rename produced one bookmark. The original two-link test input correctly failed the slot guard.
+- The clean rebuild reproduced all five hashes with no warnings or errors. Windows passed 49 recorder checks. Windows and WSL Ubuntu each passed nine client groups covering all five recovery sources. The shared-runtime, packaged, and copied CLI suites passed 12 Windows and 13 Ubuntu groups each. The first Windows housekeeping assertion failed. Isolated, identical, and split-assertion reruns passed. The original failing condition remains unknown.
+- **Open cases.** The fixed-scene 100 ms comparison recorded a 584.9574 ms Windows frame with checkpoints off and a 612.6361 ms Proton frame with checkpoints on. Independent observations confirmed both. Neither recurred on its targeted repeat, and both causes remain unknown. The [register](planned-tests.md#open-cases-and-evidence) retains additional pacing and latency checks, the WSL ext4 contention diagnostic and 9p held-reader failure, live ownership across an outage and owner exit, and housekeeping during a natural Tail. The Proton follow-up observed no Tail in 35 seconds.
+
+| Package file | SHA-256 |
+|---|---|
+| Sounding.dll | `c2b02b048a18ccdf17edda30fddf816cb450a241ecd168a4e09dc63423f6f786` |
+| CLI/Windows/sounding-cli.exe | `826ce0a9be257a5fa09f4cd35443bb79f036bf3db54725cd919fdfa195761a6c` |
+| CLI/Linux/sounding-cli | `587a2df18eb5f2c1d56dcdd97537995c22a014850a689ce92584432174f8abc2` |
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
