@@ -647,6 +647,8 @@ Run `dotnet run --project tests/Sounding.Tests -c Release -- --views`. The [offl
 - With a 1,001 Hz clock, refreshes must be at least 251 ticks apart. The warmed loop expects 39 updates from 10,000 polls and zero managed bytes. Hidden idle views make no clock reads.
 - Select frame 2 and close and reopen the review model while a queued export holds the recording. The exported selection must match. Finish and re-arm with the model still reachable. The previous frame, memory, trend, marker, and GPU buffers must all become collectible.
 
+For a controlled allocation comparison, also run `dotnet run --project tests/Sounding.Tests -c Release -e DOTNET_TieredCompilation=0 -- --views` on both revisions. Record both results. During [#116](https://github.com/SEARATS/sp-sounding/issues/116), some standalone runs on Windows .NET 10.0.13 counted 6,192 bytes on both 0.3.10.1 and 0.3.11.1 with the default runtime settings. All 12 paired runs with tiering disabled counted zero bytes and 39 updates per build. A separate fixture copy that kept one new 1,024-byte array alive inside the loop correctly failed at 1,048 bytes. This comparison covers the offline view model. Rendering cost and game pacing require retail measurements.
+
 ## Check the method catalog
 
 Run the [3.1a catalog](../tests/Sounding.Tests/CatalogFixture.cs), [3.1b ownership](../tests/Sounding.Tests/OwnershipFixture.cs), [3.1c revision](../tests/Sounding.Tests/RevisionFixture.cs), and counted startup checks without a game installation.
