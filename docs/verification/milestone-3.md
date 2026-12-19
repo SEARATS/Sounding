@@ -298,3 +298,38 @@ Windows 11 Pro 10.0.26300 and Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64 ran 
 | LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
 | CLI/Linux/sounding-cli | `fb47d13c2fe0fddf759a97910c661499f91e96dfa6b8b7868bc2e00b7143418f` |
 | CLI/Windows/sounding-cli.exe | `37312b8d6ce98d15d7e4a284a742f2423713e317a271b9a2b34e3c5eeb1d22dc` |
+
+## 3.3.1a.1 · Controls qualification
+
+[#202](https://github.com/SEARATS/sp-sounding/issues/202) · [PR #204](https://github.com/SEARATS/sp-sounding/pull/204) · [Reviewed head 37ed2dc](https://github.com/SEARATS/sp-sounding/commit/37ed2dcf3c3fcecf55f247b8ce436939162f3a0f) · [Merge a54317e](https://github.com/SEARATS/sp-sounding/commit/a54317e00f2207002608f830ad97e106f6b9442d)
+
+**Keep direct Noesis for the preview.** The isolated **0.3.12.1** build used base `c075a11`, a startup guard, and one Hide button from the unchanged sp-controls v0.4.0 DLL. Introducing Controls increased median package startup to [28.91–37.85 times the direct baseline](../design/later-milestones.md#using-sp-controls-in-sounding). The selected **0.3.12.2** five-file package reproduced at the reviewed head. Keel 0.9.0 remains the only separately required mod. [PR #205](https://github.com/SEARATS/sp-sounding/pull/205) confirmed permission to use and redistribute the DLL.
+
+The original Release build, package checks, and fixtures for the recorder, client, and CLI passed, including standalone CLIs on Windows and Linux. Keel fixtures covered version selection, inactive dependencies, and failure handling. Late startup failures remain a limitation. The original tests covered 17 launches per platform. In both duplicate orders, Keel selected one image, the second mod applied its settings once, and Hide preserved the selected tab on reopening. All 132 exports passed ZIP checks. Both direct and bundled builds showed slow feedback. See #204 for per-file hashes, timings, and probe coverage.
+
+| File | SHA-256 |
+|---|---|
+| Trial Sounding.dll | `825e6a227fdfd1eff00f0447cbed484edcfbbc6fbe5cdb54d2a48bb38415921e` |
+| Released Controls.dll | `3d24a34a08ab0688f711721a533708c248095b29f065def8d4800e93283bf15f` |
+| Selected Sounding.dll | `4f0ea9a87c4832e1f322068811d2a612ecec7d41ac41317b18b0508315631758` |
+
+### When another mod loads Controls first
+
+On 19 December 2026 we repeated the [preview measurements](recording-checks.md#measuring-the-preview-ui) with the same [0.3.11.1 direct baseline](#331a--keel-controls-assessment) and 0.3.12.1 trial. The rigs ran Windows 11 Pro 10.0.26300 and Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64, Sea Power 0.9.3-261116 x64, BepInEx 5.4.23.2, HarmonyX 2.9.0.0, and Keel 0.9.0. The main menu ran at 1920×1080 with unchanged UI scale, neither optional UI mod, and External Control off.
+
+In each of 24 launches, a separate test mod supplied the released DLL and a settings provider. The trial retained its bundled copy. Keel loaded only the external image, the provider applied settings once, and Sounding started last. Startup includes both Keel rows and active Sounding callbacks through readiness. It counts Controls once on each side and excludes the provider’s own startup and unrelated game loading.
+
+Each row compares medians of three launches per build with alternating order across pairs. Cold starts used a fresh deployment, BepInEx cache, Sounding configuration, and recordings. Each had an immediate warm restart. OS and shader caches stayed in place.
+
+| Platform | Direct with Controls | Trial with Controls | Difference | Ratio | Sounding alone, direct → trial |
+|---|---:|---:|---:|---:|---:|
+| Windows cold | 3,643.93 ms | 3,647.27 ms | +3.34 ms | 1.001× | 986.93 → 1,052.12 ms |
+| Windows warm | 3,579.51 ms | 3,837.29 ms | +257.78 ms | 1.072× | 967.02 → 1,124.88 ms |
+| Proton cold | 3,892.44 ms | 3,826.79 ms | −65.65 ms | 0.983× | 1,086.99 → 1,121.79 ms |
+| Proton warm | 3,775.07 ms | 3,849.13 ms | +74.06 ms | 1.020× | 1,059.07 → 1,159.88 ms |
+
+**Startup passed all four shared comparisons.** Each paired increase was under one second. Individual differences ranged from −200 to +594 ms. With three pairs, the lower Proton cold median does not establish a speedup. Excluding the common Controls row, Sounding’s median work increased by 35–158 ms. This comparison covers one external consumer and one converted button.
+
+Each platform ran 22 warm cycles per build including first use. The test harness held measured mouse presses for at least 60 ms and sampled the guest display on the dispatch clock. All 88 exports passed ZIP checks. Observed median and p95 ratios were below 1.5×, and routine completion p95 stayed below 435 ms. Sampling left some comparisons uncertain.
+
+**Feedback failed independently.** Proton panel opening took 148.9 ms at p95 on direct Noesis and 143.9 ms on the trial. Even the conservative estimates of 104.7 and 102.5 ms exceeded 100 ms. Windows opening measured 125.1 and 114.9 ms with uncertainty spanning the limit. These observations include guest display latency. Recheck feedback after styling in [#117](https://github.com/SEARATS/sp-sounding/issues/117), across the UI configurations in [#118](https://github.com/SEARATS/sp-sounding/issues/118), and on the preview package in [#52](https://github.com/SEARATS/sp-sounding/issues/52).
