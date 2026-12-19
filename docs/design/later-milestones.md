@@ -32,6 +32,16 @@ At [#46](https://github.com/SEARATS/sp-sounding/issues/46) pickup, Keel's latest
 | 3.3.1b · Apply the selected styling | Apply the chosen approach across existing Sounding views. Align typography, colors, borders, spacing, visual hierarchy, buttons, tabs, tables, inputs, and tooltips with Sea Power. Preserve specialized graphs, performance visualizations, and existing behavior. |
 | 3.3.1c · Verify the integrated UI | Verify appearance, readability, usability, compatibility, and performance on Windows and Ubuntu/Proton. Cover placement, focus, input, click-through, window transfer where applicable, recovery, and the shared display refresh budget. Record versions, findings, and limitations for the final 4.3b qualification. |
 
+### 3.3.1a decision · Keep Noesis
+
+For [#116](https://github.com/SEARATS/sp-sounding/issues/116), use Sounding’s [existing Noesis windows](../../src/Sounding/NativeWindows.cs) as the single production UI. Keep Keel **0.9.0** as the minimum and the only required mod. No public control library met §161’s condition for a prototype.
+
+On 18 December 2026, the latest Keel release was [v0.9.0](https://github.com/SEARATS/sp-rats-keel/tree/132e2876a92e04e6bf3cd6d475ceec0e36fb78cb). The loader C# sources matched [main](https://github.com/SEARATS/sp-rats-keel/tree/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel). [GetUiState](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/Keel.cs#L50-L55) supplies [plain state](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/KeelUiState.cs) for startup and report input gating. The loader’s own [Noesis options and rows](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/UI/KeelOptions.cs) are internal.
+
+The [Controls project](https://github.com/SEARATS/sp-controls/blob/775224e457b2a1c149c9f9e3e460f552739f3e60/src/Controls/Controls.csproj) builds the widgets separately. Loading it through Keel would still require players to install another item.
+
+For [#117](https://github.com/SEARATS/sp-sounding/issues/117), style the existing views in place. Keep the specialized graphs, keyboard and mouse controls, and model state across presenter changes. Retain the [shared refresh schedule](../../src/Sounding/CaptureViews.cs) so adding a visible view does not add another refresh loop. Compare matched workloads before claiming a cost difference. [#118](https://github.com/SEARATS/sp-sounding/issues/118) owns the four configurations on each platform, including host transfer and recovery.
+
 ### Compatibility and scope
 
 Keel is the sole required mod. Compatibility with Alternative Game Interface and Pop-Out is mandatory regardless of the styling approach. Exercise all four configurations on each platform with Sounding and Keel present throughout.
