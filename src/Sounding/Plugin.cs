@@ -180,16 +180,17 @@ namespace Sounding
             }
         }
 
-        /// <summary>Handles the opt-in list, save, or use action once after startup discovery.</summary>
+        /// <summary>Handles the opt-in list, save, save batch, or use action once after startup discovery.</summary>
         /// <param name="catalog">The first published catalog for this enable.</param>
         private void ConfigureFocusedPreset(MethodCatalog? catalog)
         {
             var captures = session!.Captures;
             string action = Config.Bind("Recording", "FocusedAction", "Off",
-                "Off, List, Save, or Use the focused next-run preset. Settings are read on startup.").Value;
-            string mod = Config.Bind("Recording", "FocusedModGuid", "", "Owner GUID for List or Save.").Value;
+                "Off, List, Save, SaveBatch, or Use the focused next-run preset. Settings are read on startup.").Value;
+            string mod = Config.Bind("Recording", "FocusedModGuid", "", "Owner GUID for List, Save, or SaveBatch.").Value;
             string module = Config.Bind("Recording", "FocusedModule", "", "Effective module MVID for Save.").Value;
             string tokens = Config.Bind("Recording", "FocusedTokens", "", "Comma-separated hexadecimal method tokens for Save.").Value;
+            int batch = Config.Bind("Recording", "FocusedBatch", 1, "One-based whole-mod batch number for SaveBatch.").Value;
             if (action.Equals("Off", StringComparison.OrdinalIgnoreCase)) return;
 
             void Log(string message) => Logger.LogInfo(message);
@@ -203,15 +204,21 @@ namespace Sounding
                     return;
                 }
                 string path = Path.Combine(Paths.BepInExRootPath, "config", "dev.sewerlabs.sounding.focused.json");
-                if (action.Equals("Save", StringComparison.OrdinalIgnoreCase) && Guid.TryParseExact(module, "D", out Guid id))
+                FocusedPreset? selection = null;
+                if (action.Equals("SaveBatch", StringComparison.OrdinalIgnoreCase))
+                    selection = FocusedPreset.CreateBatch(catalog, mod, batch);
+                else if (action.Equals("Save", StringComparison.OrdinalIgnoreCase) && Guid.TryParseExact(module, "D", out Guid id))
+                    selection = FocusedPreset.Create(catalog, mod, id, tokens);
+                if (selection != null)
                 {
-                    FocusedPreset.Create(catalog, mod, id, tokens).Save(path);
+                    selection.Save(path);
+                    if (action.Equals("SaveBatch", StringComparison.OrdinalIgnoreCase)) selection.Match(catalog, Log);
                     Log("Focused next-run preset saved. Set FocusedAction to Use and restart to preview it.");
                 }
                 else if (use && !captures.ManualBroadDiscovery)
                     captures.UseFocusedPreset(FocusedPreset.Load(path), Log);
                 else
-                    throw new InvalidDataException("Check FocusedAction, FocusedModule, and BroadDiscovery.");
+                    throw new InvalidDataException("Check FocusedAction, FocusedModule, FocusedBatch, and BroadDiscovery.");
             }
             catch (Exception error) when (error is IOException || error is InvalidDataException || error is UnauthorizedAccessException ||
                 error is FormatException || error is ArgumentException || error is InvalidOperationException ||

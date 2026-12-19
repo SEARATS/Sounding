@@ -33,7 +33,7 @@ Use `manifest.json` and the same capture schema for periodic checkpoints and fin
 
 | Field | Checkpoint | Final export |
 |---|---|---|
-| `schema_version` | `"2.0"`, or `"2.1"` for focused captures | `"2.0"`, or `"2.1"` for focused captures |
+| `schema_version` | `"2.0"` baseline, `"2.1"` explicit focused, or `"2.2"` whole-mod batch | Same as checkpoint |
 | `kind` | `"checkpoint"` | `"final"` |
 | `checkpoint_sequence` | Assigned sequence number | JSON `null` |
 | `skipped_checkpoints` | Cumulative number skipped through the sealed cutoff | Total number skipped for the recording |
@@ -44,6 +44,8 @@ Use `manifest.json` and the same capture schema for periodic checkpoints and fin
 4. **Contents and layout.** See §97 for the four required checkpoint files and §98 for their layout and publication.
 
 For `preset: "focused"`, schema 2.1 adds `focused_selection`. It stores `mod_guid`, `module_mvid`, `catalog_revision`, `catalog_limited`, `requested_tokens`, `installed_tokens`, and `failed_tokens`. Tokens are decimal MethodDef values in JSON. The installed and failed arrays are disjoint subsets of the requested array. Their union is the attempted subset. A requested token outside that union was stale at Arm. Checkpoints and final exports use the same immutable arm-time selection. Schema 2.0 baseline recordings remain readable, and readers that only recognize the baseline preset may reject focused captures.
+
+Schema 2.2 uses the same preset name for a whole-mod batch. The selection keeps `mod_guid`, `catalog_revision`, and `catalog_limited` for the Arm catalog. A `whole_mod_batch` object adds the one-based `number`, `eligible_methods`, and `catalog_limited` at preset creation. The ordered `requested_methods`, `installed_methods`, and `failed_methods` arrays use `{module_mvid, token}` pairs in place of the single module and three token arrays. The disjoint attempted-subset and stale-key rules still apply. Frame totals describe the individual capture.
 
 ## 97 · Checkpoint contents
 

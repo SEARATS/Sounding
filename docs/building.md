@@ -737,6 +737,21 @@ With the game closed, use `[Recording]` in `BepInEx/config/dev.sewerlabs.soundin
 
 Set `FocusedAction = Off` to return to ordinary manual recording. External Start continues to select baseline measurements. [Selection rules](design/performance-analyzer-design.md#finding-a-suspect-within-the-256-probe-budget) · [Manifest contract](design/storage.md#96--shared-checkpoint-and-final-export-manifest)
 
+## Check whole-mod batches
+
+```powershell
+dotnet run --project tests/Sounding.Tests -c Release --no-build -- --whole-mod-batches
+```
+
+The fixture compares both halves of a 300-method catalog across 100 shuffles, including two effective modules, one failed install per batch, and independent checkpoint and final frame counts.
+
+1. Use the same binary, mod GUID, and discovery environment for every batch. With the player closed, set `FocusedAction = SaveBatch`, `FocusedModGuid` to the mod's GUID, and `FocusedBatch = 1`. Leave `BroadDiscovery = false` and keep External Control off for this check. Launch and check the batch number, eligible count, and ordered keys in the focused preview. Sounding writes the selected batch to the same preset file used by explicit focused selection.
+2. Exit, set `FocusedAction = Use`, and restart. Check that the saved keys still match. Arm manually, run the workload, Stop, and Export. Preserve the preset and final for comparison.
+3. Repeat for `FocusedBatch = 2` if the mod has more than 256 eligible methods. For the 300-method witness, compare the two ordered key lists against the eligible catalog, including all 256 and 44 keys and no overlap. Repeating SaveBatch on the same catalog must yield the same keys in the same order. A catalog marked limited gives a lower bound on eligibility.
+4. Strictly validate each final with the packaged CLI. Compare the requested effective keys against the installed and failed subsets in each manifest, and check that each capture reports its own frame total. Count observed and zero-call probes separately when collecting batch evidence for [#52](https://github.com/SEARATS/sp-sounding/issues/52).
+
+If any keys go stale, recreate the complete series from the same updated catalog before comparing runs. Reopen whole-mod batch recordings with Sounding 0.3.10.1 or newer. [Manifest contract](design/storage.md#96--shared-checkpoint-and-final-export-manifest)
+
 ## Check Keel startup and teardown
 
 **Local installation.** With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll` and `_info.ini` sit under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start. Check `BepInEx/Keel-log.txt` for the final cleanup message if BepInEx stops logging during shutdown.
