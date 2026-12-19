@@ -79,6 +79,7 @@
     <Compile Include="../../src/Sounding/CatalogOwnership.cs" Link="CatalogOwnership.cs" />
     <Compile Include="../../src/Sounding/CatalogScan.cs" Link="CatalogScan.cs" />
     <Compile Include="../../src/Sounding/Plugin.cs" Link="Plugin.cs" />
+    <Compile Include="../../src/Sounding/ControlsDependency.cs" Link="ControlsDependency.cs" />
     <Compile Include="../../src/Sounding/KeelUiProbe.cs" Link="KeelUiProbe.cs" />
     <Compile Include="../../src/Sounding/StartupSession.cs" Link="StartupSession.cs" />
     <Compile Include="../../src/Sounding/CaptureReducer.cs" Link="CaptureReducer.cs" />

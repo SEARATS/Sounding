@@ -30,7 +30,7 @@ internal static class StartupPerformanceFixture
     /// <summary>Measures discovery, readiness polling, focused input, and cutoff on quiet frames.</summary>
     private static void Exercise(string root)
     {
-        var plugin = new Plugin();
+        var plugin = new Plugin(_ => null);
         int scans = HarmonyLib.Harmony.Reads;
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         Action Message(string name) => typeof(Plugin).GetMethod(name, flags)!.CreateDelegate<Action>(plugin);

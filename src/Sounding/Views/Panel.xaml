@@ -6,32 +6,34 @@
   Responsibilities
     Keep the header and footer visible when long review content scrolls inside a fixed Pop-Out texture.
   Design considerations
-    Sea Power needs the named PART_ContentHost in the text box template for editable text.
+    Named layout slots are replaced by Controls widgets before the window attaches.
+    The edit template supplies the named PART_ContentHost required by Sea Power.
 -->
 <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="578" Background="#F7101E28" BorderBrush="#456174" BorderThickness="1,0,1,1" Padding="15,12,15,14">
+        Width="578" Background="#F726282B" BorderBrush="#424548" BorderThickness="1,0,1,1" Padding="15,12,15,14">
     <Border.Resources>
         <Style TargetType="Button">
-            <Setter Property="Foreground" Value="#ECF5FB"/>
-            <Setter Property="Background" Value="#284151"/>
+            <Setter Property="Foreground" Value="#E6E8EB"/>
+            <Setter Property="Background" Value="#393D40"/>
             <Setter Property="Height" Value="30"/>
             <Setter Property="MinWidth" Value="57"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Padding" Value="9,0"/>
-            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Face" CornerRadius="3" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Face" CornerRadius="2" BorderBrush="#515458" BorderThickness="1" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Content="{TemplateBinding Content}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="#426781"/>
+                                <Setter TargetName="Face" Property="Background" Value="#53575C"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="#187272"/>
+                                <Setter TargetName="Face" Property="Background" Value="#755944"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="#D5A876"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Face" Property="Opacity" Value="0.38"/>
@@ -42,17 +44,16 @@
             </Setter>
         </Style>
         <Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#DAE9F2"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="#D0D2D6"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style TargetType="TextBox">
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Height" Value="30"/>
-            <Setter Property="Padding" Value="6,3"/>
-            <Setter Property="Background" Value="#0A161E"/>
-            <Setter Property="Foreground" Value="#EAF3F8"/>
-            <Setter Property="BorderBrush" Value="#456174"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Background" Value="#232527"/>
+            <Setter Property="Foreground" Value="#E6E8EB"/>
+            <Setter Property="BorderBrush" Value="#424548"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -67,7 +68,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="InputBorder" Property="BorderBrush" Value="#72E2CD"/>
+                                <Setter TargetName="InputBorder" Property="BorderBrush" Value="#E3B584"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="InputBorder" Property="Opacity" Value="0.68"/>
@@ -87,99 +88,99 @@
         </Grid.RowDefinitions>
         <StackPanel>
         <Grid>
-            <TextBlock x:Name="Status" FontSize="20" Foreground="#72E2CD"/>
+            <TextBlock x:Name="Status" FontSize="20" Foreground="#E3B584"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="Indicator" MinWidth="123" Content="Show indicator"/>
-                <Button x:Name="Overlay" MinWidth="114" Content="Show overlay"/>
-                <Button x:Name="Panel" Content="Hide"/>
+                <ContentControl x:Name="Indicator" MinWidth="123" Content="Show indicator"/>
+                <ContentControl x:Name="Overlay" MinWidth="114" Content="Show overlay"/>
+                <ContentControl x:Name="Panel" Content="Hide"/>
             </StackPanel>
         </Grid>
         <Grid Margin="0,4,0,0">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <Grid x:Name="DestinationLock" Visibility="Collapsed" Width="20" Height="19" Margin="0,0,6,0" VerticalAlignment="Top">
-            <Path Data="M5,9 L5,6 C5,0 15,0 15,6 L15,9" Stroke="#FFD091" StrokeThickness="2"/>
-            <Path Data="M3,8 L17,8 L17,18 L3,18 Z" Fill="#FFD091"/>
+            <Path Data="M5,9 L5,6 C5,0 15,0 15,6 L15,9" Stroke="#EDC780" StrokeThickness="2"/>
+            <Path Data="M3,8 L17,8 L17,18 L3,18 Z" Fill="#EDC780"/>
           </Grid>
-          <TextBlock Grid.Column="1" x:Name="Identity" TextWrapping="Wrap" Foreground="#FFD091"/>
+          <TextBlock Grid.Column="1" x:Name="Identity" TextWrapping="Wrap" Foreground="#EDC780"/>
         </Grid>
         <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
-            <Button x:Name="Arm" Content="Arm" Background="#156360" MinWidth="72"/>
-            <Button x:Name="Retry" Content="Retry" Background="#156360" MinWidth="81" Visibility="Collapsed"/>
-            <Button x:Name="Mark" Content="Add bookmark" MinWidth="113"/>
-            <Button x:Name="Freeze" Content="Freeze" MinWidth="82"/>
-            <Button x:Name="Stop" Content="Stop now" MinWidth="90"/>
-            <Button x:Name="Cancel" Content="Cancel recording" MinWidth="130"/>
+            <ContentControl x:Name="Arm" Content="Arm" Background="#5F4939" MinWidth="72"/>
+            <ContentControl x:Name="Retry" Content="Retry" Background="#5F4939" MinWidth="81" Visibility="Collapsed"/>
+            <ContentControl x:Name="Mark" Content="Add bookmark" MinWidth="113"/>
+            <ContentControl x:Name="Freeze" Content="Freeze" MinWidth="82"/>
+            <ContentControl x:Name="Stop" Content="Stop now" MinWidth="90"/>
+            <ContentControl x:Name="Cancel" Content="Cancel recording" MinWidth="130"/>
         </StackPanel>
         <Grid Margin="0,0,0,7">
             <StackPanel Orientation="Horizontal">
-                <Button x:Name="CaptureTab" Content="Capture" MinWidth="110"/>
-                <Button x:Name="PhasesTab" Content="Phases" MinWidth="110"/>
-                <Button x:Name="NotesTab" Content="Notes" MinWidth="100" Visibility="Collapsed"/>
+                <ContentControl x:Name="CaptureTab" Content="Capture" MinWidth="110"/>
+                <ContentControl x:Name="PhasesTab" Content="Phases" MinWidth="110"/>
+                <ContentControl x:Name="NotesTab" Content="Notes" MinWidth="100" Visibility="Collapsed"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="AnnotationView" Content="Show annotated" MinWidth="165" Visibility="Collapsed"/>
-                <Button x:Name="Mode" Content="Freeze on hitch" MinWidth="137"/>
-                <Button x:Name="Detection" Content="Auto scenario on" MinWidth="146"/>
+                <ContentControl x:Name="AnnotationView" Content="Show annotated" MinWidth="165" Visibility="Collapsed"/>
+                <ContentControl x:Name="Mode" Content="Freeze on hitch" MinWidth="137"/>
+                <ContentControl x:Name="Detection" Content="Auto scenario on" MinWidth="146"/>
             </StackPanel>
         </Grid>
         <Grid x:Name="ScopeBar" Margin="0,0,0,7">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock x:Name="ReviewScope" Foreground="#84DBC9" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="ReviewScope" Foreground="#D5A876" TextTrimming="CharacterEllipsis"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button x:Name="Scope" Content="Inclusive" MinWidth="99"/>
-                <Button x:Name="WholeCapture" Content="Whole capture" MinWidth="125"/>
+                <ContentControl x:Name="Scope" Content="Inclusive" MinWidth="99"/>
+                <ContentControl x:Name="WholeCapture" Content="Whole capture" MinWidth="125"/>
             </StackPanel>
         </Grid>
         </StackPanel>
         <ScrollViewer Grid.Row="1" x:Name="Details" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,0,5,0">
             <StackPanel x:Name="NotesPage" Visibility="Collapsed">
-                <TextBlock x:Name="NotesStatus" TextWrapping="Wrap" Foreground="#72E2CD" Margin="0,0,0,6"/>
+                <TextBlock x:Name="NotesStatus" TextWrapping="Wrap" Foreground="#E3B584" Margin="0,0,0,6"/>
                 <StackPanel Orientation="Horizontal">
-                    <Button x:Name="NotePhase" Content="Phase" MinWidth="135"/>
-                    <Button x:Name="NoteBookmark" Content="Bookmark" MinWidth="153"/>
-                    <Button x:Name="AddRetrospective" Content="Add at frame" MinWidth="190"/>
+                    <ContentControl x:Name="NotePhase" Content="Phase" MinWidth="135"/>
+                    <ContentControl x:Name="NoteBookmark" Content="Bookmark" MinWidth="153"/>
+                    <ContentControl x:Name="AddRetrospective" Content="Add at frame" MinWidth="190"/>
                 </StackPanel>
                 <TextBlock x:Name="NoteOriginal" TextWrapping="Wrap" Margin="0,7,0,5" Foreground="#FAE1A7"/>
                 <StackPanel x:Name="EntryEditor">
                 <Grid Margin="0,4,0,2">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBlock Text="Label · 96 characters" Foreground="#A3C6D7" FontSize="13"/>
-                    <TextBox Grid.Row="1" x:Name="EditLabel" MaxLength="768"/>
-                    <Button Grid.Row="1" Grid.Column="1" x:Name="RestoreLabel" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
+                    <TextBlock Text="Label · 96 characters" Foreground="#B3BAC2" FontSize="13"/>
+                    <ContentControl Grid.Row="1" x:Name="EditLabel" Tag="768"/>
+                    <ContentControl Grid.Row="1" Grid.Column="1" x:Name="RestoreLabel" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
                 </Grid>
                 <Grid Margin="0,4,0,2">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBlock Text="Category · 32 characters" Foreground="#A3C6D7" FontSize="13"/>
-                    <TextBox Grid.Row="1" x:Name="EditCategory" MaxLength="256"/>
-                    <Button Grid.Row="1" Grid.Column="1" x:Name="RestoreCategory" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
+                    <TextBlock Text="Category · 32 characters" Foreground="#B3BAC2" FontSize="13"/>
+                    <ContentControl Grid.Row="1" x:Name="EditCategory" Tag="256"/>
+                    <ContentControl Grid.Row="1" Grid.Column="1" x:Name="RestoreCategory" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
                 </Grid>
                 <Grid Margin="0,4,0,2">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBlock Text="Opening or bookmark note · 256 characters" Foreground="#A3C6D7" FontSize="13"/>
-                    <TextBox Grid.Row="1" x:Name="EditNote" MaxLength="2048"/>
-                    <Button Grid.Row="1" Grid.Column="1" x:Name="RestoreNote" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
+                    <TextBlock Text="Opening or bookmark note · 256 characters" Foreground="#B3BAC2" FontSize="13"/>
+                    <ContentControl Grid.Row="1" x:Name="EditNote" Tag="2048"/>
+                    <ContentControl Grid.Row="1" Grid.Column="1" x:Name="RestoreNote" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
                 </Grid>
                 <Grid Margin="0,4,0,2" x:Name="ClosingEditor">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBlock Text="Closing note · 256 characters" Foreground="#A3C6D7" FontSize="13"/>
-                    <TextBox Grid.Row="1" x:Name="EditClosing" MaxLength="2048"/>
-                    <Button Grid.Row="1" Grid.Column="1" x:Name="RestoreClosing" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
+                    <TextBlock Text="Closing note · 256 characters" Foreground="#B3BAC2" FontSize="13"/>
+                    <ContentControl Grid.Row="1" x:Name="EditClosing" Tag="2048"/>
+                    <ContentControl Grid.Row="1" Grid.Column="1" x:Name="RestoreClosing" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
                 </Grid>
                 </StackPanel>
                 <Grid Margin="0,4,0,2">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBlock Text="Investigation note · 1,024 characters" Foreground="#A3C6D7" FontSize="13"/>
-                    <TextBox Grid.Row="1" x:Name="Investigation" MaxLength="8192"/>
-                    <Button Grid.Row="1" Grid.Column="1" x:Name="RestoreInvestigation" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
+                    <TextBlock Text="Investigation note · 1,024 characters" Foreground="#B3BAC2" FontSize="13"/>
+                    <ContentControl Grid.Row="1" x:Name="Investigation" Tag="8192"/>
+                    <ContentControl Grid.Row="1" Grid.Column="1" x:Name="RestoreInvestigation" Content="Restore" MinWidth="86" Margin="6,0,0,0"/>
                 </Grid>
                 <StackPanel Orientation="Horizontal" Margin="0,9,0,2">
-                    <Button x:Name="SaveNotes" Content="Save annotations" Background="#156360" MinWidth="175"/>
+                    <ContentControl x:Name="SaveNotes" Content="Save annotations" Background="#5F4939" MinWidth="175"/>
                     <TextBlock x:Name="NotesHint" FontSize="13" Margin="6,0,0,0" Width="335" TextWrapping="Wrap"/>
                 </StackPanel>
             </StackPanel>
@@ -191,21 +192,21 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="Session name" Foreground="#A5BFD0" Margin="0,0,0,3"/>
-                        <TextBox x:Name="SessionName" MaxLength="512"/>
+                        <TextBlock Text="Session name" Foreground="#B3BAC2" Margin="0,0,0,3"/>
+                        <ContentControl x:Name="SessionName" Tag="512"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Capture name" Foreground="#A5BFD0" Margin="0,0,0,3"/>
-                        <TextBox x:Name="CaptureName" MaxLength="512"/>
+                        <TextBlock Text="Capture name" Foreground="#B3BAC2" Margin="0,0,0,3"/>
+                        <ContentControl x:Name="CaptureName" Tag="512"/>
                     </StackPanel>
                 </Grid>
                 <DockPanel>
-                    <TextBlock Text="Scenario override" Foreground="#A5BFD0" Margin="0,0,10,0"/>
-                    <TextBox x:Name="Scenario" MaxLength="128"/>
+                    <TextBlock Text="Scenario override" Foreground="#B3BAC2" Margin="0,0,10,0"/>
+                    <ContentControl x:Name="Scenario" Tag="128"/>
                 </DockPanel>
-                <TextBlock x:Name="Detected" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" Foreground="#A5BFD0"/>
-                <TextBlock x:Name="Destination" Margin="0,4,0,7" TextTrimming="CharacterEllipsis" Foreground="#72E2CD"/>
-                <Border Background="#0A161E" Padding="12,6" CornerRadius="4">
+                <TextBlock x:Name="Detected" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" Foreground="#B3BAC2"/>
+                <TextBlock x:Name="Destination" Margin="0,4,0,7" TextTrimming="CharacterEllipsis" Foreground="#E3B584"/>
+                <Border Background="#232527" Padding="12,6" CornerRadius="2" BorderBrush="#424548" BorderThickness="1">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="94"/>
@@ -221,35 +222,35 @@
                             <RowDefinition Height="Auto" MinHeight="19"/>
                             <RowDefinition Height="Auto" MinHeight="19"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Game FPS" Foreground="#A5BFD0"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="Summary" TextAlignment="Right" TextWrapping="Wrap" Foreground="#84DBC9"/>
-                        <TextBlock Grid.Row="0" Grid.Column="3" Text="Peak (1 s)" Foreground="#A5BFD0"/>
-                        <TextBlock Grid.Row="0" Grid.Column="4" x:Name="Peak" TextAlignment="Right" TextWrapping="Wrap" Foreground="#84DBC9"/>
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Frames (1 s)" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Game FPS" Foreground="#B3BAC2"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="Summary" TextAlignment="Right" TextWrapping="Wrap" Foreground="#D5A876"/>
+                        <TextBlock Grid.Row="0" Grid.Column="3" Text="Peak (1 s)" Foreground="#B3BAC2"/>
+                        <TextBlock Grid.Row="0" Grid.Column="4" x:Name="Peak" TextAlignment="Right" TextWrapping="Wrap" Foreground="#D5A876"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Frames (1 s)" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="1" Grid.Column="1" x:Name="FrameCount" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="1" Grid.Column="3" Text="Segment" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="1" Grid.Column="3" Text="Segment" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="1" Grid.Column="4" x:Name="Segment" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Boundary" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Boundary" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="2" Grid.Column="1" x:Name="Boundary" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="2" Grid.Column="3" Text="Counters" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="2" Grid.Column="3" Text="Counters" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="2" Grid.Column="4" x:Name="Alignment" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Retained" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Retained" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="3" Grid.Column="1" x:Name="Retained" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="3" Grid.Column="3" Text="Overwritten" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="3" Grid.Column="3" Text="Overwritten" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="3" Grid.Column="4" x:Name="Overwritten" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Tail drops" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Tail drops" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="4" Grid.Column="1" x:Name="TailDrops" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="4" Grid.Column="3" Text="Budget" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="4" Grid.Column="3" Text="Budget" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="4" Grid.Column="4" x:Name="FrameBudget" TextAlignment="Right" TextWrapping="Wrap"/>
                     </Grid>
                 </Border>
                 <Grid Margin="0,8,0,4">
-                    <TextBlock Text="FRAME REVIEW" FontSize="13" Foreground="#8BB3C9"/>
+                    <TextBlock Text="FRAME REVIEW" FontSize="13" Foreground="#B3BAC2"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button x:Name="Previous" Content="Previous"/>
-                        <Button x:Name="Next" Content="Next"/>
-                        <Button x:Name="Worst" Content="Slowest"/>
-                        <Button x:Name="Latest" Content="Latest"/>
+                        <ContentControl x:Name="Previous" Content="Previous"/>
+                        <ContentControl x:Name="Next" Content="Next"/>
+                        <ContentControl x:Name="Worst" Content="Slowest"/>
+                        <ContentControl x:Name="Latest" Content="Latest"/>
                     </StackPanel>
                 </Grid>
                 <Border Padding="12,0">
@@ -272,41 +273,41 @@
                             <RowDefinition Height="Auto" MinHeight="19"/>
                             <RowDefinition Height="Auto" MinHeight="19"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Frame" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Frame" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="0" Grid.Column="1" x:Name="Frame" TextAlignment="Right" TextWrapping="Wrap" Foreground="#FAE1A7"/>
-                        <TextBlock Grid.Row="0" Grid.Column="3" Text="Segment" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="0" Grid.Column="3" Text="Segment" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="0" Grid.Column="4" x:Name="FrameSegment" TextAlignment="Right" TextWrapping="Wrap" Foreground="#FAE1A7"/>
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Frame time" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Frame time" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="1" Grid.Column="1" x:Name="Duration" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="1" Grid.Column="3" Text="Hitch" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="1" Grid.Column="3" Text="Hitch" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="1" Grid.Column="4" x:Name="Hitch" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="CPU main" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="CPU main" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="2" Grid.Column="1" x:Name="CpuMain" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="2" Grid.Column="3" Text="CPU render" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="2" Grid.Column="3" Text="CPU render" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="2" Grid.Column="4" x:Name="CpuRender" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Draw calls" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Draw calls" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="3" Grid.Column="1" x:Name="Draws" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="3" Grid.Column="3" Text="Batches" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="3" Grid.Column="3" Text="Batches" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="3" Grid.Column="4" x:Name="Batches" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Triangles" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Triangles" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="4" Grid.Column="1" x:Name="Triangles" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="4" Grid.Column="3" Text="Memory age" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="4" Grid.Column="3" Text="Memory age" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="4" Grid.Column="4" x:Name="MemoryAge" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Managed" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Managed" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="5" Grid.Column="1" x:Name="Managed" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="5" Grid.Column="3" Text="Total used" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="5" Grid.Column="3" Text="Total used" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="5" Grid.Column="4" x:Name="TotalUsed" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="6" Grid.Column="0" Text="Mission" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="Mission" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="6" Grid.Column="1" x:Name="Mission" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="6" Grid.Column="3" Text="Mission time" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="6" Grid.Column="3" Text="Mission time" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="6" Grid.Column="4" x:Name="MissionTime" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="7" Grid.Column="0" Text="Requested" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="7" Grid.Column="0" Text="Requested" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="7" Grid.Column="1" x:Name="Requested" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="7" Grid.Column="3" Text="Achieved" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="7" Grid.Column="3" Text="Achieved" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="7" Grid.Column="4" x:Name="Achieved" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="8" Grid.Column="0" Text="Last marker" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="8" Grid.Column="0" Text="Last marker" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="8" Grid.Column="1" x:Name="Marker" TextAlignment="Right" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="8" Grid.Column="3" Text="Marker age" Foreground="#A5BFD0"/>
+                        <TextBlock Grid.Row="8" Grid.Column="3" Text="Marker age" Foreground="#B3BAC2"/>
                         <TextBlock Grid.Row="8" Grid.Column="4" x:Name="MarkerAge" TextAlignment="Right" TextWrapping="Wrap"/>
                     </Grid>
                 </Border>
@@ -314,64 +315,64 @@
             </StackPanel>
             <StackPanel x:Name="PhasesPage" Visibility="Collapsed">
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                    <Button x:Name="ReviewPage" MinWidth="148" Content="Review phases"/>
-                    <Button x:Name="ShowActive" MinWidth="180" Content="Show active phase"/>
+                    <ContentControl x:Name="ReviewPage" MinWidth="148" Content="Review phases"/>
+                    <ContentControl x:Name="ShowActive" MinWidth="180" Content="Show active phase"/>
                 </StackPanel>
                 <StackPanel x:Name="ReviewBody" Visibility="Collapsed">
                     <Grid Margin="0,0,0,5">
-                        <TextBlock x:Name="PageNumber" Foreground="#A5BFD0" FontSize="13"/>
+                        <TextBlock x:Name="PageNumber" Foreground="#B3BAC2" FontSize="13"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="EarlierPhases" Content="Earlier" Height="25"/>
-                            <Button x:Name="LaterPhases" Content="Later" Height="25"/>
+                            <ContentControl x:Name="EarlierPhases" Content="Earlier" Height="25"/>
+                            <ContentControl x:Name="LaterPhases" Content="Later" Height="25"/>
                         </StackPanel>
                     </Grid>
                     <Grid x:Name="Tree1" Margin="0,0,0,3" Visibility="Collapsed">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button x:Name="Branch1" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
-                        <Button Grid.Column="1" x:Name="Row1" Height="27" Padding="4,0"/>
+                        <ContentControl x:Name="Branch1" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
+                        <ContentControl Grid.Column="1" x:Name="Row1" Height="27" Padding="4,0"/>
                     </Grid>
                     <Grid x:Name="Tree2" Margin="0,0,0,3" Visibility="Collapsed">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button x:Name="Branch2" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
-                        <Button Grid.Column="1" x:Name="Row2" Height="27" Padding="4,0"/>
+                        <ContentControl x:Name="Branch2" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
+                        <ContentControl Grid.Column="1" x:Name="Row2" Height="27" Padding="4,0"/>
                     </Grid>
                     <Grid x:Name="Tree3" Margin="0,0,0,3" Visibility="Collapsed">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button x:Name="Branch3" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
-                        <Button Grid.Column="1" x:Name="Row3" Height="27" Padding="4,0"/>
+                        <ContentControl x:Name="Branch3" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
+                        <ContentControl Grid.Column="1" x:Name="Row3" Height="27" Padding="4,0"/>
                     </Grid>
                     <Grid x:Name="Tree4" Margin="0,0,0,3" Visibility="Collapsed">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button x:Name="Branch4" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
-                        <Button Grid.Column="1" x:Name="Row4" Height="27" Padding="4,0"/>
+                        <ContentControl x:Name="Branch4" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
+                        <ContentControl Grid.Column="1" x:Name="Row4" Height="27" Padding="4,0"/>
                     </Grid>
                     <Grid x:Name="Tree5" Margin="0,0,0,3" Visibility="Collapsed">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button x:Name="Branch5" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
-                        <Button Grid.Column="1" x:Name="Row5" Height="27" Padding="4,0"/>
+                        <ContentControl x:Name="Branch5" MinWidth="30" Height="27" Padding="1,0" Content="+"/>
+                        <ContentControl Grid.Column="1" x:Name="Row5" Height="27" Padding="4,0"/>
                     </Grid>
-                    <TextBlock x:Name="PhaseDetail" Margin="0,4,0,6" TextWrapping="Wrap" Foreground="#84DBC9"/>
-                    <Border Background="#0A161E" Padding="10,6" CornerRadius="4">
+                    <TextBlock x:Name="PhaseDetail" Margin="0,4,0,6" TextWrapping="Wrap" Foreground="#D5A876"/>
+                    <Border Background="#232527" Padding="10,6" CornerRadius="2" BorderBrush="#424548" BorderThickness="1">
                         <TextBlock x:Name="Measurements" TextWrapping="Wrap" FontSize="14"/>
                     </Border>
                     <Grid Margin="0,7,0,4">
-                        <TextBlock Text="BOOKMARKS" FontSize="13" Foreground="#8BB3C9"/>
+                        <TextBlock Text="BOOKMARKS" FontSize="13" Foreground="#B3BAC2"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="EarlierBookmark" Content="Previous"/>
-                            <Button x:Name="LaterBookmark" Content="Next"/>
-                            <Button x:Name="JumpBookmark" Content="Go to frame" Background="#156360"/>
+                            <ContentControl x:Name="EarlierBookmark" Content="Previous"/>
+                            <ContentControl x:Name="LaterBookmark" Content="Next"/>
+                            <ContentControl x:Name="JumpBookmark" Content="Go to frame" Background="#5F4939"/>
                         </StackPanel>
                     </Grid>
                     <TextBlock x:Name="BookmarkDetail" TextWrapping="Wrap" Foreground="#FAE1A7"/>
                     <Border Height="1" Background="#304857" Margin="0,9,0,7"/>
-                    <TextBlock Text="MEMORY    /    MIN–MAX, COVERAGE, AND CHANGE" FontSize="13" Foreground="#8BB3C9"/>
+                    <TextBlock Text="MEMORY    /    MIN–MAX, COVERAGE, AND CHANGE" FontSize="13" Foreground="#B3BAC2"/>
                     <TextBlock x:Name="PhaseMemory" Margin="0,4,0,6" TextWrapping="Wrap" FontSize="14"/>
                 </StackPanel>
                 <StackPanel x:Name="MarkBody">
-                <Border Background="#0A161E" CornerRadius="4" Padding="12,10" Margin="0,3,0,10">
+                <Border Background="#232527" CornerRadius="2" BorderBrush="#424548" BorderThickness="1" Padding="12,10" Margin="0,3,0,10">
                     <StackPanel>
-                        <TextBlock x:Name="PhaseCapacity" Foreground="#A5BFD0" FontSize="13"/>
-                        <TextBlock x:Name="ActivePhase" FontSize="17" Margin="0,5,0,0" Foreground="#84DBC9" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="PhaseCapacity" Foreground="#B3BAC2" FontSize="13"/>
+                        <TextBlock x:Name="ActivePhase" FontSize="17" Margin="0,5,0,0" Foreground="#D5A876" TextTrimming="CharacterEllipsis"/>
                         <TextBlock x:Name="Hierarchy" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </Border>
@@ -382,26 +383,26 @@
                         <ColumnDefinition Width="175"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="Phase or bookmark label" Margin="0,0,0,4" Foreground="#A5BFD0"/>
-                        <TextBox x:Name="PhaseLabel" MaxLength="768"/>
+                        <TextBlock Text="Phase or bookmark label" Margin="0,0,0,4" Foreground="#B3BAC2"/>
+                        <ContentControl x:Name="PhaseLabel" Tag="768"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Category" Foreground="#A5BFD0" Margin="0,0,0,4"/>
-                        <TextBox x:Name="PhaseCategory" MaxLength="256"/>
+                        <TextBlock Text="Category" Foreground="#B3BAC2" Margin="0,0,0,4"/>
+                        <ContentControl x:Name="PhaseCategory" Tag="256"/>
                     </StackPanel>
                 </Grid>
-                <TextBlock Foreground="#A5BFD0" Text="Opening or bookmark note" Margin="0,0,0,4"/>
-                <TextBox x:Name="PhaseNote" MaxLength="2048"/>
+                <TextBlock Foreground="#B3BAC2" Text="Opening or bookmark note" Margin="0,0,0,4"/>
+                <ContentControl x:Name="PhaseNote" Tag="2048"/>
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,10">
-                    <Button x:Name="BeginPhase" Content="Begin phase" Background="#156360" MinWidth="145"/>
-                    <TextBlock x:Name="BeginHint" Margin="8,0,0,0" Foreground="#A5BFD0"/>
+                    <ContentControl x:Name="BeginPhase" Content="Begin phase" Background="#5F4939" MinWidth="145"/>
+                    <TextBlock x:Name="BeginHint" Margin="8,0,0,0" Foreground="#B3BAC2"/>
                 </StackPanel>
                 <Border Height="1" Background="#304857" Margin="0,0,0,9"/>
-                <TextBlock Foreground="#A5BFD0" Text="Closing note for the innermost phase" Margin="0,0,0,4"/>
-                <TextBox x:Name="ClosingNote" MaxLength="2048"/>
+                <TextBlock Foreground="#B3BAC2" Text="Closing note for the innermost phase" Margin="0,0,0,4"/>
+                <ContentControl x:Name="ClosingNote" Tag="2048"/>
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,5">
-                    <Button x:Name="EndPhase" Content="End phase" MinWidth="145"/>
-                    <TextBlock x:Name="EndHint" Margin="8,0,0,0" Foreground="#A5BFD0"/>
+                    <ContentControl x:Name="EndPhase" Content="End phase" MinWidth="145"/>
+                    <TextBlock x:Name="EndHint" Margin="8,0,0,0" Foreground="#B3BAC2"/>
                 </StackPanel>
                 </StackPanel>
             </StackPanel>
@@ -409,16 +410,16 @@
         </ScrollViewer>
         <StackPanel Grid.Row="2">
         <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
-            <Button x:Name="Export" Content="Export" Background="#156360" MinWidth="70"/>
-            <Button x:Name="Finish" Content="Finish" MinWidth="65"/>
-            <Button x:Name="Discard" Content="Discard" MinWidth="78"/>
-            <Button x:Name="Takeover" Content="Take Manual Control"/>
+            <ContentControl x:Name="Export" Content="Export" Background="#5F4939" MinWidth="70"/>
+            <ContentControl x:Name="Finish" Content="Finish" MinWidth="65"/>
+            <ContentControl x:Name="Discard" Content="Discard" MinWidth="78"/>
+            <ContentControl x:Name="Takeover" Content="Take Manual Control"/>
         </StackPanel>
-        <TextBlock x:Name="Message" TextWrapping="Wrap" Foreground="#A3C6D7" Margin="0,7,0,10"/>
+        <TextBlock x:Name="Message" TextWrapping="Wrap" Foreground="#B3BAC2" Margin="0,7,0,10"/>
         <StackPanel Orientation="Horizontal">
-            <Button x:Name="Budget" Content="Budget 60 FPS" MinWidth="134"/>
-            <Button x:Name="Place" Content="Move displays" MinWidth="140"/>
-            <Button x:Name="Reset" Content="Reset Sounding layout" MinWidth="185"/>
+            <ContentControl x:Name="Budget" Content="Budget 60 FPS" MinWidth="134"/>
+            <ContentControl x:Name="Place" Content="Move displays" MinWidth="140"/>
+            <ContentControl x:Name="Reset" Content="Reset Sounding layout" MinWidth="185"/>
         </StackPanel>
         </StackPanel>
     </Grid>
@@ -426,13 +427,13 @@
         <Border Width="448" VerticalAlignment="Center" Padding="20" CornerRadius="5"
                 Background="#142735" BorderBrush="#69879B" BorderThickness="1">
             <StackPanel>
-                <TextBlock x:Name="PromptTitle" FontSize="20" Foreground="#FFD091"/>
+                <TextBlock x:Name="PromptTitle" FontSize="20" Foreground="#EDC780"/>
                 <TextBlock x:Name="PromptDetail" TextWrapping="Wrap" Margin="0,12,0,18"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                    <Button x:Name="Dismiss" Content="No" Background="#156360" MinWidth="165"/>
-                    <Button x:Name="Confirm" Content="Yes" Background="#833D34" MinWidth="165" Focusable="False"/>
+                    <ContentControl x:Name="Dismiss" Content="No" Background="#5F4939" MinWidth="165"/>
+                    <ContentControl x:Name="Confirm" Content="Yes" Background="#753B32" MinWidth="165" Focusable="False"/>
                 </StackPanel>
-                <Button x:Name="DropChanges" Content="Discard Changes and Finish" Visibility="Collapsed" Margin="0,8,0,0" Background="#833D34" Focusable="False"/>
+                <ContentControl x:Name="DropChanges" Content="Discard Changes and Finish" Visibility="Collapsed" Margin="0,8,0,0" Background="#753B32" Focusable="False"/>
             </StackPanel>
         </Border>
     </Border>

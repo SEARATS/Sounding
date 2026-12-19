@@ -22,9 +22,21 @@ namespace Sounding
 {
     /// <summary>Hosts Sounding in the Windows player, including under Proton.</summary>
     /// <remarks>Unity drives the callbacks on its main thread. Keel must expose readable startup and report state.</remarks>
+    [BepInDependency(ControlsDependency.Id, "0.4.0")]
     [BepInPlugin("dev.sewerlabs.sounding", "Sounding", ProductVersion.Value)]
     public sealed class Plugin : BaseUnityPlugin
     {
+        private readonly Func<Type?, string?> checkControls;
+
+        /// <summary>Creates the Unity plugin with the production dependency check.</summary>
+        public Plugin() : this(keel => ControlsDependency.Check(keel, System.AppDomain.CurrentDomain.GetAssemblies())) { }
+
+        /// <summary>Supplies the startup check when the plugin is hosted by an offline fixture.</summary>
+        internal Plugin(Func<Type?, string?> checkControls)
+        {
+            this.checkControls = checkControls;
+        }
+
         private ConfigEntry<int>? armFunctionKey, panelFunctionKey;
         private CapturePanel? panel;
         private NativeWindows? windows;
@@ -98,6 +110,21 @@ namespace Sounding
             catch (Exception error)
             {
                 Incompatible("Keel API lookup failed: " + error.GetBaseException().Message);
+                return;
+            }
+
+            try
+            {
+                string? issue = checkControls(keel);
+                if (issue != null)
+                {
+                    ControlsUnavailable(issue);
+                    return;
+                }
+            }
+            catch (Exception error)
+            {
+                ControlsUnavailable(error.GetBaseException().Message);
                 return;
             }
 
@@ -238,6 +265,14 @@ namespace Sounding
         {
             Logger.LogWarning($"Sounding inactive. {reason}. Install or enable Keel {KeelUiProbe.Minimum} " +
                 "or newer with GetUiState(), StartupComplete, and ReportOpen, then restart Sea Power.");
+            ReleaseSession();
+        }
+
+        /// <summary>Leaves Sounding inactive when Keel cannot supply the bundled UI dependency.</summary>
+        private void ControlsUnavailable(string reason)
+        {
+            Logger.LogWarning($"Sounding inactive. {reason}. Restore the packaged Controls.dll v0.4.0, " +
+                "check competing Controls & Settings installations, and restart Sea Power.");
             ReleaseSession();
         }
 

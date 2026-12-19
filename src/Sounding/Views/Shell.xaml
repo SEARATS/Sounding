@@ -16,13 +16,13 @@
             <RowDefinition Height="26"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Grid Height="26" Background="#F2223B4B">
+        <Grid Height="26" Background="#F2323437">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Border Width="4" Background="#65D9C7" HorizontalAlignment="Left"/>
-            <TextBlock Margin="10,0,2,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13" Foreground="#CEE3EF" Text="{TemplateBinding Header}"/>
+            <Border Width="4" Background="#D5A876" HorizontalAlignment="Left"/>
+            <TextBlock Margin="10,0,2,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13" Foreground="#D0D2D6" Text="{TemplateBinding Header}"/>
             <Thumb x:Name="HeaderThumb" Background="Transparent">
                 <Thumb.Template>
                     <ControlTemplate TargetType="Thumb">

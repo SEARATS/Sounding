@@ -324,7 +324,7 @@ internal static class ControlFixture
     /// <summary>Checks fresh session GUIDs across unfocused re-enable and retirement through all three teardown callbacks.</summary>
     private static void PluginLifecycle(string root)
     {
-        var plugin = new Plugin();
+        var plugin = new Plugin(_ => null);
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
         Action Message(string key) => typeof(Plugin).GetMethod(key, flags)!.CreateDelegate<Action>(plugin);
         var previous = Sounding.AppDomain.CurrentDomain.KeelType;

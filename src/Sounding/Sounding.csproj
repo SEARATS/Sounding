@@ -7,7 +7,7 @@
     Check local references, embed the views, publish both native tools, and stage only the approved files.
 -->
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="../../Directory.Build.local.props" Condition="'$(GameDir)' == '' And Exists('../../Directory.Build.local.props')" />
+  <Import Project="../../Directory.Build.local.props" Condition="Exists('../../Directory.Build.local.props')" />
 
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
@@ -23,6 +23,7 @@
     <Reference Include="UnityEngine" HintPath="$(GameDir)/Sea Power_Data/Managed/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(GameDir)/Sea Power_Data/Managed/UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="Noesis.NoesisGUI" HintPath="$(GameDir)/Sea Power_Data/Managed/Noesis.NoesisGUI.dll" Private="false" />
+    <Reference Include="Controls" HintPath="$(ControlsDll)" Private="false" />
     <Reference Include="Microsoft.Bcl.AsyncInterfaces" HintPath="$(GameDir)/Sea Power_Data/Managed/Microsoft.Bcl.AsyncInterfaces.dll" Private="false" />
     <Reference Include="System.Text.Json" HintPath="$(GameDir)/Sea Power_Data/Managed/System.Text.Json.dll" Private="false" />
     <Reference Include="Unity.InputSystem" HintPath="$(GameDir)/Sea Power_Data/Managed/Unity.InputSystem.dll" Private="false" />
@@ -30,6 +31,13 @@
     <Reference Include="Seapower-Scripts" HintPath="$(GameDir)/Sea Power_Data/Managed/Seapower-Scripts.dll"
                Private="false" ExternallyResolved="true" />
   </ItemGroup>
+
+  <Target Name="CheckControlsReference" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(ControlsDll)' == '' Or !Exists('$(ControlsDll)')"
+           Text="Set ControlsDll to the released sp-controls v0.4.0 Controls.dll. See docs/building.md." />
+    <VerifyFileHash File="$(ControlsDll)" Algorithm="SHA256"
+                    Hash="3d24a34a08ab0688f711721a533708c248095b29f065def8d4800e93283bf15f" />
+  </Target>
 
   <Target Name="CheckGameReferences" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="'$(GameDir)' == ''"
@@ -47,6 +55,7 @@
     <ItemGroup>
       <_Runtime Include="win-x64;linux-x64" />
       <_Payload Include="$(TargetPath)" PackagePath="Sounding.dll" />
+      <_Payload Include="$(ControlsDll)" PackagePath="Controls.dll" />
       <_Payload Include="$(MSBuildThisFileDirectory)mod/_info.ini" PackagePath="_info.ini" />
       <_Payload Include="$(MSBuildThisFileDirectory)../../LICENSE" PackagePath="LICENSE.txt" />
       <_Payload Include="$(_ToolsDir)win-x64/publish/sounding-cli.exe" PackagePath="CLI/Windows/sounding-cli.exe" />
@@ -59,6 +68,8 @@
     <Exec Command="dotnet publish &quot;$(_CliProject)&quot; -c &quot;$(Configuration)&quot; -r %(_Runtime.Identity) --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=true -p:EnableCompressionInSingleFile=true -p:PublishReadyToRun=true -p:ILLinkTreatWarningsAsErrors=true -p:DebugType=None -p:DebugSymbols=false -p:Version=$(Version) --artifacts-path &quot;$(_ToolsDir)%(_Runtime.Identity)&quot; -o &quot;$(_ToolsDir)%(_Runtime.Identity)/publish&quot;"
           EnvironmentVariables="RestoreSources=$([MSBuild]::Escape('$(RestoreSources)'))" />
     <Copy SourceFiles="@(_Payload)" DestinationFiles="@(_Payload->'$(_WorkshopDir)%(PackagePath)')" />
+    <VerifyFileHash File="$(_WorkshopDir)Controls.dll" Algorithm="SHA256"
+                    Hash="3d24a34a08ab0688f711721a533708c248095b29f065def8d4800e93283bf15f" />
     <Message Importance="high" Text="Workshop package staged in dist/Sounding." />
   </Target>
 </Project>

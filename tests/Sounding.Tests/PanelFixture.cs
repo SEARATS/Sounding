@@ -99,7 +99,7 @@ internal static class PanelFixture
             Check((string?)labels["Identity"].Attribute("TextWrapping") == "Wrap",
                 "The panel needs a wrapping identity and allocation warning.");
             var dialog = document.Descendants().Single(e => (string?)e.Attribute(name) == "ConfirmationDialog");
-            var choices = dialog.Descendants().Where(e => e.Name.LocalName == "Button").ToArray();
+            var choices = dialog.Descendants().Where(e => e.Name.LocalName == "ContentControl").ToArray();
             Check((string?)dialog.Attribute("Visibility") == "Collapsed" &&
                 (string?)choices[0].Attribute(name) == "Dismiss" && (string?)choices[1].Attribute(name) == "Confirm" &&
                 (string?)choices[1].Attribute("Focusable") == "False" && (string?)labels["PromptDetail"].Attribute("TextWrapping") == "Wrap",
@@ -108,7 +108,7 @@ internal static class PanelFixture
                 CheckColumn(key, "1");
             foreach (string key in new[] { "Peak", "FrameSegment", "CpuRender", "Batches", "TotalUsed", "MarkerAge" })
                 CheckColumn(key, "4");
-            var buttons = document.Descendants().Where(e => e.Name.LocalName == "Button")
+            var buttons = document.Descendants().Where(e => e.Name.LocalName == "ContentControl" && e.Attribute("Tag") == null)
                 .Select(b => b.Attribute(name)!.Value);
             Check(buttons.Order().SequenceEqual(Enum.GetNames<ViewCommand>().Skip(1).Take((int)ViewCommand.Discard).Order()), "Panel commands changed.");
         }
@@ -178,7 +178,7 @@ internal static class PanelFixture
 
         void CheckBindings(string begin, string end, Key key, ViewCommand expected)
         {
-            var plugin = new Plugin();
+            var plugin = new Plugin(_ => null);
             plugin.Config.Bind("Controls", "BeginPhaseKey", begin, "");
             plugin.Config.Bind("Controls", "EndPhaseKey", end, "");
             MethodInfo Method(string name) => typeof(Plugin).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -210,7 +210,7 @@ internal static class PanelFixture
     /// <summary>Checks focused input and report ownership against the plugin callbacks.</summary>
     private static void CheckInput()
     {
-        var plugin = new Plugin();
+        var plugin = new Plugin(_ => null);
         Action Message(string name) => typeof(Plugin)
             .GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.CreateDelegate<Action>(plugin);
         var tick = Message("LateUpdate");

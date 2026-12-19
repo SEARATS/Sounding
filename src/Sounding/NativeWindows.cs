@@ -10,12 +10,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using BepInEx.Configuration;
 using Noesis;
 using SeapowerUI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Window = SeapowerUI.Window;
+using global::UI;
 
 namespace Sounding
 {
@@ -346,7 +348,7 @@ namespace Sounding
             this.kind = kind;
             this.queue = queue;
             string name = "Sounding" + kind;
-            root = (FrameworkElement)Parse(kind.ToString());
+            root = Parse<FrameworkElement>(kind.ToString());
             position = new TranslateTransform();
             Window = new Window();
             Item = Window;
@@ -356,8 +358,8 @@ namespace Sounding
             Window.Content = root;
             Window.CanResize = false;
             Window.Closable = false;
-            Window.ButtonsTemplate = (DataTemplate)Parse("TitleButtons");
-            Window.Template = (ControlTemplate)Parse("Shell");
+            Window.ButtonsTemplate = Parse<DataTemplate>("TitleButtons");
+            Window.Template = Parse<ControlTemplate>("Shell");
             Window.HorizontalAlignment = HorizontalAlignment.Left;
             Window.VerticalAlignment = VerticalAlignment.Top;
             Window.RenderTransform = position;
@@ -368,20 +370,56 @@ namespace Sounding
             Window.Dragged += DragStarted;
             if (kind == CaptureView.Panel)
             {
+                NativeUi.WithSpacing(root, 8, 3);
                 fields = new TextBox[FieldNames.Length];
                 edits = new string[FieldNames.Length];
                 for (int i = 0; i < fields.Length; i++)
                 {
-                    fields[i] = Element<TextBox>(FieldNames[i]);
+                    var slot = Element<ContentControl>(FieldNames[i]);
+                    var editor = NativeUi.Entry("");
+                    editor.MaxLength = int.Parse((string)slot.Tag, CultureInfo.InvariantCulture);
+                    fields[i] = Mount(slot, editor);
                     fields[i].TextChanged += Edited;
                 }
                 for (int i = 1; i < buttons.Length; i++)
                 {
-                    var button = Element<Button>(((ViewCommand)i).ToString());
-                    buttons[i] = button;
-                    button.Click += Click;
+                    var command = (ViewCommand)i;
+                    var slot = Element<ContentControl>(command.ToString());
+                    var button = NativeUi.Button(slot.Content as string ?? "", () => Click(command));
+                    buttons[i] = Mount(slot, button);
+                    // Stop the routed event at the control. The factory callback owns dispatch.
+                    button.Click += HandleClick;
+                    CopyLocal(slot, button, Control.BackgroundProperty);
                 }
             }
+        }
+
+        /// <summary>Replaces a layout slot with its factory control before the surface is attached.</summary>
+        private T Mount<T>(ContentControl slot, T control) where T : Control
+        {
+            var layout = (Noesis.Panel)slot.Parent;
+            CopyLocal(slot, control, Grid.RowProperty);
+            CopyLocal(slot, control, Grid.ColumnProperty);
+            CopyLocal(slot, control, FrameworkElement.HeightProperty);
+            CopyLocal(slot, control, FrameworkElement.MinWidthProperty);
+            CopyLocal(slot, control, FrameworkElement.MarginProperty);
+            CopyLocal(slot, control, Control.PaddingProperty);
+            CopyLocal(slot, control, UIElement.VisibilityProperty);
+            CopyLocal(slot, control, UIElement.FocusableProperty);
+            int index = layout.Children.IndexOf(slot);
+            string name = slot.Name;
+            layout.Children.RemoveAt(index);
+            control.Name = name;
+            layout.Children.Insert(index, control);
+            named[name] = control;
+            return control;
+        }
+
+        /// <summary>Applies an explicit layout override while preserving the factory's defaults.</summary>
+        private static void CopyLocal(DependencyObject slot, DependencyObject control, DependencyProperty property)
+        {
+            object value = slot.ReadLocalValue(property);
+            if (value != DependencyProperty.UnsetValue) control.SetValue(property, value);
         }
 
         /// <summary>Registers a reusable data template for this view type and preserves the game data context.</summary>
@@ -399,7 +437,7 @@ namespace Sounding
             // captures an instance of Sounding, a window, or the current recording.
             if (!bounds.Resources.Contains(type))
             {
-                var template = (DataTemplate)Parse("HostItem");
+                var template = Parse<DataTemplate>("HostItem");
                 template.DataType = type;
                 bounds.Resources.Add(type, template);
             }
@@ -444,12 +482,12 @@ namespace Sounding
         }
 
         /// <summary>Loads a named embedded XAML resource and rejects missing or unparseable views.</summary>
-        private static object Parse(string name)
+        private static T Parse<T>(string name) where T : class
         {
             using var resource = typeof(Surface).Assembly.GetManifestResourceStream("Sounding." + name + ".xaml")
                 ?? throw new InvalidDataException("Missing view " + name);
             using var reader = new StreamReader(resource);
-            return Noesis.GUI.ParseXaml(reader.ReadToEnd()) ?? throw new InvalidDataException("Cannot load " + name);
+            return NativeUi.FromXaml<T>(reader.ReadToEnd());
         }
 
         /// <summary>Resolves and caches one required named element for this visual tree.</summary>
@@ -528,8 +566,20 @@ namespace Sounding
         {
             var button = buttons[(int)command]!;
             button.IsEnabled = enabled;
-            ToolTipService.SetShowOnDisabled(button, true);
-            ToolTipService.SetToolTip(button, enabled ? null : reason);
+            Tooltip(button, enabled ? null : reason, true);
+        }
+
+        /// <summary>Uses the Controls tooltip and reuses it when a refresh leaves the message unchanged.</summary>
+        internal static void Tooltip(Button button, string? text, bool showOnDisabled = false)
+        {
+            if (text == null)
+            {
+                if (button.ToolTip != null) button.ToolTip = null;
+                return;
+            }
+            if (button.ToolTip is ToolTip { Content: TextBlock label } && label.Text == text) return;
+            NativeUi.WithTooltip(button, text);
+            ToolTipService.SetShowOnDisabled(button, showOnDisabled);
         }
         /// <summary>Updates the button text without replacing its command binding.</summary>
         internal void Caption(ViewCommand command, string text) => buttons[(int)command]!.Content = text;
@@ -568,19 +618,15 @@ namespace Sounding
         }
 
         /// <summary>Routes a button click using the painted prompt or recording identity.</summary>
-        private void Click(object sender, RoutedEventArgs args)
+        private void Click(ViewCommand command)
         {
-            args.Handled = true;
             if (Detached || !visible) return;
-            for (int i = 1; i < buttons.Length; i++)
-            {
-                if (buttons[i] != sender as Button) continue;
-                var command = (ViewCommand)i;
-                queue?.Invoke(command, command == ViewCommand.Confirm || command == ViewCommand.Dismiss ||
-                    command == ViewCommand.DropChanges ? ConfirmationId : Target);
-                return;
-            }
+            queue?.Invoke(command, command == ViewCommand.Confirm || command == ViewCommand.Dismiss ||
+                command == ViewCommand.DropChanges ? ConfirmationId : Target);
         }
+
+        /// <summary>Keeps content events separate from the native window's title actions.</summary>
+        private static void HandleClick(object sender, RoutedEventArgs args) => args.Handled = true;
 
         /// <summary>Resolves the initial host position before optional placement providers take control.</summary>
         internal void InitializePosition(FrameworkElement bounds)
@@ -705,7 +751,7 @@ namespace Sounding
             if (fields != null)
                 foreach (var field in fields) field.TextChanged -= Edited;
             foreach (var button in buttons)
-                if (button != null) button.Click -= Click;
+                if (button != null) button.Click -= HandleClick;
         }
     }
 }
