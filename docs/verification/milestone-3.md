@@ -257,3 +257,26 @@ Each guest’s native packaged CLI ran `sounding-cli validate --path CAPTURE.zip
 The changed-image Proton run froze on a hitch before the witness requested Stop. Export from the Sounding panel then published the same frozen `TailElapsed` capture. Both guests logged the known BepInEx Unity log-writer error. The retail scenario covers startup, real detours, and final export in the main menu. Checkpoint membership and a deliberately failed installation were verified offline. Game pacing and sustained workload overhead were unmeasured.
 
 Steam Cloud was disabled for all six launches and exits. Original settings, 333 profile files, 17 custom content files, and 315 Steam entries matched on each guest after restoration. Windows retained its original off setting. Ubuntu returned to its original on setting and reported current sync. Both guests shut down normally after transfer verification and scratch cleanup. [Commands and exact results](https://github.com/SEARATS/sp-sounding/pull/198#verification)
+
+## 3.3c · Reproducible whole-mod batches
+
+[#48](https://github.com/SEARATS/sp-sounding/issues/48) · [PR #199](https://github.com/SEARATS/sp-sounding/pull/199) · **0.3.10.1** · [Merge 5592807](https://github.com/SEARATS/sp-sounding/commit/5592807f762c7b7adf23b3e10f51af27427c5283)
+
+Base `a1efaacd32c35e37fc2e1c8f274480fb417dfcb1`. The package was built at the reviewed head `72fb9c8b8e706d1115623d78f8f086538d7b6f4a`. The merge preserved tree `6593423882a1d69d32fd0d57452c645f66f01d35`. The `Sounding.dll` SHA-256 was `0db1d30abce440947803a1653a4e2563c714d074426ec0a61364826d3c459a83`. The first Windows recorder pass encountered a preset replacement error. The unchanged build passed all 73 recorder checks on retry and both selection fixtures independently. [Commands, package hashes, and exact results](https://github.com/SEARATS/sp-sounding/pull/199#verification)
+
+The [offline fixture](../building.md#check-whole-mod-batches) verified stable order and disjoint membership across 100 catalog shuffles. It covered all 300 eligible definitions across two effective modules, including reused tokens, in batches of 256 and 44. The fixture induced one failure per batch. Checkpoints and reopened finals retained the exact requested, installed, and failed identities, with 255 and 43 successful installs and independent totals of 3 and 7 frames. Each batch retired its hooks before re-arm.
+
+The same package ran on Windows 11 Pro 10.0.26300 and Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64. Both used the Windows x64 Sea Power 0.9.3-261116 player, BepInEx 5.4.23.2, HarmonyX 2.9.0.0, and Keel 0.9.0. Fresh processes previewed matching presets, armed through the ordinary manual path in the main menu, and published schema 2.2 finals. Both packaged CLIs accepted their two finals with `validate --strict --json`.
+
+| Configuration | Batch | Requested / installed / failed / observed | Frames | Final ZIP SHA-256 |
+|---|---:|---|---:|---|
+| Windows | 1 | 256 / 256 / 0 / 256 | 96 | `25eb42b6633cc5883fd6a9fd7be0b8d73896bdd5081699cffb2fd9c2928a2ad1` |
+| Windows | 2 | 44 / 44 / 0 / 44 | 144 | `873b69bfd18a028d775645aefec6abbba0f7058d8ccbe37fdb443eee69acbe25` |
+| Ubuntu/Proton | 1 | 256 / 256 / 0 / 256 | 96 | `afea5547d48f813b0cb1bd1538164cf14f298945a1111ac9b7da88804efd5ca2` |
+| Ubuntu/Proton | 2 | 44 / 44 / 0 / 44 | 144 | `82cf46a8140c6fb1f2689b77f327eee1ed09e82c937931a384333ff946309872` |
+
+For [#52](https://github.com/SEARATS/sp-sounding/issues/52), each platform recorded 24,832 and 6,379 admitted entries in the two batches. The retained `artifacts/task-48/windows-coverage.csv` and `artifacts/task-48/linux-coverage.csv` give all 300 ordered keys, install outcomes, call counts, and per-batch frame totals. Both files have SHA-256 `aa4497571afcc24353220ce4a987e9ef925955622c313b99d15ac5d9d7bde111`. Use them with #44's capacity and truncation evidence for the separate §166 stress run. The retail evidence covers real detours during short main-menu captures. Deliberate failures and checkpoint membership were exercised offline. Sustained overhead, game pacing, and maximum-instrumentation I/O remain unmeasured here. [Membership, presets, and coverage](https://github.com/SEARATS/sp-sounding/pull/199#coverage-for-52)
+
+### Phase 3.3 acceptance
+
+The combined evidence meets [#45](https://github.com/SEARATS/sp-sounding/issues/45) at the supported 256-probe cap. Broad discovery repeats stable one-per-mod rounds and reports distinct exclusion, failure, and zero-call outcomes. Focused presets preserve exact identity through restart and report stale keys after a binary change. Whole-mod batches cover the eligible fixture methods once, with each capture recording its own actual subset and frame total. [#116](https://github.com/SEARATS/sp-sounding/issues/116) inherits the [phase-entry Keel controls finding](../design/later-milestones.md#phase-33-entry-finding).
