@@ -490,7 +490,7 @@ Distribute the complete Sounding mod through one Steam Workshop item and a match
 | `CLI/Windows/sounding-cli.exe` | Windows x64 CLI. |
 | `CLI/Linux/sounding-cli` | Native Linux x64 CLI, including control of Sea Power under Proton. |
 
-**Planned UI dependency.** The table describes the current five-file package. [Section 161](later-milestones.md#161--keel-as-the-only-required-mod-dependency) allows a pinned `Controls.dll` alongside `Sounding.dll` once qualified. Keep the existing package checks until the build, inventory, notices, and installation guidance change together. Neither CLI should load the UI library.
+**Preview UI dependency.** Keep these five files. Following [the #202 decision](later-milestones.md#using-sp-controls-in-sounding), the package excludes `Controls.dll`. The plugin continues to use direct Noesis, and both CLI executables run independently.
 
 Users can run the appropriate executable in place or copy just that file from either complete package to another location. Keep the CLI independent of game assemblies, a separate .NET installation, and adjacent package files. Live commands still require a reachable Sounding installation. Manual Control requires no CLI invocation. A copied executable is updated by copying the replacement from a newer complete package.
 
