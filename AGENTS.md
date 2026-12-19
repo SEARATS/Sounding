@@ -30,7 +30,7 @@ At the start of each task, compare merged implementation PRs with the entries in
 
 ## Build and test
 
-Use the .NET 10 SDK selected by `global.json`. Set `GameDir` using `-p:GameDir=...` or an ignored `Directory.Build.local.props` at the repository root. The [build guide](docs/building.md) gives the build, package, and fixture commands. `PackageWorkshop` stages the package under `dist/Sounding/`. Check the [five-file package and version rules](docs/building.md#planned-packaging-and-versions), including both self-contained CLI executables. Keep the reusable library and XML documentation in the build output.
+Use the .NET 10 SDK selected by `global.json`. Set `GameDir` and `ControlsDll` using MSBuild properties or an ignored `Directory.Build.local.props` at the repository root. The [build guide](docs/building.md) gives the build, package, and fixture commands. `PackageWorkshop` stages the package under `dist/Sounding/`. Check the [six-file package and version rules](docs/building.md#planned-packaging-and-versions), including both self-contained CLI executables. Keep the reusable library and XML documentation in the build output.
 
 - **Offline fixtures.** Keep capture accounting and file formats testable in plain .NET. Exercise state transitions, frame accounting, and export/reopen without launching Sea Power.
 - **Keel lifecycle checks.** Keep the [baseline procedure](docs/building.md#check-keel-startup-and-teardown) for M1 reproduction. [#90](https://github.com/SEARATS/sp-sounding/issues/90) replaces the legacy manual fallback with a Keel 0.9.0 minimum for all in-game use. Verify required APIs, report input, unsupported configurations, and teardown.

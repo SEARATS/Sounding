@@ -160,7 +160,7 @@ namespace Sounding
             s.Element<Grid>("ScopeBar").Visibility = scope.Phase == 0 ? Visibility.Collapsed : Visibility.Visible;
             s.Label("ReviewScope", ReviewText.Name(scope));
             s.Caption(ViewCommand.Scope, scope.Exclusive ? "Exclusive" : "Inclusive");
-            ToolTipService.SetToolTip(s.Element<Button>("Scope"), scope.Exclusive ?
+            Surface.Tooltip(s.Element<Button>("Scope"), scope.Exclusive ?
                 "Select to include child phases." : "Select to exclude child phases.");
             const string unavailable = "No retained frames in this scope.";
             s.Enable(ViewCommand.Previous, scope.CanPrevious, selected.HasValue ? "First retained frame in scope." : unavailable);
@@ -245,7 +245,7 @@ namespace Sounding
             s.Element<StackPanel>("ReviewBody").Visibility = model.Reviewing ? Visibility.Visible : Visibility.Collapsed;
             s.Caption(ViewCommand.ReviewPage, model.Reviewing ? "Phase controls" : "Review phases");
             s.Caption(ViewCommand.ShowActive, model.ShowActive ? "Hide active phase" : "Show active phase");
-            ToolTipService.SetToolTip(s.Element<Button>("ShowActive"), "Include the innermost active phase on the timing overlay.");
+            Surface.Tooltip(s.Element<Button>("ShowActive"), "Include the innermost active phase on the timing overlay.");
             var phases = (session.History ?? session.Frozen?.History)?.Phases;
             int used = phases?.Count ?? 0, depth = phases?.Depth ?? 0;
             bool manual = session.IsSampling && !session.External;

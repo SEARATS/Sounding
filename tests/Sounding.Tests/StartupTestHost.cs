@@ -166,6 +166,13 @@ namespace SeapowerUI.ViewModels
 namespace BepInEx
 {
     [AttributeUsage(AttributeTargets.Class)]
+    internal sealed class BepInDependency : Attribute
+    {
+        /// <summary>Accepts a hard plugin dependency without participating in assembly loading.</summary>
+        public BepInDependency(string guid, string minimumVersion) { }
+    }
+
+    [AttributeUsage(AttributeTargets.Class)]
     internal sealed class BepInPlugin : Attribute
     {
         /// <summary>Accepts plugin metadata without registering a loader component.</summary>

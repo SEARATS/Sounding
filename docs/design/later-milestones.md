@@ -57,7 +57,7 @@ The [#202](https://github.com/SEARATS/sp-sounding/issues/202) qualification test
 
 In an isolated **0.3.11.2** trial, Keel loaded the bundled Controls & Settings 0.4.0 before Sounding on Windows and Ubuntu/Proton. One `NativeUi.Button` hid the panel, the overlay stayed visible, and reopening restored the Phases tab. The trial covered only this interaction on the default UI. The [accepted baseline](../verification/milestone-3.md#331a--keel-controls-assessment) remains **0.3.11.1**.
 
-**Approved for #117.** Use sp-controls v0.4.0 for Sounding’s UI. The decision uses the [shared dependency comparison](../verification/milestone-3.md#when-another-mod-loads-controls-first) and accepts the measured extra startup work once per game launch for players who would otherwise run without Controls. The current five-file build still uses direct Noesis. Preview qualification remains open.
+**Approved for #117.** Use sp-controls v0.4.0 for Sounding’s UI. The decision uses the [shared dependency comparison](../verification/milestone-3.md#when-another-mod-loads-controls-first) and accepts the measured extra startup work once per game launch for players who would otherwise run without Controls. The 0.3.12.2 five-file build used direct Noesis. Preview qualification remains open.
 
 **Introducing Controls.** [Matched startup measurements](../verification/recording-checks.md#measuring-the-preview-ui) exceeded 2× in all four comparisons. Each timing is the median of three starts in milliseconds. Totals include Keel preparation and startup for both plugins where applicable, plus Sounding’s active initialization through discovery and input readiness.
 

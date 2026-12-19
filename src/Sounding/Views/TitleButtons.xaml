@@ -13,12 +13,12 @@
             <Button.Template>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Face" Background="Transparent">
-                        <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="#E1ECF3" StrokeThickness="1.6"
+                        <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="#D0D2D6" StrokeThickness="1.6"
                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Face" Property="Background" Value="#A63C45"/>
+                            <Setter TargetName="Face" Property="Background" Value="#753B32"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

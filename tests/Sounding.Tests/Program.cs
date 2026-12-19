@@ -401,7 +401,7 @@ try
     GpuClockFixture.Run();
 
     // Compare relative paths so a misplaced or extra file fails even if the
-    // expected five names are present elsewhere under the staging directory.
+    // expected six names are present elsewhere under the staging directory.
     string package = args[0];
     string[] files = Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
         .Select(path => Path.GetRelativePath(package, path).Replace(Path.DirectorySeparatorChar, '/'))
@@ -409,7 +409,7 @@ try
         .ToArray();
     const string linuxTool = "CLI/Linux/sounding-cli";
     const string windowsTool = "CLI/Windows/sounding-cli.exe";
-    Require(files.SequenceEqual(new[] { linuxTool, windowsTool, "LICENSE.txt", "Sounding.dll", "_info.ini" }),
+    Require(files.SequenceEqual(new[] { linuxTool, windowsTool, "Controls.dll", "LICENSE.txt", "Sounding.dll", "_info.ini" }),
         $"Unexpected Workshop payload: {string.Join(", ", files)}.");
 
     // Inspect both native hosts without executing a foreign binary or loading game references.
@@ -431,7 +431,8 @@ try
     Require(ContainsEntry(descriptor, "[Keel]", "Requires=3835527459, dev.sewerlabs.seapowerkeel, Keel") &&
         descriptor.Count(line => line.TrimStart().StartsWith("Requires=", StringComparison.OrdinalIgnoreCase)) == 1,
         "Missing the Keel Workshop requirement.");
-    Require(new FileInfo(Path.Combine(package, "LICENSE.txt")).Length > 0, "The packaged license is empty.");
+    Require(File.ReadAllText(Path.Combine(package, "LICENSE.txt")).Contains("Controls & Settings v0.4.0"),
+        "The packaged license is missing the bundled Controls notice.");
     Console.WriteLine("PASS Workshop payload, mod metadata, and license");
 
     // Read the metadata directly so this check needs neither Unity nor BepInEx.
@@ -468,6 +469,13 @@ try
         entry.ReadSerializedString() == "Sounding" && entry.ReadSerializedString() == expected.ToString(),
         "Sounding's BepInEx identity or version differs from the expected metadata.");
     Console.WriteLine($"PASS one BepInEx entry for Sounding {expected.ToString()}");
+
+    CustomAttribute[] dependencies = Attributes(entries[0].Type.GetCustomAttributes(), "BepInEx", "BepInDependency");
+    Require(dependencies.Length == 1, "Expected one hard in-game plugin dependency.");
+    BlobReader dependency = AttributeArguments(dependencies[0]);
+    Require(dependency.ReadSerializedString() == Sounding.ControlsDependency.Id && dependency.ReadSerializedString() == "0.4.0",
+        "The Controls loader dependency differs from the packaged version.");
+    ControlsDependencyFixture.Run(Path.Combine(package, "Controls.dll"));
 
     dll.Position = 0;
     Console.WriteLine($"Sounding.dll SHA-256 {Convert.ToHexStringLower(SHA256.HashData(dll))}");

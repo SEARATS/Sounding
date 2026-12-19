@@ -11,30 +11,34 @@ Open **Manage → Browse local files** for Sea Power in Steam. Use that director
 | `Sea Power_Data/Managed/` | `Seapower-Scripts.dll`, `Microsoft.Bcl.AsyncInterfaces.dll`, `System.Text.Json.dll`, `Noesis.NoesisGUI.dll`, `UnityEngine.dll`, `UnityEngine.CoreModule.dll`, and `Unity.InputSystem.dll` |
 | `BepInEx/core/` | `BepInEx.dll` and `0Harmony.dll` |
 
-Pass `GameDir` on the command line, or create the ignored `Directory.Build.local.props` at the repository root to set it for Rider and the CLI. Use an absolute path for the chosen library.
+Download `Controls.dll` from the [sp-controls v0.4.0 release](https://github.com/SEARATS/sp-controls/releases/tag/v0.4.0). Keep it in a local build directory outside tracked source. The build requires SHA-256 `3d24a34a08ab0688f711721a533708c248095b29f065def8d4800e93283bf15f` and verifies it again after staging the package.
+
+Pass `GameDir` and `ControlsDll` on the command line, or create the ignored `Directory.Build.local.props` at the repository root to set both for Rider and the CLI. Use absolute paths.
 
 ```xml
 <Project>
   <PropertyGroup>
     <GameDir>D:/SteamLibrary/steamapps/common/Sea Power</GameDir>
+    <ControlsDll>D:/BuildReferences/sp-controls-v0.4.0/Controls.dll</ControlsDll>
   </PropertyGroup>
 </Project>
 ```
 
 ## Build, stage, and test
 
-Run from the repository root. Replace the example Steam path with your installation. With the local props file in place, omit the `-p:GameDir` arguments.
+Run from the repository root. Replace the example paths with your installation and release DLL. With the local props file in place, omit both property arguments.
 
 ```powershell
 $gameDir = 'C:/Program Files (x86)/Steam/steamapps/common/Sea Power'
-dotnet build Sounding.slnx -c Release "-p:GameDir=$gameDir"
-dotnet build src/Sounding/Sounding.csproj -c Release -t:PackageWorkshop "-p:GameDir=$gameDir"
+$controlsDll = 'D:/BuildReferences/sp-controls-v0.4.0/Controls.dll'
+dotnet build Sounding.slnx -c Release "-p:GameDir=$gameDir" "-p:ControlsDll=$controlsDll"
+dotnet build src/Sounding/Sounding.csproj -c Release -t:PackageWorkshop "-p:GameDir=$gameDir" "-p:ControlsDll=$controlsDll"
 dotnet run --project tests/Sounding.Tests -c Release --no-build -- dist/Sounding
 ```
 
-**Current development package.** `PackageWorkshop` builds the shared plugin and publishes the CLI for `win-x64` and `linux-x64` from one project. The first restore needs the .NET 10 runtime packs for both platforms, the single-file and trimming tools, and the host’s ReadyToRun compiler. The target copies only the [five package files](#planned-packaging-and-versions) into `dist/Sounding/`. It stops if it finds another file in the staging directory. Move any unexpected files out before retrying. Sea Power, Unity, BepInEx, and HarmonyX provide the compile references in place. The Steam **Add/Remove Required Items** setting for Keel is a release step. [Task 4.4b](https://github.com/SEARATS/sp-sounding/issues/68) · [Keel’s Workshop packaging guide](https://github.com/SEARATS/sp-rats-keel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
+**Current development package.** `PackageWorkshop` builds the shared plugin and publishes the CLI for `win-x64` and `linux-x64` from one project. The first restore needs the .NET 10 runtime packs for both platforms, the single-file and trimming tools, and the host’s ReadyToRun compiler. The target copies only the [six package files](#planned-packaging-and-versions) into `dist/Sounding/`. It stops if it finds another file in the staging directory. Move any unexpected files out before retrying. Sea Power, Unity, BepInEx, and HarmonyX provide the compile references in place. The Steam **Add/Remove Required Items** setting for Keel is a release step. [Task 4.4b](https://github.com/SEARATS/sp-sounding/issues/68) · [Keel’s Workshop packaging guide](https://github.com/SEARATS/sp-rats-keel/blob/a4524ba26a5993dd32c9a814ad5e65463a03afd6/docs/for-mod-authors.md)
 
-**Planned for [#117](https://github.com/SEARATS/sp-sounding/issues/117).** Update the build reference, staging target, and exact package inventory together for [the approved sp-controls DLL](design/later-milestones.md#using-sp-controls-in-sounding). Verify the release hash in both locations, the [six-file package](design/client-tasks.md#152--combined-sounding-distribution), and each CLI alone. Until then the target still enforces the current five files.
+**Bundled UI dependency.** The package includes the approved `Controls.dll` beside `Sounding.dll`. Keel must start Controls before Sounding. If a separate mod already supplies Controls, check that Keel selected one v0.4.0 release image. A missing, failed, ambiguous, or unexpected image leaves Sounding inactive. Check Keel’s report and the startup log. The two CLIs build and run independently of the game and the bundled DLL. [Dependency decision](design/later-milestones.md#using-sp-controls-in-sounding)
 
 Each CLI bundles its runtime, trims unused code, precompiles managed assemblies with ReadyToRun, and compresses the bundle. Keep [client requests](../src/Sounding.Client/ClientJson.cs) and [CLI reports](../src/Sounding.Cli/ReportJson.cs) in the generated JSON contracts. Register new result types carried in `object` fields. For schema 1.x, the original data contract reader preserves its closed set of types. The [contract check](../tests/Sounding.Client.Tests/LegacyContractFixture.cs) walks the graph, and the [executable check](../tests/Sounding.Cli.Tests/PublishedReaderFixture.cs) opens historical recordings. Run these checks against the actual package on both platforms after changing publication settings.
 
@@ -46,7 +50,7 @@ To verify an existing staged folder on a machine with only the SDK, build and ru
 dotnet run --project tests/Sounding.Tests -c Release -- '<path-to-staged-Sounding-folder>'
 ```
 
-On Windows, expect 49 `PASS` lines followed by the SHA-256 of `Sounding.dll`. The [offline runner](../tests/Sounding.Tests/Program.cs) checks startup, External Control, recording and recovery, phase review, annotations, UI behavior, and the Workshop payload. Record the source revision and DLL hash in the build report. [Task 1.1a](https://github.com/SEARATS/sp-sounding/issues/4)
+On Windows, expect the fixture checks to pass and the runner to print the SHA-256 of `Sounding.dll`. The [offline runner](../tests/Sounding.Tests/Program.cs) checks startup, External Control, recording and recovery, phase review, annotations, UI behavior, and the Workshop payload. Record the source revision and DLL hash in the build report. [Task 1.1a](https://github.com/SEARATS/sp-sounding/issues/4)
 
 When comparing packages, use the same checkout line endings for both builds. The plugin embeds XAML as bytes. A change from LF to CRLF in a view can change the DLL hash even if the rendered text is identical.
 
@@ -302,7 +306,7 @@ For [#113](https://github.com/SEARATS/sp-sounding/issues/113), stage [the comple
 
 | Relative path | Check |
 |---|---|
-| `Sounding.dll`, `_info.ini`, and `LICENSE.txt` | Verify plugin identity, metadata, version, license, and discovery with both tools present. |
+| `Sounding.dll`, `Controls.dll`, `_info.ini`, and `LICENSE.txt` | Verify plugin identity, metadata, versions, the released Controls digest, the notice, and discovery with both tools present. |
 | `CLI/Windows/sounding-cli.exe` | Run on Windows x64 in place and as the only file copied to a clean directory. |
 | `CLI/Linux/sounding-cli` | Check executable permissions and run natively on Linux x64 in both locations, including against the Proton installation. |
 
@@ -758,7 +762,7 @@ If any keys go stale, recreate the complete series from the same updated catalog
 
 ## Check Keel startup and teardown
 
-**Local installation.** With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll` and `_info.ini` sit under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start. Check `BepInEx/Keel-log.txt` for the final cleanup message if BepInEx stops logging during shutdown.
+**Local installation.** With Sea Power closed, copy `dist/Sounding/` into `<GameDir>/Sea Power_Data/StreamingAssets/`, so `Sounding.dll`, `Controls.dll`, and `_info.ini` sit together under `StreamingAssets/Sounding/`. Enable Keel and Sounding in Mod Manager, then restart through Steam. Read the current `BepInEx/LogOutput.log` after each start. Check `BepInEx/Keel-log.txt` for the final cleanup message if BepInEx stops logging during shutdown.
 
 1. **Keel with `GetUiState`.** Look for `Sounding controls initialized`, followed by `Sounding startup discovery complete` after Keel finishes starting its plugins. Open the Keel report with **Ctrl+Shift+K**, then press **Ctrl+Shift+F8**. Sounding should log that it ignored the shortcut. Close the report, then press **Ctrl+Shift+F8** to arm. Press it again to check that sampling continues. Open the panel, choose **Cancel recording**, and confirm.
 2. **Cleanup.** Arm again and exit the game. Expect one `Sounding startup controls released` entry. For a live unload check, switch Sounding off in Mod Manager while armed and choose **Accept → Reload**. Expect one release entry and a Keel turn-off entry with zero patches removed. Press the shortcut again and verify that Sounding emits no new arm entry.

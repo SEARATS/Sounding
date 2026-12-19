@@ -49,3 +49,10 @@ The Work is provided "as is", without warranty of any kind. The author is not li
 damage or other liability arising from its use.
 
 Permission requests and questions: https://hub.sewerlabs.dev or a GitHub issue.
+
+BUNDLED COMPONENT NOTICE
+
+Controls.dll is the unchanged Controls & Settings v0.4.0 release from SEARATS/sp-controls.
+Sounding includes the compiled DLL with permission from its project owner.
+https://github.com/SEARATS/sp-controls/releases/tag/v0.4.0
+https://github.com/SEARATS/sp-sounding/pull/205

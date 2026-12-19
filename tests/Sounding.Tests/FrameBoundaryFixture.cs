@@ -155,7 +155,7 @@ internal static class FrameBoundaryFixture
     {
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
         Sounding.AppDomain.CurrentDomain.KeelType = typeof(FrameBoundaryFixture);
-        var plugin = new Plugin();
+        var plugin = new Plugin(_ => null);
         Action Bind(string name) => typeof(Plugin).GetMethod(name, flags)!.CreateDelegate<Action>(plugin);
         Bind("OnEnable")();
         var update = Bind("LateUpdate");

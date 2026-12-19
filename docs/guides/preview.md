@@ -6,7 +6,7 @@
 
 Check the four-part build number, file hashes, game version, and supported setup on your invitation’s build sheet. Keep your prior mod folder, configuration, and recordings backed up outside the game. Include `BepInEx/Sounding/`, any custom capture folder, and older `BepInEx/PerformanceAnalyzer/Captures/` recordings.
 
-With the game closed, install the supplied complete `Sounding` folder under `Sea Power_Data/StreamingAssets/` in the active Steam library. Avoid duplicate copies. Use the listed Keel version (at least 0.9.0). Enable Sounding, restart, and check Keel’s report. On Linux, the game runs through Proton. Use the native Linux executable for optional automation. Start with the in-game controls.
+With the game closed, install the supplied complete `Sounding` folder under `Sea Power_Data/StreamingAssets/` in the active Steam library. Keep the files on the build sheet together, including the supplied Controls.dll when listed. Use the listed Keel version (at least 0.9.0), the only separately required mod. Enable Sounding, restart, and check Keel’s report. On Linux, the game runs through Proton. Use the native Linux executable for optional automation. Start with the in-game controls.
 
 ## Find a slowdown
 
