@@ -10,7 +10,7 @@ Sounding helps Sea Power mod authors and testers investigate a slow mission. The
 | Build from source | The [build guide](docs/building.md) covers the SDK, installed references, and offline package checks. Runtime changes also have [performance regression checks](docs/building.md#test-for-performance-regressions). |
 | Build plan | The [implementation plan](docs/implementation-plan.md) lists the build phases, task prerequisites, and evidence required for each milestone. |
 | Contributing | Everyone making a build follows the [contributor guide](AGENTS.md) to check the task list, keep the documentation in sync with the code, and validate the result. |
-| Target | One optional Sea Power plugin. [Keel](https://github.com/SEARATS/sp-rats-keel) is the only required mod. The current development build requires [Keel 0.9.0 or newer](docs/building.md#check-keel-startup-and-teardown) for every in-game feature. Alternative Game Interface and Sea Power Pop-Out remain optional. |
+| Target | One optional Sea Power mod. [Keel](https://github.com/SEARATS/sp-rats-keel) is the only separate mod requirement under the [planned UI design](docs/design/later-milestones.md#161--keel-as-the-only-required-mod-dependency). The current development build requires [Keel 0.9.0 or newer](docs/building.md#check-keel-startup-and-teardown) for every in-game feature. Alternative Game Interface and Sea Power Pop-Out remain optional. |
 | Questions | [R.A.T.S. Discord](https://discord.gg/CzuHd4f8Yf) |
 | License | [R.A.T.S. Source License 1.0](LICENSE) |
 

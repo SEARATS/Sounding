@@ -490,6 +490,8 @@ Distribute the complete Sounding mod through one Steam Workshop item and a match
 | `CLI/Windows/sounding-cli.exe` | Windows x64 CLI. |
 | `CLI/Linux/sounding-cli` | Native Linux x64 CLI, including control of Sea Power under Proton. |
 
+**Planned UI dependency.** The table describes the current five-file package. [Section 161](later-milestones.md#161--keel-as-the-only-required-mod-dependency) allows a pinned `Controls.dll` alongside `Sounding.dll` once qualified. Keep the existing package checks until the build, inventory, notices, and installation guidance change together. Neither CLI should load the UI library.
+
 Users can run the appropriate executable in place or copy just that file from either complete package to another location. Keep the CLI independent of game assemblies, a separate .NET installation, and adjacent package files. Live commands still require a reachable Sounding installation. Manual Control requires no CLI invocation. A copied executable is updated by copying the replacement from a newer complete package.
 
 For 2.2.2j, stage the combined package and verify both executables in place and after copying each one out alone. Record the package size, check Linux execution permissions, and verify Keel discovery and startup behavior with the bundled tools present. Retain the shared version and artifact evidence under §§118–119. Milestone 4 retains release qualification and publication, including verification of the actual distribution paths. Preserve the Milestone 3 Sea Power CLI investigation under §10.

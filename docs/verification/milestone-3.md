@@ -280,3 +280,21 @@ For [#52](https://github.com/SEARATS/sp-sounding/issues/52), each platform recor
 ### Phase 3.3 acceptance
 
 The combined evidence meets [#45](https://github.com/SEARATS/sp-sounding/issues/45) at the supported 256-probe cap. Broad discovery repeats stable one-per-mod rounds and reports distinct exclusion, failure, and zero-call outcomes. Focused presets preserve exact identity through restart and report stale keys after a binary change. Whole-mod batches cover the eligible fixture methods once, with each capture recording its own actual subset and frame total. [#116](https://github.com/SEARATS/sp-sounding/issues/116) inherits the [phase-entry Keel controls finding](../design/later-milestones.md#phase-33-entry-finding).
+
+## 3.3.1a · Keel controls assessment
+
+[#116](https://github.com/SEARATS/sp-sounding/issues/116) · [PR #201](https://github.com/SEARATS/sp-sounding/pull/201) · **0.3.11.1** · [Merge 95c825d](https://github.com/SEARATS/sp-sounding/commit/95c825d17ce4da7b164947c16dfb3ca850e6acd9)
+
+The tested revision was `f7116070e410fbf0ff22d8c8ea2cfa0bb3a846bf`. Only documentation changed through head `9c1820174d8699c93fccb9d8960c68f2f38685a2`. Keel 0.9.0 exposed startup and report state but no public widgets. [The original decision](../design/later-milestones.md#331a-decision--keep-noesis) retained the existing Noesis UI. These results cover the five-file package without Controls.
+
+All 73 Windows recorder checks passed. Client and CLI checks passed on Windows and Ubuntu under WSL. The [controlled comparison](../building.md#check-the-capture-view-model) recorded 39 updates and zero warmed bytes in all 12 pairs with tiered compilation off. Both builds intermittently counted 6,192 bytes with default settings.
+
+Windows 11 Pro 10.0.26300 and Ubuntu 26.04.1 LTS with GE-Proton11-16-x86_64 ran the same package on Sea Power 0.9.3-261116 x64 with Keel 0.9.0, BepInEx 5.4.23.2, and HarmonyX 2.9.0.0. With neither optional UI mod and External Control off, Ctrl+Shift+F9 opened Capture at the main menu. Hiding the panel left the overlay visible, and reopening restored Phases. Both runs logged the existing Unity log-writer error and exited normally. This check did not measure game pacing or window transfer.
+
+| Package file | SHA-256 |
+|---|---|
+| Sounding.dll | `5230fb9d987378bcb48a5b9536b62ccb9c3ed69aafe9163a032e06bb601f9a0a` |
+| _info.ini | `79b4e7d07205cf148664196bcbb836e91b01ec42178aae253706060f4cdaec15` |
+| LICENSE.txt | `09838f8811f1d573daaf71a9ca579061a0371b876922a32b920e921bd6690012` |
+| CLI/Linux/sounding-cli | `fb47d13c2fe0fddf759a97910c661499f91e96dfa6b8b7868bc2e00b7143418f` |
+| CLI/Windows/sounding-cli.exe | `37312b8d6ce98d15d7e4a284a742f2423713e317a271b9a2b34e3c5eeb1d22dc` |
