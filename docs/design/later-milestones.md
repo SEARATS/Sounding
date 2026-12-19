@@ -14,9 +14,19 @@
 
 ## 161 · Keel as the only required mod dependency
 
-1. **Dependencies and compatibility.** Keel is Sounding’s only required mod and Workshop dependency. Retain the §02 minimum of Keel 0.9.0 and its explicit process for changing that minimum. Sounding must work with Sea Power and a functioning Keel installation without additional mods. Compatibility with Alternative Game Interface and Pop-Out is required for v1. Players may install either, both, or neither. Verify all four configurations under the [retail UI acceptance criteria](performance-analyzer-design.md#comparison-and-acceptance), regardless of which styling approach Sounding uses.
-2. **UI library.** At the start of phase 3.3, check whether Keel has integrated [sp-controls](https://github.com/SEARATS/sp-controls) and exposes usable controls through its public API without another required mod. Only then investigate and prototype that integration. Adopt it if the prototype succeeds without major compatibility, usability, or performance problems. A merge does not automatically change Sounding’s minimum Keel version.
-3. **Fallback.** If Keel does not provide suitable controls at that point, retain Sounding’s existing Noesis UI and adjust its styling to resemble Sea Power’s own UI before v1.0.0. This also applies if the library remains standalone, is available only through Rigging, or is merely planned for Keel. Do not embed a separate copy, require Controls & Settings, or delay the release for upstream integration.
+1. **Player requirements.** Keel **0.9.0 or newer** remains the only mod players must install alongside Sounding. Keep Keel as the sole Workshop dependency and follow the compatibility policy in [§02](recording.md#02--keel-plugin-identity-and-terminology). Neither Rigging nor a separate Controls & Settings item is required.
+2. **UI construction.** Use the public [sp-controls](https://github.com/SEARATS/sp-controls) API by default for standard widgets, layouts, and styling in Sounding’s single Noesis UI. If the bundle fails the [preview checks](#preview-decision-for-bundled-controls), retain the existing direct Noesis UI. Otherwise, use Noesis or Sea Power directly for specialized visualizations, game integration, compatibility gaps, or a measured performance need. Explain the reason for an exception in the relevant change.
+3. **Delivery.** Start with the unmodified `Controls.dll` from [sp-controls v0.4.0](https://github.com/SEARATS/sp-controls/releases/tag/v0.4.0). Build against that file and include the same file alongside `Sounding.dll`. The [0.4.0 plugin](https://github.com/SEARATS/sp-controls/blob/424b68f38239a36d68f9bc6a4fba60dd99281a2a/src/Controls/Plugin.cs) also discovers settings providers and can patch other mods. Keep Sounding’s settings independent. Retain the existing Noesis implementation if the bundle cannot be qualified. Ship one UI. No upstream changes are prerequisites for this integration.
+
+### Designing for shared controls
+
+Use the [public helpers](https://github.com/SEARATS/sp-controls/blob/424b68f38239a36d68f9bc6a4fba60dd99281a2a/src/UI/catalogue.md) directly in views. Factor out repeated combinations, such as a labeled field with validation. Keep assembly selection, version checks, and startup handling out of individual views. Avoid wrapping every widget or implementing a second provider.
+
+Look for existing support first. For example, [`SyncSelection`](https://github.com/SEARATS/sp-controls/blob/424b68f38239a36d68f9bc6a4fba60dd99281a2a/src/UI/LiveCollections.cs#L7-L19) can preserve selection by key as rows change. Sounding decides which frame to select after a hitch.
+
+When a gap affects other mods, consider a small, backward-compatible contribution to the project that owns the behavior. Include a second mod’s use case, a minimal example, and a regression test. One candidate is letting mods use widgets without triggering settings discovery, while preserving registration for mods that use settings. Keep a working local solution until a compatible release is available. Coordinate upstream only with authorization.
+
+Plan for v1 to ship before Keel or [Rigging](https://github.com/struckl/SeaPowerRigging) supplies the controls. The host, timing, and API remain open. Revisit delivery when a released version exposes compatible public controls. Before removing the bundled DLL, verify which assembly loads on a clean install, after an upgrade with a stale copy, and alongside a separately installed copy. Requiring Rigging or raising the Keel minimum needs a separate compatibility decision.
 
 ## 162 · Phase 3.3.1 — Align Sounding with Sea Power’s native UI
 
@@ -24,27 +34,53 @@ Add phase **3.3.1** to Milestone 3 between phases 3.3 and 3.4. At the start of 3
 
 ### Phase 3.3 entry finding
 
-At [#46](https://github.com/SEARATS/sp-sounding/issues/46) pickup, Keel's latest release was [v0.9.0](https://github.com/SEARATS/sp-rats-keel/releases/tag/v0.9.0). Its [public API](https://github.com/SEARATS/sp-rats-keel/blob/v0.9.0/src/SeaPowerKeel/Keel.cs) and the [current main API](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/Keel.cs) exposed startup and report controls, with no UI building controls. The [loader project](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/SeaPowerKeel.csproj) had no sp-controls reference. [Controls & Settings](https://github.com/SEARATS/sp-controls/blob/775224e457b2a1c149c9f9e3e460f552739f3e60/src/Controls/README.md) documents its own installed assembly and Workshop dependency. Carry the existing Noesis styling path into [#116](https://github.com/SEARATS/sp-sounding/issues/116) under §161.
+At [#46](https://github.com/SEARATS/sp-sounding/issues/46) pickup, Keel's latest release was [v0.9.0](https://github.com/SEARATS/sp-rats-keel/releases/tag/v0.9.0). Its [public API](https://github.com/SEARATS/sp-rats-keel/blob/v0.9.0/src/SeaPowerKeel/Keel.cs) and the [current main API](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/Keel.cs) exposed startup and report controls, with no UI building controls. The [loader project](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/SeaPowerKeel.csproj) had no sp-controls reference. [Controls & Settings](https://github.com/SEARATS/sp-controls/blob/775224e457b2a1c149c9f9e3e460f552739f3e60/src/Controls/README.md) documents its own installed assembly and Workshop dependency. This finding led [#116](https://github.com/SEARATS/sp-sounding/issues/116) to retain the existing Noesis styling under the original Keel-only rule.
 
 | Task | Approved responsibility |
 |---|---|
-| 3.3.1a · Assess Keel integration | Review the phase 3.3 finding. If Keel provides suitable controls through its public API, prototype their use in Sounding. Record the findings and select the approach under §§02 and 161. If the controls are unavailable or the prototype exposes major blockers, proceed with styling the existing Noesis UI. |
+| 3.3.1a · Assess Keel integration | Record the phase 3.3 finding, the original selection, and the revised approach under §161. Distinguish a successful prototype from qualification of the bundled plugin. |
+| 3.3.1a.1 · Integrate and qualify sp-controls | In [#202](https://github.com/SEARATS/sp-sounding/issues/202), test the pinned DLL with one representative control. Record the integration and performance decisions before migrating existing views. |
 | 3.3.1b · Apply the selected styling | Apply the chosen approach across existing Sounding views. Align typography, colors, borders, spacing, visual hierarchy, buttons, tabs, tables, inputs, and tooltips with Sea Power. Preserve specialized graphs, performance visualizations, and existing behavior. |
 | 3.3.1c · Verify the integrated UI | Verify appearance, readability, usability, compatibility, and performance on Windows and Ubuntu/Proton. Cover placement, focus, input, click-through, window transfer where applicable, recovery, and the shared display refresh budget. Record versions, findings, and limitations for the final 4.3b qualification. |
 
 ### 3.3.1a decision · Keep Noesis
 
-For [#116](https://github.com/SEARATS/sp-sounding/issues/116), use Sounding’s [existing Noesis windows](../../src/Sounding/NativeWindows.cs) as the single production UI. Keep Keel **0.9.0** as the minimum and the only required mod. No public control library met §161’s condition for a prototype.
+[PR #201](https://github.com/SEARATS/sp-sounding/pull/201) retained Sounding’s [existing Noesis windows](../../src/Sounding/NativeWindows.cs). The original rule permitted a prototype only if Keel exposed suitable public controls. The [revised approach](#using-sp-controls-in-sounding) changes how Sounding can obtain the widgets.
 
 On 18 December 2026, the latest Keel release was [v0.9.0](https://github.com/SEARATS/sp-rats-keel/tree/132e2876a92e04e6bf3cd6d475ceec0e36fb78cb). The loader C# sources matched [main](https://github.com/SEARATS/sp-rats-keel/tree/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel). [GetUiState](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/Keel.cs#L50-L55) supplies [plain state](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/KeelUiState.cs) for startup and report input gating. The loader’s own [Noesis options and rows](https://github.com/SEARATS/sp-rats-keel/blob/d2f2f38d91fcca4dd993afaea452c66347dfe1ac/src/SeaPowerKeel/UI/KeelOptions.cs) are internal.
 
-The [Controls project](https://github.com/SEARATS/sp-controls/blob/775224e457b2a1c149c9f9e3e460f552739f3e60/src/Controls/Controls.csproj) builds the widgets separately. Loading it through Keel would still require players to install another item.
+The [Controls project](https://github.com/SEARATS/sp-controls/blob/775224e457b2a1c149c9f9e3e460f552739f3e60/src/Controls/Controls.csproj) builds the widgets separately. Its [documented installation](https://github.com/SEARATS/sp-controls/blob/424b68f38239a36d68f9bc6a4fba60dd99281a2a/src/Controls/README.md) uses a separate Workshop item.
 
-For [#117](https://github.com/SEARATS/sp-sounding/issues/117), style the existing views in place. Keep the specialized graphs, keyboard and mouse controls, and model state across presenter changes. Retain the [shared refresh schedule](../../src/Sounding/CaptureViews.cs) so adding a visible view does not add another refresh loop. Compare matched workloads before claiming a cost difference. [#118](https://github.com/SEARATS/sp-sounding/issues/118) owns the four configurations on each platform, including host transfer and recovery.
+### Using sp-controls in Sounding
+
+Use the public API available in v0.4.0 for the first integration. Handle gaps locally under [§161](#161--keel-as-the-only-required-mod-dependency). Evaluate future releases separately. The expected SHA-256 of the published `Controls.dll` is `3d24a34a08ab0688f711721a533708c248095b29f065def8d4800e93283bf15f`.
+
+In an isolated **0.3.11.2** trial, Keel loaded the bundled Controls & Settings 0.4.0 before Sounding on Windows and Ubuntu/Proton. One `NativeUi.Button` hid the panel, the overlay stayed visible, and reopening restored the Phases tab. The trial covered only this interaction on the default UI. The [accepted baseline](../verification/milestone-3.md#331a--keel-controls-assessment) remains **0.3.11.1**.
+
+Before shipping the DLL, confirm redistribution terms, check the supported game build, and update [§152](client-tasks.md#152--combined-sounding-distribution), staging, package tests, and installation instructions together. Verify that one compatible copy runs, a failed or incompatible dependency leaves Sounding inactive with a diagnostic, and other mods’ settings still work. Check profiler attribution and measure startup separately from steady-state UI cost.
+
+For [#117](https://github.com/SEARATS/sp-sounding/issues/117), apply [§161](#161--keel-as-the-only-required-mod-dependency) to the existing views. Keep the specialized graphs, keyboard and mouse controls, and model state across presenter changes. Retain the [shared refresh schedule](../../src/Sounding/CaptureViews.cs) so adding a visible view does not add another refresh loop. Compare matched workloads before claiming a cost difference. [#118](https://github.com/SEARATS/sp-sounding/issues/118) owns the four configurations on each platform, including host transfer and recovery.
+
+### Preview decision for bundled controls
+
+Keep the invitation-only Milestone 3 preview on the [existing schedule](../preview-schedule.md#first-preview-checklist). Either of two independent blockers rules out the bundled UI for that preview.
+
+1. **Integration.** A substantial problem remains unresolved. Examples include startup failure, competing DLLs, interference with another mod, incorrect attribution, or uncertain permission to redistribute the DLL.
+2. **Performance.** Any one of the limits below is exceeded on either platform in a required configuration. Relative and absolute limits apply independently, even when the baseline is already slow.
+
+| Measure | Block the bundle when |
+|---|---|
+| Sounding startup | Median time exceeds **2×** the matched direct Noesis baseline, cold or warm. |
+| UI response | For any representative action, the median or 95th percentile (p95) exceeds **1.5×** the corresponding baseline statistic. Check time to visible feedback and time to a usable result separately. |
+| Absolute responsiveness | p95 exceeds **100 ms** to first visible feedback or **1 second** to complete a routine interaction. A longer operation must show status by **1 second** and ongoing progress if it exceeds **10 seconds**. |
+
+The absolute limits adapt [Nielsen Norman Group’s response-time guidance](https://www.nngroup.com/articles/response-times-3-important-limits/) to Sounding. A button press should visibly register even while an export runs. The shared four-per-second data refresh budget does not govern input feedback. A value exactly at a limit passes that limit.
+
+[Measure the selected build](../verification/recording-checks.md#measuring-the-preview-ui) in [#202](https://github.com/SEARATS/sp-sounding/issues/202) before migration, after conversion in #117, across the #118 matrix, and on the exact #52 preview candidate. Fix and repeat affected checks. If either blocker persists or the evidence cannot qualify the bundle, use the direct Noesis UI without `Controls.dll`. Keep one production UI. Recheck the actual fallback package, affected configurations, investigation, and guide. Withhold invitations if the selected build still fails the preview checks.
 
 ### Compatibility and scope
 
-Keel is the sole required mod. Compatibility with Alternative Game Interface and Pop-Out is mandatory regardless of the styling approach. Exercise all four configurations on each platform with Sounding and Keel present throughout.
+Players must be able to use Sounding with Keel alone. Verify [retail compatibility](performance-analyzer-design.md#comparison-and-acceptance) on both platforms with the same Sounding package in every configuration.
 
 | Configuration | Alternative Game Interface | Pop-Out |
 |---|---|---|
@@ -53,7 +89,7 @@ Keel is the sole required mod. Compatibility with Alternative Game Interface and
 | Pop-Out alone | Absent | Present |
 | Both UI mods | Present | Present |
 
-Keep the Keel minimum under §02 unless changed by a separate compatibility decision. Maintain one production UI. Exclude a separate copy of sp-controls, additional required mods, and migration to the shared gameplay settings framework. Proceed with the existing UI if the controls are unavailable at the decision point. Later upstream availability can be reconsidered as a future enhancement without delaying v1.0.0. Phase 4.3 retains final qualification of all shipped views.
+Phase 4.3 retains final qualification of all shipped views.
 
 ## 163 · Sea Power CLI interoperability investigation
 
@@ -67,7 +103,7 @@ Before Milestone 4, record the feasibility decision and the evidence behind it. 
 
 If feasible, demonstrate the proposed architecture with a working prototype, record the selected approach and rationale, and identify the coordinated work needed for integration and qualification before phase 4.3. If infeasible, document the blockers and retain the independent Sounding workflow. Coordinate with other maintainers only with explicit project owner approval.
 
-Keep integration optional for players. Keel remains the only required mod under §161. Neither Sea Power CLI nor its game bridge is required to use Sounding. Milestone 2 scope and §152 distribution remain unchanged.
+Keep integration optional for players. Keel remains the only separately required mod under §161. Neither Sea Power CLI nor its game bridge is required to use Sounding. Milestone 2 scope and §152 distribution remain unchanged.
 
 ## 164 · Task 3.4d — Investigate Sea Power CLI interoperability and integration
 
